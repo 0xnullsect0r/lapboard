@@ -49,7 +49,27 @@ export function listSessions(trackId?: number, limit = 200) {
     : all<SessionRow>(`${SESSION_SELECT} ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, limit);
 }
 
-export const getSessionRow = (id: string) => one<SessionRow>(`${SESSION_SELECT} WHERE s.id = ?`, id);
+/** The Sessions page: filter by track, search title and notes, newest or fastest first. */
+export function searchSessions(o: { trackId?: number; q?: string; sort?: "newest" | "fastest"; limit: number }): { rows: SessionRow[]; total: number } {
+  const where: string[] = [];
+  const p: (string | number)[] = [];
+  if (o.trackId) {
+    where.push("s.track_id = ?");
+    p.push(o.trackId);
+  }
+  const q = o.q?.trim();
+  if (q) {
+    where.push("(s.title LIKE ? ESCAPE '\\' OR s.notes LIKE ? ESCAPE '\\')");
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    p.push(like, like);
+  }
+  const w = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const order = o.sort === "fastest" ? "s.best_lap_s IS NULL, s.best_lap_s" : "COALESCE(s.started_at, s.created_at) DESC";
+  const total = one<{ n: number }>(`SELECT COUNT(*) AS n FROM sessions s ${w}`, ...p)!.n;
+  return { rows: all<SessionRow>(`${SESSION_SELECT} ${w} ORDER BY ${order} LIMIT ?`, ...p, o.limit), total };
+}
+
+export const getSessionRow =(id: string) => one<SessionRow>(`${SESSION_SELECT} WHERE s.id = ?`, id);
 
 export interface Lap {
   num: number;
@@ -93,6 +113,7 @@ export interface Layout {
   label: string;
   finish: string | null;
   splits: string;
+  definition: string | null;
 }
 export const trackLayouts = (trackId: number) => all<Layout>("SELECT * FROM layouts WHERE track_id = ? ORDER BY id", trackId);
 export const getTrack = (id: number) => one<{ id: number; name: string; notes: string }>("SELECT id, name, notes FROM tracks WHERE id = ?", id);

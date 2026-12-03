@@ -2,11 +2,14 @@ import { SectorLegend, SectorStrip } from "@/components/SectorStrip";
 import { LapTrend } from "@/components/LapTrend";
 import { SessionList } from "@/components/SessionList";
 import { TrackMap } from "@/components/TrackMap";
+import { btnCls, btnGhost } from "@/components/styles";
 import { Empty, PageHead, Panel, Readout } from "@/components/ui";
 import { getSettings } from "@/lib/db";
 import { getTrack, layoutShape, listSessions, sectorStats, sessionSectors, trackLapTrend, trackLayouts, trackLeaderboard } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
 import { fmtDelta, fmtLap } from "@/lib/sectors";
+import { definitionKey, parseStoredDefinition } from "@/lib/trackdef";
+import { getTrackFull } from "@/lib/tracks";
 
 /** Everything about one track: the board on "/" (default track) and /tracks/[id]. */
 export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault: boolean }) {
@@ -17,19 +20,24 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
   const sessions = listSessions(trackId, 12);
   // Sector table, map and theoretical best follow the newest timing setup;
   // laps from older setups still show, each with its own sectors.
-  const layout = layouts.find((l) => l.id === sessions.find((x) => x.layout_id)?.layout_id) ?? layouts[layouts.length - 1];
+  // With Lapboard timing points, that is the layout their key names (once a session has been timed with them).
+  const full = getTrackFull(trackId);
+  const defKey = full?.definition ? definitionKey(full.definition) : null;
+  const layout =
+    layouts.find((l) => l.key === defKey) ?? layouts.find((l) => l.id === sessions.find((x) => x.layout_id)?.layout_id) ?? layouts[layouts.length - 1];
 
   const head = (
     <PageHead
       eyebrow={isDefault ? "DEFAULT TRACK" : "TRACK"}
       title={track.name}
       right={
-        <div className="flex flex-wrap items-center gap-2 text-[11px] tracking-widest">
-          {!isDefault && (
-            <a href={`/tracks/${trackId}/edit`} className="border border-line-strong px-2 py-1 text-muted hover:text-fg">
-              EDIT
-            </a>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={`/tracks/${trackId}/edit`} className={`${btnCls} grid min-h-10 place-items-center`}>
+            Edit timing
+          </a>
+          <a href={`/tracks/${trackId}/settings`} className={`${btnGhost} grid min-h-10 place-items-center`}>
+            Settings
+          </a>
         </div>
       }
     />
@@ -50,6 +58,8 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
   const best = board[0];
   const finish = layout.finish ? (JSON.parse(layout.finish) as [number, number]) : null;
   const splits = JSON.parse(layout.splits) as [number, number][];
+  const ldef = parseStoredDefinition(layout.definition);
+  const zones = ldef ? [...(ldef.start ? [ldef.start] : []), ...ldef.splits, ldef.finish] : [];
   const stripCache = new Map<string, ReturnType<typeof sessionSectors>>();
   const strip = (sid: string, layoutId: number | null, lap: number) => {
     if (!stripCache.has(sid)) stripCache.set(sid, sessionSectors(sid, layoutId));
@@ -74,7 +84,7 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Panel title="Track" right={shape ? "fastest lap, shaded by speed" : undefined}>
           {shape ? (
-            <TrackMap trace={shape.trace} range={[shape.start, shape.end]} finish={finish} splits={splits} className="aspect-[13/9] w-full" />
+            <TrackMap trace={shape.trace} range={[shape.start, shape.end]} finish={finish} splits={splits} zones={zones} className="aspect-[13/9] w-full" />
           ) : (
             <Empty>The map appears after the first complete lap.</Empty>
           )}
