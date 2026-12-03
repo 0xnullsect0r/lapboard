@@ -6,12 +6,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -23,10 +23,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -42,66 +46,47 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.nullsect0r.lapboard.data.Fmt
+import dev.nullsect0r.lapboard.data.SectorView
 import dev.nullsect0r.lapboard.data.Tone
 import kotlinx.coroutines.delay
-import kotlin.math.min
-import kotlin.math.tan
 
-/* ---------------------------------------------------------------- shapes */
+/* ---------------------------------------------------------------- shapes and spacing */
 
-/**
- * Parallelogram leaning like italic type (CSS skewX(-deg)), with rounded corners.
- * The racing slant from design.md: tags, sector chips, the primary button.
- */
-class SlantShape(private val skewDeg: Float = 12f, private val radius: Dp = 5.dp) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val off = size.height * tan(Math.toRadians(skewDeg.toDouble())).toFloat()
-        val r = min(with(density) { radius.toPx() }, min(size.height / 2f, size.width / 4f))
-        val pts = listOf(Offset(off, 0f), Offset(size.width, 0f), Offset(size.width - off, size.height), Offset(0f, size.height))
-        val p = Path()
-        for (i in pts.indices) {
-            val prev = pts[(i + pts.size - 1) % pts.size]
-            val cur = pts[i]
-            val next = pts[(i + 1) % pts.size]
-            val a = towards(cur, prev, r)
-            val b = towards(cur, next, r)
-            if (i == 0) p.moveTo(a.x, a.y) else p.lineTo(a.x, a.y)
-            p.quadraticTo(cur.x, cur.y, b.x, b.y)
-        }
-        p.close()
-        return Outline.Generic(p)
-    }
+/** 6 dp for controls, 8 dp for real surfaces (map, video, dialogs), 3 dp for sector cells. */
+val ControlShape = RoundedCornerShape(6.dp)
+val SurfaceShape = RoundedCornerShape(8.dp)
+val CellShape = RoundedCornerShape(3.dp)
 
-    private fun towards(from: Offset, to: Offset, d: Float): Offset {
-        val v = to - from
-        val len = v.getDistance().coerceAtLeast(0.001f)
-        return from + v * (d / len)
-    }
+/** Page gutter: 20 dp on phones, wider in landscape (pro-rules: adaptive gutters). */
+@Composable
+fun gutter(): Dp {
+    val cfg = LocalConfiguration.current
+    return if (cfg.screenWidthDp > cfg.screenHeightDp) 24.dp else 20.dp
 }
 
-val PanelShape = RoundedCornerShape(14.dp)
+@Composable
+fun isLandscape(): Boolean = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
 
 /* ---------------------------------------------------------------- colour helpers */
 
@@ -116,178 +101,259 @@ fun Tone.color(): Color = when (this) {
     Tone.CRIT -> Lb.c.crit
 }
 
+/** What a sector colour means, in words (design.md: colour never alone). */
+fun Tone.sectorWord(): String = when (this) {
+    Tone.PB -> "session best"
+    Tone.OK -> "usual"
+    Tone.SLOW -> "slower"
+    Tone.CRIT -> "slower"
+    else -> "no reference"
+}
+
+/* ---------------------------------------------------------------- brand */
+
+/** The mark: a 3×3 finish flag with the centre square in the signal colour. */
+@Composable
+fun Logo(size: Dp = 22.dp, modifier: Modifier = Modifier) {
+    val c = Lb.c
+    Canvas(modifier.size(size)) {
+        val cell = this.size.width / 3
+        listOf(0, 2, 6, 8).forEach { i -> drawRect(c.fg, Offset((i % 3) * cell, (i / 3) * cell), Size(cell, cell)) }
+        drawRect(c.accent, Offset(cell, cell), Size(cell, cell))
+        drawRect(c.fg.copy(alpha = 0.35f), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+    }
+}
+
+@Composable
+fun Wordmark(modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Logo()
+        Spacer(Modifier.width(10.dp))
+        Text("LAPBOARD", color = Lb.c.fg, style = LbType.wordmark)
+    }
+}
+
 /* ---------------------------------------------------------------- text bits */
 
+/** Field / column label: 12 sp, medium, muted, sentence case. */
 @Composable
 fun LabelText(text: String, modifier: Modifier = Modifier, color: Color = Lb.c.muted, style: TextStyle = LbType.label) =
-    Text(text.uppercase(), modifier = modifier, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, modifier = modifier, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
-/** Cyan slanted bar + uppercase title: the panel header tag. */
+/**
+ * Page title block: an optional back button, a muted eyebrow (context), the title in
+ * sentence case, and a quiet meta line. Landscape keeps it to one line to save height.
+ */
 @Composable
-fun Tag(title: String, modifier: Modifier = Modifier, color: Color = Lb.c.accent) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 7.dp, height = 15.dp).background(color, SlantShape(14f, 1.dp)))
-        Spacer(Modifier.width(9.dp))
-        Text(title.uppercase(), color = Lb.c.fg, style = LbType.labelBold.copy(fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** 6dp checkered strip under a top bar at 12 % opacity. */
-@Composable
-fun CheckeredStrip(modifier: Modifier = Modifier) {
-    val col = Lb.c.fg.copy(alpha = 0.12f)
-    Canvas(modifier.fillMaxWidth().height(6.dp)) {
-        val s = size.height / 2f
-        var x = 0f
-        var i = 0
-        while (x < size.width) {
-            drawRect(col, Offset(x, if (i % 2 == 0) 0f else s), Size(s, s))
-            x += s
-            i++
+fun PageHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    eyebrow: String? = null,
+    meta: String? = null,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val compact = isLandscape()
+    val g = gutter()
+    Row(
+        modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else g, end = 8.dp, top = if (compact) 6.dp else 16.dp, bottom = if (compact) 6.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(onBack) { Icon(LbIcons.Back, "Back", tint = Lb.c.fg) }
+            Spacer(Modifier.width(4.dp))
         }
-    }
-}
-
-/** Screen title block: big italic heading, quiet subtitle, checkered strip. */
-@Composable
-fun ScreenHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
-    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-    val compact = cfg.screenWidthDp > cfg.screenHeightDp
-    Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = if (compact) 6.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            if (eyebrow != null && !compact) Text(eyebrow, color = Lb.c.muted, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (compact) {
-                // Landscape: one line so the content keeps the height.
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                    Text(title.uppercase(), color = Lb.c.fg, style = LbType.heading(26.sp), maxLines = 1)
-                    if (subtitle != null) {
-                        Spacer(Modifier.width(14.dp))
-                        LabelText(subtitle, color = Lb.c.accent, modifier = Modifier.padding(bottom = 4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(title, color = Lb.c.fg, style = LbType.heading(20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+                    val sub = listOfNotNull(eyebrow, meta).joinToString(" · ").ifEmpty { null }
+                    if (sub != null) {
+                        Spacer(Modifier.width(12.dp))
+                        Text(sub, color = Lb.c.muted, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 2.dp))
                     }
                 }
             } else {
-                Column(Modifier.weight(1f)) {
-                    Text(title.uppercase(), color = Lb.c.fg, style = LbType.heading(34.sp), maxLines = 1)
-                    if (subtitle != null) {
-                        Spacer(Modifier.height(2.dp))
-                        LabelText(subtitle, color = Lb.c.accent)
-                    }
+                Text(
+                    title, color = Lb.c.fg, style = LbType.heading(if (onBack != null) 22.sp else 28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                if (meta != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(meta, color = Lb.c.muted, style = LbType.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            actions()
         }
-        Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-        CheckeredStrip()
+        actions()
     }
 }
 
-/* ---------------------------------------------------------------- panels */
-
+/** Compatibility name for top-level screens: title and a meta line. */
 @Composable
-fun Panel(
+fun ScreenHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) =
+    PageHeader(title, modifier, meta = subtitle, actions = actions)
+
+/* ---------------------------------------------------------------- structure */
+
+/**
+ * A titled section: heading, an optional muted note or control on the right, then the
+ * content. No frame: hierarchy comes from type, space and hairlines.
+ */
+@Composable
+fun Section(
+    title: String?,
     modifier: Modifier = Modifier,
-    tag: String? = null,
     note: String? = null,
     noteColor: Color = Lb.c.muted,
-    bodyPadding: Dp = 18.dp,
-    headerEnd: (@Composable RowScope.() -> Unit)? = null,
+    padded: Boolean = true,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().clip(PanelShape).background(Lb.c.panel).border(1.dp, Lb.c.line, PanelShape)) {
-        if (tag != null) {
-            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tag(tag, Modifier.weight(1f))
-                if (note != null) LabelText(note, color = noteColor)
-                headerEnd?.invoke(this)
+    val g = if (padded) gutter() else 0.dp
+    Column(modifier.fillMaxWidth()) {
+        if (title != null || note != null || trailing != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = g).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (title != null) Text(title, color = Lb.c.fg, style = LbType.section, modifier = Modifier.weight(1f).semantics { heading() })
+                else Spacer(Modifier.weight(1f))
+                if (note != null) Text(note, color = noteColor, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                trailing?.invoke(this)
             }
+            Spacer(Modifier.height(8.dp))
         }
-        Column(Modifier.fillMaxWidth().padding(start = bodyPadding, end = bodyPadding, top = if (tag != null) 12.dp else bodyPadding, bottom = bodyPadding)) {
-            content()
-        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = g)) { content() }
     }
 }
 
+/** A framed surface, for things that are a surface: map, video, camera preview, inspector. */
 @Composable
-fun Readout(label: String, value: String, modifier: Modifier = Modifier, sub: String? = null, valueColor: Color = Lb.c.fg, size: Int = 30) {
-    Column(modifier) {
-        LabelText(label)
-        Text(value, color = valueColor, style = LbType.timing(size.sp), maxLines = 1)
-        if (sub != null) Text(sub, color = Lb.c.muted, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+fun Frame(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.clip(SurfaceShape).background(Lb.c.panel).border(1.dp, Lb.c.line, SurfaceShape), content = content)
 }
 
 @Composable
 fun Divider(modifier: Modifier = Modifier, color: Color = Lb.c.line) = Box(modifier.fillMaxWidth().height(1.dp).background(color))
 
-/* ---------------------------------------------------------------- sector chips */
-
-/** Skewed chip filled with the sector colour, "S3" left, time right; striped at 60 % for a missed split. */
 @Composable
-fun SectorChip(sector: Int, time: String, tone: Tone, modifier: Modifier = Modifier, missed: Boolean = false, compact: Boolean = false) {
-    val fill = if (tone == Tone.NEUTRAL || tone == Tone.MUTED) Lb.c.lineStrong else tone.color()
-    val ink = if (tone == Tone.NEUTRAL || tone == Tone.MUTED) Lb.c.fg else Lb.c.onData
-    val stripe = Lb.c.bg.copy(alpha = 0.35f)
-    val shape = SlantShape(12f, 5.dp)
-    Row(
-        modifier
-            .height(if (compact) 24.dp else 28.dp)
-            .clip(shape)
-            .drawBehind {
-                drawRect(fill.copy(alpha = if (missed) 0.6f else 1f))
-                if (missed) {
-                    val step = 7.dp.toPx()
-                    var x = -size.height
-                    while (x < size.width) {
-                        drawLine(stripe, Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 2.dp.toPx())
-                        x += step
-                    }
-                }
-            }
-            .padding(horizontal = if (compact) 9.dp else 11.dp)
-            .semantics { contentDescription = "Sector $sector $time" + if (missed) ", missed split" else "" },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("S$sector", color = ink.copy(alpha = 0.75f), style = LbType.labelBold.copy(fontSize = 11.sp, letterSpacing = 0.04.sp))
-        Spacer(Modifier.width(6.dp))
-        Text(time, color = ink, style = LbType.timing(if (compact) 14.sp else 16.sp))
+fun VDivider(modifier: Modifier = Modifier, color: Color = Lb.c.line) = Box(modifier.width(1.dp).fillMaxHeight().background(color))
+
+/** A number with its label: label above, value in timing numerals, an optional one-line note. */
+@Composable
+fun Readout(label: String, value: String, modifier: Modifier = Modifier, sub: String? = null, valueColor: Color = Lb.c.fg, size: Int = 28) {
+    Column(modifier) {
+        LabelText(label)
+        Spacer(Modifier.height(4.dp))
+        Text(value, color = valueColor, style = LbType.timing(size.sp), maxLines = 1, softWrap = false)
+        if (sub != null) Text(sub, color = Lb.c.muted, style = LbType.bodySmall.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** Readouts in one ruled strip (hairline above and below), like the web's board. */
+@Composable
+fun ReadoutStrip(modifier: Modifier = Modifier, topRule: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = gutter())) {
+        if (topRule) Divider()
+        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+        Divider()
+    }
+}
+
+/* ---------------------------------------------------------------- sectors */
+
+/**
+ * One lap as a timing-tower strip: each sector a flat cell whose width is its share of the
+ * lap, purple / green / yellow against your history. Shows "S2" and the time when the cell
+ * has room; a missed split is hatched at 60 %. Always describes itself in words.
+ */
+@Composable
+fun SectorStrip(sectors: List<SectorView>, modifier: Modifier = Modifier, height: Dp = 24.dp) {
+    val c = Lb.c
+    if (sectors.isEmpty()) {
+        Box(modifier.fillMaxWidth().height(height).border(1.dp, c.lineStrong, CellShape).semantics { contentDescription = "No sector times" })
+        return
+    }
+    val total = sectors.sumOf { it.timeS }.coerceAtLeast(0.001)
+    Row(modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        sectors.forEach { s ->
+            val neutral = s.tone == Tone.NEUTRAL || s.tone == Tone.MUTED
+            val fill = if (neutral) c.panel2 else s.tone.color()
+            val ink = if (neutral) c.muted else c.onData
+            val hatch = c.bg.copy(alpha = 0.35f)
+            BoxWithConstraints(
+                Modifier
+                    .weight((s.timeS / total).toFloat().coerceAtLeast(0.02f))
+                    .fillMaxHeight()
+                    .clip(CellShape)
+                    .drawBehind {
+                        drawRect(fill.copy(alpha = if (s.complete) 1f else 0.6f))
+                        if (!s.complete) {
+                            val step = 8.dp.toPx()
+                            var x = -size.height
+                            while (x < size.width) {
+                                drawLine(hatch, Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 4.dp.toPx())
+                                x += step
+                            }
+                        }
+                        if (neutral) drawRoundRect(c.lineStrong, cornerRadius = CornerRadius(3.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    }
+                    .clearAndSetSemantics {
+                        contentDescription = "Sector ${s.sector} ${Fmt.lap(s.timeS)}" + if (!s.complete) ", missed split" else ", ${s.tone.sectorWord()}"
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                val style = LbType.timing(12.sp).copy(color = ink)
+                val w = maxWidth
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (w >= 28.dp) Text("S${s.sector}", style = style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), maxLines = 1, softWrap = false)
+                    if (w >= 58.dp) {
+                        Spacer(Modifier.weight(1f))
+                        Text(sectorShort(s.timeS), style = style, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Sector time with one decimal ("24.5", "2:26.3"). */
+fun sectorShort(s: Double): String =
+    if (s >= 60) "${(s / 60).toInt()}:${String.format(java.util.Locale.ROOT, "%04.1f", s % 60)}" else String.format(java.util.Locale.ROOT, "%.1f", s)
+
 /* ---------------------------------------------------------------- buttons */
 
+private val pressedOverlay = 0.14f
+
+/** The one primary action on a screen: flat accent fill, sentence case. */
 @Composable
 fun PrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    height: Dp = 52.dp,
+    height: Dp = 48.dp,
     icon: ImageVector? = null,
-    textSize: Int = 18,
+    large: Boolean = false,
 ) {
-    val shape = SlantShape(8f, 8.dp)
     val c = Lb.c
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
     Box(
         modifier
             .heightIn(min = height)
-            .then(if (enabled) Modifier.shadow(if (pressed) 4.dp else 14.dp, shape, ambientColor = c.accent, spotColor = c.accent) else Modifier)
-            .clip(shape)
-            .background(if (enabled) (if (pressed) c.accent.copy(alpha = 0.85f) else c.accent) else c.panel2)
-            .then(if (!enabled) Modifier.border(1.dp, c.line, shape) else Modifier)
-            .clickable(enabled = enabled, interactionSource = src, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 22.dp),
+            .clip(ControlShape)
+            .background(if (enabled) c.accent else c.panel2)
+            .then(if (!enabled) Modifier.border(1.dp, c.line, ControlShape) else Modifier)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, null, tint = if (enabled) c.accentInk else c.muted, modifier = Modifier.size((textSize + 4).dp))
-                Spacer(Modifier.width(10.dp))
+                Icon(icon, null, tint = if (enabled) c.accentInk else c.dim, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
             }
             Text(
-                text.uppercase(),
+                text,
                 color = if (enabled) c.accentInk else c.muted,
-                style = LbType.heading(textSize.sp).copy(letterSpacing = 0.04.sp),
+                style = if (large) LbType.control.copy(fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LbType.control.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -295,23 +361,18 @@ fun PrimaryButton(
     }
 }
 
+/** Secondary action: bordered, on the panel colour. */
 @Composable
 fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, color: Color? = null) {
     val c = Lb.c
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val fg = when {
-        !enabled -> c.dim
-        pressed -> c.accent
-        else -> color ?: c.fg
-    }
-    val shape = RoundedCornerShape(10.dp)
+    val fg = if (!enabled) c.dim else color ?: c.fg
     Box(
         modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(shape)
-            .border(1.dp, if (pressed) c.accent else c.lineStrong, shape)
-            .clickable(enabled = enabled, interactionSource = src, indication = null, role = Role.Button, onClick = onClick)
+            .clip(ControlShape)
+            .background(c.panel)
+            .border(1.dp, c.lineStrong, ControlShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -320,12 +381,12 @@ fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
                 Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(text.uppercase(), color = fg, style = LbType.labelBold.copy(fontSize = 14.sp, letterSpacing = 0.1.sp), maxLines = 1)
+            Text(text, color = fg, style = LbType.control, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** Destructive: red border; the first tap arms it ("Tap again to …") for 4 s, the second acts. */
+/** Destructive: red text on a bordered panel; the first tap arms it for 4 s, the second acts. */
 @Composable
 fun DangerButton(text: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, armedText: String = "Tap again to confirm") {
     val c = Lb.c
@@ -336,13 +397,12 @@ fun DangerButton(text: String, onConfirm: () -> Unit, modifier: Modifier = Modif
             armed = false
         }
     }
-    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(shape)
-            .background(if (armed) c.crit else Color.Transparent)
-            .border(1.dp, c.crit, shape)
+            .clip(ControlShape)
+            .background(if (armed) c.crit.copy(alpha = 0.12f) else c.panel)
+            .border(1.dp, if (armed) c.crit else c.lineStrong, ControlShape)
             .clickable(role = Role.Button) {
                 if (armed) {
                     armed = false
@@ -352,75 +412,90 @@ fun DangerButton(text: String, onConfirm: () -> Unit, modifier: Modifier = Modif
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            (if (armed) armedText else text).uppercase(),
-            color = if (armed) (if (c.isDark) c.bg else Color.White) else c.crit,
-            style = LbType.labelBold.copy(fontSize = 14.sp, letterSpacing = 0.1.sp),
-            maxLines = 1,
-        )
+        Text(if (armed) armedText else text, color = c.crit, style = LbType.control, maxLines = 1)
     }
 }
 
-/** Filter / mode pill. */
+/** Inline text action ("Change", "Allow"): accent, medium, with a 48 dp touch target. */
 @Composable
-fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, sub: String? = null) {
-    val c = Lb.c
-    val shape = RoundedCornerShape(50)
+fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Lb.c.accent, enabled: Boolean = true) {
     Box(
-        modifier
-            .heightIn(min = 48.dp)
-            .clickable(enabled = true, role = Role.Tab, onClick = onClick)
-            .semantics { if (!enabled && sub != null) contentDescription = "$text, $sub" },
+        modifier.heightIn(min = 48.dp).clip(ControlShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            Modifier
-                .height(36.dp)
-                .clip(shape)
-                .background(if (selected) c.accent else Color.Transparent)
-                .border(1.dp, if (selected) c.accent else if (enabled) c.lineStrong else c.line, shape)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text.uppercase(),
-                color = when {
-                    selected -> c.accentInk
-                    enabled -> c.fg
-                    else -> c.dim
-                },
-                style = LbType.labelBold.copy(fontSize = 13.sp, letterSpacing = 0.08.sp),
-                maxLines = 1,
-            )
-            if (sub != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(sub.uppercase(), color = if (selected) c.accentInk.copy(alpha = 0.7f) else c.dim, style = LbType.label.copy(fontSize = 10.sp), maxLines = 1)
+        Text(text, color = if (enabled) color else Lb.c.dim, style = LbType.control, maxLines = 1)
+    }
+}
+
+/**
+ * A segmented control: one bordered row, hairlines between options, the chosen one on
+ * the accent-soft fill with an accent edge. Replaces pills everywhere.
+ */
+@Composable
+fun <T> Segmented(
+    options: List<Pair<String, T>>,
+    value: T,
+    onPick: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: (T) -> Boolean = { true },
+    compact: Boolean = false,
+    equalWidth: Boolean = false,
+) {
+    val c = Lb.c
+    Row(
+        modifier
+            .height(IntrinsicSize.Min)
+            .heightIn(min = if (compact) 40.dp else 44.dp)
+            .clip(ControlShape)
+            .background(c.panel)
+            .border(1.dp, c.lineStrong, ControlShape)
+            .selectableGroup(),
+    ) {
+        options.forEachIndexed { i, (label, v) ->
+            val on = v == value
+            val ok = enabled(v)
+            if (i > 0) VDivider(color = c.lineStrong)
+            Box(
+                Modifier
+                    .then(if (equalWidth) Modifier.weight(1f) else Modifier)
+                    .fillMaxHeight()
+                    .heightIn(min = 48.dp)
+                    .background(if (on) c.accentSoft else Color.Transparent)
+                    .drawBehind { if (on) drawRect(c.accent, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
+                    .selectable(on, enabled = ok, role = Role.RadioButton) { onPick(v) }
+                    .padding(horizontal = if (compact) 12.dp else 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label, color = when {
+                        !ok -> c.dim
+                        on -> c.fg
+                        else -> c.muted
+                    },
+                    style = LbType.control.copy(fontSize = if (compact) 14.sp else 15.sp), maxLines = 1,
+                )
             }
         }
     }
 }
 
-/** Upload / sync state: uppercase label, coloured dot, optional progress fill. */
+/**
+ * A status word with a small shape, so a state never rests on colour alone:
+ * round dot normally, a diamond for failures.
+ */
 @Composable
 fun StateChip(text: String, tone: Tone, modifier: Modifier = Modifier, progress: Float? = null) {
-    val col = tone.color()
-    val shape = RoundedCornerShape(5.dp)
-    val p by animateFloatAsState((progress ?: 0f).coerceIn(0f, 1f), tween(700), label = "chip")
-    Row(
-        modifier
-            .height(24.dp)
-            .clip(shape)
-            .drawBehind {
-                drawRect(col.copy(alpha = 0.10f))
-                if (progress != null) drawRect(col.copy(alpha = 0.22f), size = Size(size.width * p, size.height))
-            }
-            .border(1.dp, col.copy(alpha = 0.45f), shape)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(6.dp).background(col, CircleShape))
-        Spacer(Modifier.width(6.dp))
-        Text(text.uppercase(), color = col, style = LbType.labelBold.copy(fontSize = 11.sp, letterSpacing = 0.1.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val col = if (tone == Tone.NEUTRAL) Lb.c.fg else tone.color()
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        val dot = if (tone == Tone.MUTED) Lb.c.dim else col
+        if (tone == Tone.CRIT) Box(Modifier.size(7.dp).rotate(45f).background(dot, RoundedCornerShape(1.dp)))
+        else Box(Modifier.size(7.dp).background(dot, CircleShape))
+        Spacer(Modifier.width(7.dp))
+        Text(text, color = col, style = LbType.label.copy(fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (progress != null) {
+            Spacer(Modifier.width(8.dp))
+            ProgressLine(progress, Modifier.width(48.dp), color = col)
+        }
     }
 }
 
@@ -437,7 +512,7 @@ fun LbSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
     )
 }
 
-/** Input with its label above (never placeholder-only) and an inline error below. */
+/** Input with its label above (never placeholder-only) and an inline hint or error below. */
 @Composable
 fun LbTextField(
     label: String,
@@ -445,15 +520,16 @@ fun LbTextField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     error: String? = null,
+    hint: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    textStyle: TextStyle = LbType.body,
+    textStyle: TextStyle = LbType.body.copy(fontSize = 16.sp),
     visualTransformation: VisualTransformation = VisualTransformation.None,
     placeholder: String? = null,
     singleLine: Boolean = true,
 ) {
     val c = Lb.c
     Column(modifier) {
-        LabelText(label, color = if (error != null) c.crit else c.muted)
+        Text(label, color = if (error != null) c.crit else c.fg, style = LbType.label.copy(fontSize = 13.sp))
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value, onValueChange,
@@ -464,27 +540,56 @@ fun LbTextField(
             visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,
             placeholder = placeholder?.let { { Text(it, style = textStyle, color = c.dim) } },
-            shape = RoundedCornerShape(8.dp),
+            shape = ControlShape,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = c.accent, unfocusedBorderColor = c.lineStrong, errorBorderColor = c.crit,
                 focusedTextColor = c.fg, unfocusedTextColor = c.fg, cursorColor = c.accent,
-                focusedContainerColor = c.panel2, unfocusedContainerColor = c.panel2, errorContainerColor = c.panel2,
+                focusedContainerColor = c.panel, unfocusedContainerColor = c.panel, errorContainerColor = c.panel,
             ),
         )
-        if (error != null) {
+        if (error != null || hint != null) {
             Spacer(Modifier.height(6.dp))
-            Text(error, color = c.crit, style = LbType.bodySmall)
+            Text(error ?: hint!!, color = if (error != null) c.crit else c.muted, style = LbType.bodySmall)
         }
     }
 }
 
-/* ---------------------------------------------------------------- rows */
+/* ---------------------------------------------------------------- settings */
 
+/**
+ * A settings group (the web's Group): what it is and why, then the controls. Phones stack
+ * them; landscape puts the title on the left like the website. Groups are separated by a hairline.
+ */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Tag(text, modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp))
+fun Group(title: String, description: String? = null, modifier: Modifier = Modifier, first: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val g = gutter()
+    Column(modifier.fillMaxWidth()) {
+        if (!first) Divider(Modifier.padding(horizontal = g))
+        if (isLandscape()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = g, vertical = 20.dp)) {
+                Column(Modifier.width(220.dp).padding(end = 24.dp)) { GroupHead(title, description) }
+                Column(Modifier.weight(1f).widthIn(max = 640.dp), content = content)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().padding(start = g, end = g, top = if (first) 4.dp else 20.dp, bottom = 12.dp)) {
+                GroupHead(title, description)
+                Spacer(Modifier.height(8.dp))
+                content()
+            }
+        }
+    }
 }
 
+@Composable
+private fun GroupHead(title: String, description: String?) {
+    Text(title, color = Lb.c.fg, style = LbType.section, modifier = Modifier.semantics { heading() })
+    if (description != null) {
+        Spacer(Modifier.height(2.dp))
+        Text(description, color = Lb.c.muted, style = LbType.bodySmall)
+    }
+}
+
+/** A row inside a group: title, optional sub line, trailing control. Rows share hairlines. */
 @Composable
 fun SettingRow(
     title: String,
@@ -499,7 +604,7 @@ fun SettingRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -507,8 +612,11 @@ fun SettingRow(
             if (sub != null) Text(sub, color = Lb.c.muted, style = LbType.bodySmall)
         }
         if (trailing != null) {
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(16.dp))
             trailing()
+        } else if (onClick != null) {
+            Spacer(Modifier.width(12.dp))
+            Icon(LbIcons.ChevronRight, null, tint = Lb.c.dim, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -520,20 +628,31 @@ fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, sub:
     }
 }
 
-/** Dashed box with one sentence of what to do next. */
+/** A label with a segmented control under it. */
+@Composable
+fun <T> ChoiceRow(title: String, options: List<Pair<String, T>>, value: T, sub: String? = null, onPick: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Text(title, color = Lb.c.fg, style = LbType.bodyStrong)
+        if (sub != null) Text(sub, color = Lb.c.muted, style = LbType.bodySmall)
+        Spacer(Modifier.height(8.dp))
+        Segmented(options, value, onPick, compact = true)
+    }
+}
+
+/** Older name for a group heading; kept for screens that only need a title. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text, color = Lb.c.fg, style = LbType.section, modifier = modifier.padding(start = gutter(), end = gutter(), top = 24.dp, bottom = 4.dp).semantics { heading() })
+}
+
+/* ---------------------------------------------------------------- notes */
+
+/** Nothing here yet: a quiet bordered note that says why, and the next step. */
 @Composable
 fun EmptyState(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
     val c = Lb.c
     Column(
-        modifier
-            .fillMaxWidth()
-            .drawBehind {
-                drawRoundRect(
-                    c.lineStrong, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
-                    cornerRadius = CornerRadius(14.dp.toPx()),
-                )
-            }
-            .padding(22.dp),
+        modifier.fillMaxWidth().clip(ControlShape).background(c.panel).border(1.dp, c.line, ControlShape).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(text, color = c.muted, style = LbType.body)
@@ -541,23 +660,62 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, action: String? = nu
     }
 }
 
-/** Thin progress bar that eases (700 ms). */
+/** An inline notice: icon in the tone colour, text in fg, optional action. Warnings, interruptions, tap-at-line. */
+@Composable
+fun Note(text: String, tone: Tone, modifier: Modifier = Modifier, icon: ImageVector = if (tone == Tone.CRIT) LbIcons.Alert else LbIcons.Warning, action: (@Composable () -> Unit)? = null) {
+    val c = Lb.c
+    val col = tone.color()
+    Row(
+        modifier.fillMaxWidth().clip(ControlShape).background(c.panel).border(1.dp, c.line, ControlShape)
+            .drawBehind { drawRect(col, size = Size(3.dp.toPx(), size.height)) }
+            .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+    ) {
+        Icon(icon, null, tint = col, modifier = Modifier.size(18.dp).padding(top = 1.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text, color = c.fg, style = LbType.bodySmall)
+            action?.invoke()
+        }
+    }
+}
+
+/** Thin progress bar that eases (700 ms; off with the system animator scale). */
 @Composable
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, color: Color = Lb.c.accent) {
     val p by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(700), label = "progress")
     val track = Lb.c.line
     Canvas(modifier.fillMaxWidth().height(4.dp)) {
         drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2))
-        drawRoundRect(color, size = Size(size.width * p, size.height), cornerRadius = CornerRadius(size.height / 2))
+        clipRect(right = size.width * p, clipOp = ClipOp.Intersect) {
+            drawRoundRect(color, cornerRadius = CornerRadius(size.height / 2))
+        }
     }
 }
 
-/** A vertical slanted accent bar, used as a selection marker. */
-@Composable
-fun SlantMarker(color: Color, modifier: Modifier = Modifier) =
-    Box(modifier.width(5.dp).fillMaxHeight().background(color, SlantShape(10f, 1.dp)))
+/* ---------------------------------------------------------------- tabs */
 
-/** Dashed-border helper for maps' placeholder boxes. */
-fun Modifier.dashedBorder(color: Color, radius: Dp = 14.dp) = this.drawBehind {
-    drawRoundRect(color, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))), cornerRadius = CornerRadius(radius.toPx()))
+/** Text tabs, sentence case; the active one in fg with a 2 dp accent underline. */
+@Composable
+fun LbTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, rule: Boolean = true) {
+    val c = Lb.c
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            tabs.forEachIndexed { i, t ->
+                val on = i == selected
+                Box(
+                    Modifier.weight(1f).heightIn(min = 48.dp)
+                        .selectable(on, role = Role.Tab) { onSelect(i) }
+                        .drawBehind { if (on) drawRect(c.accent, Offset(12.dp.toPx(), size.height - 2.dp.toPx()), Size(size.width - 24.dp.toPx(), 2.dp.toPx())) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(t, color = if (on) c.fg else c.muted, style = LbType.control.copy(fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium))
+                }
+            }
+        }
+        if (rule) Divider()
+    }
 }
+
+/** Dialog text button: sentence case, 48 dp. */
+@Composable
+fun DialogAction(text: String, onClick: () -> Unit, color: Color = Lb.c.accent) = TextAction(text, onClick, color = color)

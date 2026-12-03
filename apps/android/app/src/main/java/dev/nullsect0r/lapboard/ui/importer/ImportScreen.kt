@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -51,17 +49,18 @@ import dev.nullsect0r.lapboard.data.Fmt
 import dev.nullsect0r.lapboard.data.Repo
 import dev.nullsect0r.lapboard.data.Tone
 import dev.nullsect0r.lapboard.ui.AppEvents
-import dev.nullsect0r.lapboard.ui.theme.CheckeredStrip
+import dev.nullsect0r.lapboard.ui.theme.Divider
 import dev.nullsect0r.lapboard.ui.theme.EmptyState
 import dev.nullsect0r.lapboard.ui.theme.GhostButton
-import dev.nullsect0r.lapboard.ui.theme.LabelText
 import dev.nullsect0r.lapboard.ui.theme.Lb
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.Panel
-import dev.nullsect0r.lapboard.ui.theme.PanelShape
+import dev.nullsect0r.lapboard.ui.theme.Note
+import dev.nullsect0r.lapboard.ui.theme.PageHeader
 import dev.nullsect0r.lapboard.ui.theme.PrimaryButton
+import dev.nullsect0r.lapboard.ui.theme.Section
 import dev.nullsect0r.lapboard.ui.theme.SectionLabel
 import dev.nullsect0r.lapboard.ui.theme.StateChip
+import dev.nullsect0r.lapboard.ui.theme.gutter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -121,23 +120,18 @@ fun ImportScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Lb.c.fg) }
-            Column {
-                Text("IMPORT FROM TRACKADDICT", color = Lb.c.fg, style = LbType.heading(24.sp))
-                LabelText("Old recordings", color = Lb.c.accent)
-            }
-        }
-        CheckeredStrip()
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PageHeader("Import from TrackAddict", eyebrow = "Old recordings", onBack = onBack)
+        Divider()
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp)) {
             item {
-                Panel(
-                    tag = "TrackAddict folder",
+                Section(
+                    "TrackAddict's folder",
                     note = when (shizuku) {
-                        ShizukuBridge.State.READY -> "via Shizuku"
-                        ShizukuBridge.State.NO_PERMISSION -> "needs permission"
-                        ShizukuBridge.State.NOT_RUNNING -> "Shizuku not running"
+                        ShizukuBridge.State.READY -> "Through Shizuku"
+                        ShizukuBridge.State.NO_PERMISSION -> "Needs permission"
+                        ShizukuBridge.State.NOT_RUNNING -> "Shizuku isn't running"
                     },
+                    noteColor = if (shizuku == ShizukuBridge.State.READY) Lb.c.ok else Lb.c.slow,
                 ) {
                     when (shizuku) {
                         ShizukuBridge.State.READY -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -155,19 +149,20 @@ fun ImportScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                             color = Lb.c.muted, style = LbType.body,
                         )
                     }
-                    error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = Lb.c.crit, style = LbType.bodySmall) }
+                    error?.let { Spacer(Modifier.height(8.dp)); Note(it, Tone.CRIT) }
                 }
+                Spacer(Modifier.height(16.dp))
             }
             if (shared.isNotEmpty()) {
-                item { SectionLabel("Shared to Lapboard", Modifier.padding(start = 0.dp)) }
+                item { SectionLabel("Shared to Lapboard") }
                 items(shared, key = { "s:" + it.base }) { r -> RecRow(r, server[r.id], jobs[r.id]?.let { "${it.state}" }, copying[r.id], local.any { it.id == r.id }, ::upload, ::copy, onOpen) }
             }
             if (recs.isNotEmpty()) {
-                item { SectionLabel("On this phone", Modifier.padding(start = 0.dp)) }
+                item { SectionLabel("On this phone") }
                 items(recs, key = { it.base }) { r -> RecRow(r, server[r.id], jobs[r.id]?.let { "${it.state}" }, copying[r.id], local.any { it.id == r.id }, ::upload, ::copy, onOpen) }
             }
             if (recs.isEmpty() && shared.isEmpty() && shizuku == ShizukuBridge.State.READY) item {
-                EmptyState("No TrackAddict recordings found in its folder.")
+                EmptyState("No TrackAddict recordings found in its folder.", Modifier.padding(horizontal = gutter()))
             }
         }
     }
@@ -185,13 +180,13 @@ private fun RecRow(
     onOpen: (String) -> Unit,
 ) {
     val done = server != null && AutoSyncWorker.isComplete(r, server, true)
-    Column(Modifier.fillMaxWidth().clip(PanelShape).background(Lb.c.panel).border(1.dp, Lb.c.line, PanelShape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = gutter(), vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(r.track.ifEmpty { r.base }, color = Lb.c.fg, style = LbType.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${r.startedAt} · ${Fmt.bytes(r.totalSize)}${if (r.video == null) " · no video" else ""}", color = Lb.c.muted, style = LbType.bodySmall)
             }
-            Text(r.lap.replaceFirst('.', ':').ifEmpty { "—" }, color = Lb.c.fg, style = LbType.timing(22.sp))
+            Text(r.lap.replaceFirst('.', ':').ifEmpty { "—" }, color = Lb.c.fg, style = LbType.timing(20.sp))
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
@@ -213,5 +208,6 @@ private fun RecRow(
             }
         }
     }
+    Divider(Modifier.padding(horizontal = gutter()))
 }
 

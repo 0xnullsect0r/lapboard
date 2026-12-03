@@ -24,9 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,23 +60,29 @@ import dev.nullsect0r.lapboard.data.SessionEntity
 import dev.nullsect0r.lapboard.data.Units
 import dev.nullsect0r.lapboard.ui.theme.EmptyState
 import dev.nullsect0r.lapboard.ui.theme.GhostButton
-import dev.nullsect0r.lapboard.ui.theme.LabelText
+import dev.nullsect0r.lapboard.ui.theme.ControlShape
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
+import dev.nullsect0r.lapboard.ui.theme.SurfaceShape
+import dev.nullsect0r.lapboard.ui.theme.gutter
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import dev.nullsect0r.lapboard.ui.theme.Lb
 import dev.nullsect0r.lapboard.ui.theme.LbType
 import kotlinx.coroutines.delay
 import java.io.File
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String, seekTo: Double?) {
     val ctx = LocalContext.current
     val video = s.videoName?.let { File(s.dir, it) }?.takeIf { it.isFile }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = gutter(), vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (video == null) {
             EmptyState(
                 if (s.hasVideo) "The video file is missing." else "No video on the phone for this session" +
                     (if (s.serverVideoStatus == "ready") ". The server's overlay video is ready." else "."),
-                action = if (s.serverVideoStatus == "ready") "Open server render" else null,
+                action = if (s.serverVideoStatus == "ready") "Open the website's overlay video" else null,
                 onAction = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server + "/sessions/" + Uri.encode(s.id)))) },
             )
             return@Column
@@ -108,7 +111,7 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
         val model = remember(data) { data?.let { OverlayModel(it) } }
         val frame = model?.at(pos)
 
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(SurfaceShape).background(Color.Black)) {
             AndroidView({
                 PlayerView(it).apply {
                     useController = false
@@ -118,15 +121,15 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
             }, Modifier.fillMaxSize())
             if (frame != null) {
                 // Live-drawn overlay, same channels as the server render.
-                Column(Modifier.align(Alignment.BottomStart).padding(10.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 2.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 2.dp)) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(Fmt.speed(frame.speedMps, units), color = Color.White, style = LbType.timing(40.sp))
                         Spacer(Modifier.width(4.dp))
-                        Text(Fmt.speedUnit(units).uppercase(), color = Color.White.copy(alpha = 0.75f), style = LbType.labelBold, modifier = Modifier.padding(bottom = 6.dp))
+                        Text(Fmt.speedUnit(units), color = Color.White.copy(alpha = 0.75f), style = LbType.label.copy(fontSize = 13.sp), modifier = Modifier.padding(bottom = 7.dp))
                     }
                 }
-                Column(Modifier.align(Alignment.TopStart).padding(10.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Text(if ((frame.lap ?: 0) > 0) "LAP ${frame.lap}" else "OUT LAP", color = Color.White.copy(alpha = 0.8f), style = LbType.labelBold)
+                Column(Modifier.align(Alignment.TopStart).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(if ((frame.lap ?: 0) > 0) "Lap ${frame.lap}" else "Out lap", color = Color.White.copy(alpha = 0.8f), style = LbType.label.copy(fontSize = 13.sp))
                     Text(Fmt.lapTenths(frame.lapElapsedS), color = Color.White, style = LbType.timing(28.sp))
                     frame.deltaS?.let { d ->
                         Text(Fmt.delta(d), color = if (d > 0) Lb.c.crit else Lb.c.ok, style = LbType.timing(22.sp))
@@ -140,9 +143,9 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
         // Transport + scrub bar with lap markers.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Lb.c.accent).clickable { if (player.isPlaying) player.pause() else player.play() },
+                Modifier.size(48.dp).clip(ControlShape).background(Lb.c.accent).clickable(onClickLabel = if (playing) "Pause" else "Play") { if (player.isPlaying) player.pause() else player.play() },
                 contentAlignment = Alignment.Center,
-            ) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", tint = Lb.c.accentInk) }
+            ) { Icon(if (playing) LbIcons.Pause else LbIcons.Play, if (playing) "Pause" else "Play", tint = Lb.c.accentInk, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Scrub(pos, dur, data?.laps?.filter { it.num > 0 }?.map { it.startS }.orEmpty()) { player.seekTo((it * 1000).toLong()) }
@@ -154,20 +157,24 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
             }
         }
         if (data != null && data.laps.any { it.num > 0 }) {
-            LabelText("Jump to lap")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                data.laps.filter { it.num > 0 }.take(8).forEach { l ->
-                    Text(
-                        "L${l.num}", color = if (l.isBest) Lb.c.pb else Lb.c.fg, style = LbType.timing(18.sp),
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, Lb.c.lineStrong, RoundedCornerShape(8.dp))
-                            .clickable { player.seekTo((l.startS * 1000).toLong()) }.padding(horizontal = 12.dp, vertical = 10.dp),
-                    )
+            Spacer(Modifier.height(4.dp))
+            Text("Jump to lap", color = Lb.c.fg, style = LbType.section)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                data.laps.filter { it.num > 0 }.forEach { l ->
+                    Column(
+                        Modifier.clip(ControlShape).background(Lb.c.panel).border(1.dp, Lb.c.lineStrong, ControlShape)
+                            .clickable(onClickLabel = "Jump to lap ${l.num}") { player.seekTo((l.startS * 1000).toLong()) }
+                            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text("Lap ${l.num}", color = Lb.c.muted, style = LbType.label)
+                        Text(Fmt.lap(l.timeS), color = if (l.isBest) Lb.c.pb else Lb.c.fg, style = LbType.timing(16.sp))
+                    }
                 }
             }
         }
         if (s.serverVideoStatus == "ready") {
-            GhostButton("Open server render", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server + "/sessions/" + Uri.encode(s.id)))) }, Modifier.fillMaxWidth())
-            Text("Opens the overlay video on the website (you need to be signed in there).", color = Lb.c.muted, style = LbType.bodySmall)
+            GhostButton("Open the overlay video on the website", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(server + "/sessions/" + Uri.encode(s.id)))) }, Modifier.fillMaxWidth(), icon = LbIcons.External)
+            Text("The server rendered it with the telemetry overlay. You need to be signed in there.", color = Lb.c.muted, style = LbType.bodySmall)
         }
     }
 }
@@ -181,13 +188,13 @@ private fun Scrub(pos: Double, dur: Double, laps: List<Double>, onSeek: (Double)
             .pointerInput(dur) { detectDragGestures { ch, _ -> if (dur > 0) onSeek((ch.position.x / size.width).coerceIn(0f, 1f) * dur) } },
     ) {
         val y = size.height / 2
-        drawRect(c.line, Offset(0f, y - 2.dp.toPx()), Size(size.width, 4.dp.toPx()))
+        drawRoundRect(c.lineStrong, Offset(0f, y - 2.dp.toPx()), Size(size.width, 4.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
         if (dur > 0) {
             val px = (pos / dur).toFloat().coerceIn(0f, 1f) * size.width
             drawRect(c.accent, Offset(0f, y - 2.dp.toPx()), Size(px, 4.dp.toPx()))
             laps.forEach { t ->
                 val x = (t / dur).toFloat() * size.width
-                drawRect(c.fg, Offset(x - 1.dp.toPx(), y - 8.dp.toPx()), Size(2.dp.toPx(), 16.dp.toPx()))
+                drawRect(c.muted, Offset(x - 1.dp.toPx(), y - 7.dp.toPx()), Size(2.dp.toPx(), 14.dp.toPx()))
             }
             drawCircle(c.accent, 8.dp.toPx(), Offset(px, y))
         }
@@ -197,7 +204,7 @@ private fun Scrub(pos: Double, dur: Double, laps: List<Double>, onSeek: (Double)
 @Composable
 fun MiniMap(lat: DoubleArray, lon: DoubleArray, curLat: Double?, curLon: Double?, modifier: Modifier = Modifier) {
     val accent = Lb.c.accent
-    Canvas(modifier.clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(8.dp)) {
+    Canvas(modifier.clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.5f)).padding(8.dp)) {
         if (lat.size < 2) return@Canvas
         val la0 = lat.min()
         val la1 = lat.max()

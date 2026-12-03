@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddLocationAlt
-import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -43,7 +40,8 @@ import dev.nullsect0r.lapboard.ui.theme.LabelText
 import dev.nullsect0r.lapboard.ui.theme.Lb
 import dev.nullsect0r.lapboard.ui.theme.LbTextField
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.Tag
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
+import androidx.compose.foundation.background
 
 /** A track with what the lists show next to it. */
 data class TrackInfo(val track: TrackEntity, val distanceM: Double?, val bestLapS: Double?, val sectors: Int?) {
@@ -87,19 +85,19 @@ fun TrackPickerSheet(
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var q by remember { mutableStateOf("") }
     val shown = infos.filter { q.isBlank() || it.track.name.contains(q.trim(), ignoreCase = true) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Lb.c.panel, contentColor = Lb.c.fg, dragHandle = null) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Lb.c.panel, contentColor = Lb.c.fg, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)) {
         Column(Modifier.navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tag("Choose track", Modifier.weight(1f))
-                LabelText("Nearest first")
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp), verticalAlignment = Alignment.Bottom) {
+                Text("Choose a track", color = Lb.c.fg, style = LbType.heading(20.sp), modifier = Modifier.weight(1f))
+                Text("Nearest first", color = Lb.c.muted, style = LbType.bodySmall)
             }
-            LbTextField("Search", q, { q = it }, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), placeholder = "Track name")
+            LbTextField("Search", q, { q = it }, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), placeholder = "Track name")
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 if (onNewHere != null) item {
-                    ActionRow(Icons.Outlined.AddLocationAlt, "New track here", "Start/finish at your position, then set splits", Lb.c.accent, onNewHere)
+                    ActionRow(LbIcons.MapPin, "New track here", "Start/finish at your position, then set splits", Lb.c.accent, onNewHere)
                 }
-                item { ActionRow(Icons.Outlined.DoNotDisturbOn, noneLabel, "Record GPS and video without lap timing", Lb.c.muted) { onPick(null) } }
-                item { Divider() }
+                item { ActionRow(LbIcons.Ban, noneLabel, "Record GPS and video without lap timing", Lb.c.muted) { onPick(null) } }
+                item { Divider(Modifier.padding(horizontal = 20.dp), color = Lb.c.lineStrong) }
                 if (shown.isEmpty()) item {
                     Text(
                         if (infos.isEmpty()) "No tracks yet. Make one here, or pull to refresh on the Tracks tab to get the website's." else "No track matches “$q”.",
@@ -109,14 +107,19 @@ fun TrackPickerSheet(
                 items(shown, key = { it.track.localId }) { i ->
                     val sel = i.track.localId == selected
                     Row(
-                        Modifier.fillMaxWidth().clickable { onPick(i.track) }.heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().clickable { onPick(i.track) }.background(if (sel) Lb.c.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
+                            .heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(i.track.name, color = if (sel) Lb.c.accent else Lb.c.fg, style = LbType.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(i.track.name, color = Lb.c.fg, style = LbType.bodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(TrackInfos.describe(i), color = if (i.hasDefinition) Lb.c.muted else Lb.c.slow, style = LbType.bodySmall)
                         }
-                        Text(i.distanceM?.let { Fmt.distance(it, units) } ?: "—", color = Lb.c.fg, style = LbType.timing(20.sp))
+                        Text(i.distanceM?.let { Fmt.distance(it, units) } ?: "—", color = Lb.c.muted, style = LbType.timing(17.sp))
+                        if (sel) {
+                            Spacer(Modifier.width(10.dp))
+                            Icon(LbIcons.Check, "Selected", tint = Lb.c.accent, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }

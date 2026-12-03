@@ -36,10 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,16 +72,24 @@ import dev.nullsect0r.lapboard.recorder.VideoConfig
 import dev.nullsect0r.lapboard.recorder.VideoResolution
 import dev.nullsect0r.lapboard.ui.AppEvents
 import dev.nullsect0r.lapboard.ui.RecorderAccess
-import dev.nullsect0r.lapboard.ui.theme.LabelText
+import dev.nullsect0r.lapboard.ui.theme.ControlShape
+import dev.nullsect0r.lapboard.ui.theme.Divider
 import dev.nullsect0r.lapboard.ui.theme.Lb
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
 import dev.nullsect0r.lapboard.ui.theme.LbSwitch
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.Panel
-import dev.nullsect0r.lapboard.ui.theme.Pill
+import dev.nullsect0r.lapboard.ui.theme.Note
 import dev.nullsect0r.lapboard.ui.theme.PrimaryButton
+import dev.nullsect0r.lapboard.ui.theme.Readout
 import dev.nullsect0r.lapboard.ui.theme.ScreenHeader
+import dev.nullsect0r.lapboard.ui.theme.Section
+import dev.nullsect0r.lapboard.ui.theme.Segmented
+import dev.nullsect0r.lapboard.ui.theme.SurfaceShape
+import dev.nullsect0r.lapboard.ui.theme.TextAction
+import dev.nullsect0r.lapboard.ui.theme.ToggleRow
 import dev.nullsect0r.lapboard.ui.theme.color
-import dev.nullsect0r.lapboard.ui.theme.dashedBorder
+import dev.nullsect0r.lapboard.ui.theme.gutter
+import androidx.compose.ui.draw.rotate
 import dev.nullsect0r.lapboard.ui.tracks.TrackInfo
 import dev.nullsect0r.lapboard.ui.tracks.TrackInfos
 import dev.nullsect0r.lapboard.ui.tracks.TrackPickerSheet
@@ -195,34 +199,29 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val modeName = MODES.first { it.first == mode }.second
+    val available = MODES.filter { it.third == null }
+    val later = MODES.filter { it.third != null }
 
-    val modeCard: @Composable () -> Unit = {
-        Column {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MODES.forEach { (m, label, reason) ->
-                    Pill(label, mode == m, {
-                        if (reason == null) {
-                            mode = m
-                            modeNote = null
-                        } else modeNote = "$label: ${reason.lowercase()}."
-                    }, enabled = reason == null, sub = if (reason != null) "Later" else null)
-                }
-            }
-            if (modeNote != null) {
-                Text(modeNote!!, color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-            }
+    val modeSection: @Composable () -> Unit = {
+        Section("Mode") {
+            Segmented(available.map { it.second to it.first }, mode, { mode = it; modeNote = null }, Modifier.fillMaxWidth(), equalWidth = true)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                modeNote ?: (later.joinToString(", ") { it.second.lowercase() }.replaceFirstChar { it.uppercase() } + ": coming in a later update."),
+                color = Lb.c.muted, style = LbType.bodySmall,
+            )
         }
     }
 
-    val trackCard: @Composable () -> Unit = {
-        if (timed) TrackCard(picked, auto, nearest == null && auto, tapAtLine, prefs.units, onAuto = { auto = it }, onChange = { picker = true }, onOpenTracks = onOpenTracks)
-        else Panel(tag = "Track", note = "Raw") {
-            Text("Raw logs GPS, sensors and video with no lap timing. Pick a track later in Session review to time it.", color = Lb.c.muted, style = LbType.body)
+    val trackSection: @Composable () -> Unit = {
+        if (timed) TrackSection(picked, auto, nearest == null && auto, tapAtLine, prefs.units, onAuto = { auto = it }, onChange = { picker = true }, onOpenTracks = onOpenTracks)
+        else Section("Track", note = "Not timed") {
+            Text("Raw logs GPS, sensors and video with no lap timing. Pick a track later in the session to time it.", color = Lb.c.muted, style = LbType.body)
         }
     }
 
-    val videoCard: @Composable () -> Unit = {
-        VideoCard(
+    val videoSection: @Composable () -> Unit = {
+        VideoSection(
             controller = controller, cameraAllowed = readiness.camera, videoOn = videoOn, is4k = is4k && can4k, can4k = can4k, fps = fps, stab = stab, audio = audio,
             freeBytes = readiness.freeBytes,
             onVideo = { videoOn = it; prefs.videoOn = it }, on4k = { is4k = it }, onFps = { fps = it }, onStab = { stab = it }, onAudio = { audio = it },
@@ -232,47 +231,49 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 
     val checklist: @Composable () -> Unit = {
         val failing = rows.count { it.required && !it.ok }
-        Panel(tag = "Ready to record", note = if (failing == 0) "All set" else "$failing to fix", noteColor = if (failing == 0) Lb.c.ok else Lb.c.slow, bodyPadding = 0.dp) {
-            rows.forEach { r -> CheckRowView(r) { request(r.check) } }
-            Spacer(Modifier.height(6.dp))
+        Section("Ready to record", note = if (failing == 0) "All set" else "$failing to fix", noteColor = if (failing == 0) Lb.c.ok else Lb.c.slow) {
+            Divider(color = Lb.c.lineStrong)
+            rows.forEachIndexed { i, r ->
+                if (i > 0) Divider()
+                CheckRowView(r) { request(r.check) }
+            }
         }
     }
 
     val startButton: @Composable () -> Unit = {
         Column {
-            PrimaryButton(blocker ?: "Start ${modeName.lowercase()}", ::start, Modifier.fillMaxWidth(), enabled = blocker == null, height = 64.dp, textSize = 24)
+            PrimaryButton(blocker ?: "Start ${modeName.lowercase()}", ::start, Modifier.fillMaxWidth(), enabled = blocker == null, height = 56.dp, large = true, icon = if (blocker == null) LbIcons.Record else null)
             val hint = when {
                 controller == null -> "The recorder isn't in this build yet (${RecorderAccess.error ?: "not available"})."
                 prefs.volumeKeys -> "Volume up also starts and stops recording."
                 else -> null
             }
-            if (hint != null) Text(hint, color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+            if (hint != null) Text(hint, color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(top = 8.dp))
         }
     }
 
+    val gap = 28.dp
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Record", modeName + if (timed && picked != null) " · ${picked.track.name}" else "")
         if (!landscape) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                modeCard()
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    trackCard()
-                    videoCard()
-                    checklist()
-                }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+                modeSection()
+                trackSection()
+                videoSection()
+                checklist()
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Lb.c.line))
-            Box(Modifier.background(Lb.c.bg).padding(horizontal = 16.dp, vertical = 12.dp)) { startButton() }
+            Divider()
+            Box(Modifier.background(Lb.c.bg).padding(horizontal = gutter(), vertical = 12.dp)) { startButton() }
         } else {
-            Row(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    modeCard()
-                    trackCard()
+            Row(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    modeSection()
+                    trackSection()
                     checklist()
                 }
-                Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { videoCard() }
-                    startButton()
+                Column(Modifier.weight(1f).padding(bottom = 12.dp)) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp)) { videoSection() }
+                    Box(Modifier.padding(horizontal = gutter()).padding(top = 8.dp)) { startButton() }
                 }
             }
         }
@@ -294,7 +295,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 }
 
 @Composable
-private fun TrackCard(
+private fun TrackSection(
     picked: TrackInfo?,
     auto: Boolean,
     noneNearby: Boolean,
@@ -304,63 +305,52 @@ private fun TrackCard(
     onChange: () -> Unit,
     onOpenTracks: () -> Unit,
 ) {
-    Panel(tag = "Track", headerEnd = {
-        Pill("Auto", auto, { onAuto(!auto) })
+    Section("Track", trailing = {
+        Text("Nearest", color = Lb.c.muted, style = LbType.bodySmall)
+        Spacer(Modifier.width(8.dp))
+        LbSwitch(auto, onAuto)
     }) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onChange).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(ControlShape).background(Lb.c.panel).border(1.dp, Lb.c.line, ControlShape)
+                .clickable(onClickLabel = "Change track", onClick = onChange).padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
-                if (auto) LabelText(if (picked != null) "Auto · nearest" else "Auto", color = Lb.c.accent)
                 Text(
                     picked?.track?.name ?: if (noneNearby) "No track within 2 km" else "No track",
-                    color = Lb.c.fg, style = LbType.heading(26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = Lb.c.fg, style = LbType.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     when {
-                        picked != null -> TrackInfos.describe(picked)
+                        picked != null -> (if (auto) "Nearest · " else "") + (picked.sectors?.let { if (it == 1) "1 sector" else "$it sectors" } ?: "No timing points")
                         noneNearby -> "Logging only. Make a track here or pick one."
                         else -> "Logging only, no lap timing."
                     },
                     color = Lb.c.muted, style = LbType.bodySmall,
                 )
             }
-            Icon(Icons.Outlined.ChevronRight, "Change track", tint = Lb.c.muted)
+            Text("Change", color = Lb.c.accent, style = LbType.control)
+            Icon(LbIcons.ChevronRight, null, tint = Lb.c.accent, modifier = Modifier.size(18.dp))
         }
-        if (picked?.distanceM != null) {
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(Fmt.distance(picked.distanceM, units), color = Lb.c.fg, style = LbType.timing(28.sp))
-                Spacer(Modifier.width(8.dp))
-                Text("from the start/finish", color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
-                Spacer(Modifier.weight(1f))
-                if (picked.bestLapS != null) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        LabelText("Best")
-                        Text(Fmt.lap(picked.bestLapS), color = Lb.c.pb, style = LbType.timing(28.sp))
-                    }
-                }
+        if (picked?.distanceM != null || picked?.bestLapS != null) {
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth()) {
+                if (picked.distanceM != null) Readout("To the start/finish", Fmt.distance(picked.distanceM, units), Modifier.weight(1f), size = 26)
+                if (picked.bestLapS != null) Readout("Your best", Fmt.lap(picked.bestLapS), Modifier.weight(1f), valueColor = Lb.c.pb, size = 26)
             }
         }
         if (tapAtLine) {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Lb.c.slow.copy(alpha = 0.10f)).border(1.dp, Lb.c.slow.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).padding(12.dp),
-            ) {
-                Icon(Icons.Outlined.Info, null, tint = Lb.c.slow, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("This track has no timing points. Set them in Tracks, or tap at the line during your first lap.", color = Lb.c.fg, style = LbType.bodySmall)
-                    Text("TAP-AT-LINE ON: a big MARK START/FINISH button shows until you tap it.", color = Lb.c.slow, style = LbType.label, modifier = Modifier.padding(top = 4.dp))
-                    Text("Open Tracks", color = Lb.c.accent, style = LbType.labelBold, modifier = Modifier.padding(top = 6.dp).clickable(onClick = onOpenTracks))
-                }
-            }
+            Spacer(Modifier.height(16.dp))
+            Note(
+                "This track has no timing points. Set them in Tracks, or tap Mark start/finish on the recording screen as you cross the line on your first lap.",
+                Tone.SLOW, icon = LbIcons.Info,
+            ) { TextAction("Open Tracks", onOpenTracks, Modifier.padding(top = 2.dp)) }
         }
-        Spacer(Modifier.height(6.dp))
-        Text("CHANGE", color = Lb.c.accent, style = LbType.labelBold, modifier = Modifier.clickable(onClick = onChange).padding(vertical = 8.dp))
     }
 }
 
 @Composable
-private fun VideoCard(
+private fun VideoSection(
     controller: dev.nullsect0r.lapboard.recorder.RecorderController?,
     cameraAllowed: Boolean,
     videoOn: Boolean,
@@ -377,54 +367,52 @@ private fun VideoCard(
     onAudio: (Boolean) -> Unit,
     onAllowCamera: () -> Unit,
 ) {
-    Panel(tag = "Video", headerEnd = { LbSwitch(videoOn, onVideo) }) {
-        Box(Modifier.fillMaxWidth().then(if (videoOn) Modifier.aspectRatio(16f / 9f) else Modifier.height(72.dp)).clip(RoundedCornerShape(10.dp)).background(Lb.c.panel2), contentAlignment = Alignment.Center) {
+    Section("Video", trailing = { LbSwitch(videoOn, onVideo) }) {
+        Box(
+            Modifier.fillMaxWidth().then(if (videoOn) Modifier.aspectRatio(16f / 9f) else Modifier.height(64.dp))
+                .clip(SurfaceShape).background(Lb.c.panel2).border(1.dp, Lb.c.line, SurfaceShape),
+            contentAlignment = Alignment.Center,
+        ) {
             when {
-                !videoOn -> PreviewNote(Icons.Outlined.VideocamOff, "Video off: GPS and sensors only")
+                !videoOn -> PreviewNote(LbIcons.VideoOff, "Video off: GPS and sensors only")
                 !cameraAllowed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    PreviewNote(Icons.Outlined.VideocamOff, "Camera permission needed for the preview")
-                    Text("ALLOW CAMERA", color = Lb.c.accent, style = LbType.labelBold, modifier = Modifier.clickable(onClick = onAllowCamera).padding(12.dp))
+                    PreviewNote(LbIcons.VideoOff, "Camera permission needed for the preview")
+                    TextAction("Allow camera", onAllowCamera)
                 }
-                controller == null -> PreviewNote(Icons.Outlined.VideocamOff, "Camera preview needs the recorder")
+                controller == null -> PreviewNote(LbIcons.VideoOff, "Camera preview needs the recorder")
                 else -> CameraPreview(controller)
             }
-            Box(Modifier.matchParentSize().dashedBorder(Lb.c.line, 10.dp))
         }
         if (videoOn) {
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LabelText("Res", Modifier.width(44.dp))
-            Pill("1080p", !is4k, { on4k(false) }, enabled = videoOn)
-            Spacer(Modifier.width(8.dp))
-            Pill("4K", is4k, { if (can4k) on4k(true) }, enabled = videoOn && can4k, sub = if (!can4k) "Not on this camera" else null)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Resolution", color = Lb.c.fg, style = LbType.bodyStrong)
+                    if (!can4k) Text("4K isn't available on this camera", color = Lb.c.muted, style = LbType.bodySmall)
+                }
+                Segmented(listOf("1080p" to false, "4K" to true), is4k, on4k, enabled = { !it || can4k }, compact = true)
+            }
+            Divider()
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Frame rate", color = Lb.c.fg, style = LbType.bodyStrong, modifier = Modifier.weight(1f))
+                Segmented(listOf("30 fps" to 30, "60 fps" to 60), fps, onFps, compact = true)
+            }
+            Divider()
+            ToggleRow("Stabilization", stab, onStab)
+            Divider()
+            ToggleRow("Audio", audio, onAudio)
+            Divider()
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LabelText("FPS", Modifier.width(44.dp))
-            Pill("30", fps == 30, { onFps(30) }, enabled = videoOn)
-            Spacer(Modifier.width(8.dp))
-            Pill("60", fps == 60, { onFps(60) }, enabled = videoOn)
-        }
-        MiniToggle("Stabilization", stab, onStab, videoOn)
-        MiniToggle("Audio", audio, onAudio, videoOn)
-        }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(VideoBudget.summary(videoOn, is4k, fps, audio, freeBytes), color = Lb.c.muted, style = LbType.bodySmall)
     }
 }
 
 @Composable
-private fun MiniToggle(label: String, value: Boolean, on: (Boolean) -> Unit, enabled: Boolean) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled) { on(!value) }, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = if (enabled) Lb.c.fg else Lb.c.dim, style = LbType.bodyStrong, modifier = Modifier.weight(1f))
-        LbSwitch(value, on, enabled)
-    }
-}
-
-@Composable
 private fun PreviewNote(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-        Icon(icon, null, tint = Lb.c.dim, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
+        Icon(icon, null, tint = Lb.c.dim, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
         Text(text, color = Lb.c.muted, style = LbType.bodySmall)
     }
 }
@@ -446,17 +434,23 @@ private fun CheckRowView(r: CheckRow, onFix: () -> Unit) {
     val col = r.tone.color()
     val fixable = !r.ok && r.fix != null
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = fixable || (r.fix != null), onClick = onFix).padding(horizontal = 18.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = if (r.fix != null) 48.dp else 40.dp).then(if (fixable) Modifier.clickable(onClick = onFix) else Modifier).padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).background(col, if (r.ok) CircleShape else RoundedCornerShape(2.dp)))
-        Spacer(Modifier.width(14.dp))
-        Text(r.text, color = if (r.ok) Lb.c.fg else col, style = LbType.body, modifier = Modifier.weight(1f))
-        if (r.fix != null && !r.ok) {
+        // Shape as well as colour: dot = fine, diamond = must fix, ring = heads-up.
+        Box(Modifier.width(20.dp), contentAlignment = Alignment.CenterStart) {
+            when {
+                r.ok -> Box(Modifier.size(8.dp).background(col, CircleShape))
+                r.required -> Box(Modifier.size(8.dp).rotate(45f).background(col, RoundedCornerShape(1.dp)))
+                else -> Box(Modifier.size(9.dp).border(1.5.dp, col, CircleShape))
+            }
+        }
+        Text(r.text, color = if (r.ok) Lb.c.fg else if (r.required) col else Lb.c.fg, style = LbType.body, modifier = Modifier.weight(1f))
+        if (r.fix != null && (!r.ok || r.check == Check.STORAGE)) {
             Spacer(Modifier.width(8.dp))
-            Text(r.fix.uppercase(), color = Lb.c.accent, style = LbType.labelBold.copy(fontSize = 13.sp))
+            TextAction(r.fix, onFix)
         } else if (!r.required && !r.ok) {
-            LabelText("Warning", color = Lb.c.slow)
+            Text("Heads-up", color = Lb.c.slow, style = LbType.label.copy(fontSize = 13.sp))
         }
     }
 }
