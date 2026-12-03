@@ -13,8 +13,17 @@ import java.io.File
  * DEBUG ONLY. Feeds the fixes of a RaceRender CSV (a TrackAddict log pushed to the device) to the
  * recorder in real time, or [speed]× faster, starting [startS] seconds into the log. Fix times
  * are the moment of delivery, so at ×10 a 13:29 lap times as ~1:20.9.
+ *
+ * With [holdUntilRecording] it repeats the first fix once a second until a recording is running,
+ * so the normal Record screen (which warms GPS up before Start) can be driven by a replay that
+ * still begins at the log's start.
  */
-internal class ReplayLocationSource(private val file: File, private val speed: Double, private val startS: Double) : LocationSource {
+internal class ReplayLocationSource(
+    private val file: File,
+    private val speed: Double,
+    private val startS: Double,
+    private val holdUntilRecording: Boolean = false,
+) : LocationSource {
     override val label = "Replay ×${speed}"
     private var handler: Handler? = null
     private val fixes by lazy { ReplayCsv.fixes(file).filter { it.first >= startS } }
@@ -25,8 +34,9 @@ internal class ReplayLocationSource(private val file: File, private val speed: D
         val list = fixes
         if (list.isEmpty()) return
         val t0 = list.first().first
-        val up0 = SystemClock.uptimeMillis()
+        var up0 = SystemClock.uptimeMillis()
         var i = 0
+        val recording = { RecorderHolder.engine?.state?.value?.phase == RecordingPhase.RECORDING }
         val step = object : Runnable {
             override fun run() {
                 if (handler == null || i >= list.size) return
@@ -36,7 +46,20 @@ internal class ReplayLocationSource(private val file: File, private val speed: D
                 if (i < list.size) h.postAtTime(this, up0 + ((list[i].first - t0) / speed * 1000).toLong())
             }
         }
-        h.post(step)
+        if (!holdUntilRecording || recording()) { h.post(step); return }
+        val hold = object : Runnable {
+            override fun run() {
+                if (handler == null) return
+                if (recording()) {
+                    up0 = SystemClock.uptimeMillis()
+                    h.post(step)
+                    return
+                }
+                onFix(list[0].second.copy(speedMps = 0.0, tNanos = SystemClock.elapsedRealtimeNanos(), utcMillis = System.currentTimeMillis()))
+                h.postDelayed(this, 1000)
+            }
+        }
+        h.post(hold)
     }
 
     override fun stop() {

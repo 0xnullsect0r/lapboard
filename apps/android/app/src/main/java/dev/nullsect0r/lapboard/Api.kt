@@ -87,6 +87,11 @@ class Api(private val server: String, private val token: String = "") {
         val body = object : RequestBody() {
             override fun contentType() = octet
             override fun contentLength() = length.toLong()
+            // The body streams from the shared file stream and can't be replayed: without this,
+            // OkHttp silently retries a dropped pooled connection and sends the NEXT `length` bytes
+            // at this offset (a corrupt upload, seen after a Wi-Fi drop). Failing lets the worker
+            // resume from the server's received count instead.
+            override fun isOneShot() = true
             override fun writeTo(sink: BufferedSink) {
                 val buf = ByteArray(64 * 1024)
                 var left = length
@@ -139,7 +144,7 @@ class Api(private val server: String, private val token: String = "") {
         }
     }
 
-    /** Not in the device API spec yet: callers report 404/405 as "delete it on the website". */
+    /** DELETE /api/device/sessions/:id. Older servers answer 404/405: callers say "delete it on the website". */
     fun deleteSession(id: String) {
         call(req("/api/device/sessions/${enc(id)}").delete().build())
     }

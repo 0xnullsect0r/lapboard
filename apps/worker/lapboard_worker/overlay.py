@@ -165,6 +165,8 @@ class Telemetry:
         keep = np.concatenate([[True], np.diff(tg) > 1e-6])
         tg = tg[keep]
         sel = lambda c: c[g][keep]
+        # Pchip extrapolates (wildly) outside the fixes; timing only looks inside them.
+        self.gps_span = (float(tg[0]), float(tg[-1]))
         self.lat_f = PchipInterpolator(tg, sel(col("Latitude")))
         self.lon_f = PchipInterpolator(tg, sel(col("Longitude")))
         self.spd_f = PchipInterpolator(tg, np.maximum(sel(col(speed_name)), 0))
@@ -289,7 +291,8 @@ MIN_GAP = 8.0              # seconds: one pass of a point can't trigger twice
 def point_passes(tel, p, step=0.05):
     """Times the car passes timing point p ({lat, lon, radius, heading?}): the moment
     of closest approach during each visit inside its radius, refined to 2 ms."""
-    tt = np.arange(0.0, float(tel.t[-1]), step)
+    lo, hi = getattr(tel, "gps_span", (0.0, float(tel.t[-1])))
+    tt = np.arange(lo, hi, step)
     if len(tt) < 3:
         return []
     lat0 = math.radians(p["lat"])
@@ -308,7 +311,7 @@ def point_passes(tel, p, step=0.05):
             j += 1
         k = i + int(np.argmin(dist[i:j]))
         # refine around the coarse minimum
-        fine = np.arange(max(0.0, tt[k] - step), min(float(tel.t[-1]), tt[k] + step), 0.002)
+        fine = np.arange(max(lo, tt[k] - step), min(hi, tt[k] + step), 0.002)
         fd = np.hypot((tel.lon_f(fine) - p["lon"]) * kx, tel.lat_f(fine) - p["lat"])
         tc = float(fine[int(np.argmin(fd))]) if len(fine) else float(tt[k])
         ok = True

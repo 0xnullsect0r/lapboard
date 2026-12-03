@@ -45,6 +45,7 @@ The definition's **layout key** is `def:` + `mode|start|finish|split…` with co
 | POST | /api/device/tracks | `{ name, definition }` → `{ id, version }` (app-created tracks) |
 | PUT | /api/device/tracks/:id | `{ definition, baseVersion }` → 409 with the server copy if `baseVersion` is stale |
 | GET | /api/device/sessions | (exists) adds `track_id`, `best_lap_s`, `laps_done` |
+| DELETE | /api/device/sessions/:id | Deletes the session (laps, jobs, files) and its folder: the app's "Delete from server too". `{ ok }`, 404 if unknown |
 
 ## Upload changes
 
