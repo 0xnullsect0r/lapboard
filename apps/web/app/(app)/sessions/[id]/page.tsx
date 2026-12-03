@@ -8,17 +8,19 @@ import { ActionButton } from "@/components/forms";
 import { btnDanger, btnGhost } from "@/components/styles";
 import { LapCompare } from "@/components/LapCompare";
 import { SectorLegend, SectorStrip } from "@/components/SectorStrip";
+import { SpeedMap } from "@/components/speedmap/SpeedMap";
 import { TrackMap } from "@/components/TrackMap";
 import { Back, Empty, Icon, PageHead, Panel, Readout, STATUS_LABEL, Status, VIDEO_LABEL, statusTone, videoTone } from "@/components/ui";
 import { VideoPanel } from "@/components/VideoPanel";
 import { guessWidget } from "@/lib/channels";
 import { getSettings, one } from "@/lib/db";
-import { getSessionRow, leaderboard, listCars, listTracks, sessionFiles, sessionLaps, sessionSectors, sessionTrace } from "@/lib/data";
+import { getSessionRow, leaderboard, listCars, listTracks, sessionFiles, sessionLaps, sessionSectors, sessionTrace, trackLeaderboard } from "@/lib/data";
 import { fmtBytes, fmtDateTime, fmtDeg, fmtDistance, fmtDuration, fmtHeight, fmtSpeed } from "@/lib/format";
 import { dragSeries, elevationSeries, lapSeries } from "@/lib/geo";
 import { asMode, isTimed, MODE_LABEL, sessionModeData } from "@/lib/modes";
 import { channelConfigs } from "@/lib/ingest";
 import { sessionJobs } from "@/lib/jobs";
+import { sessionLapAnalysis } from "@/lib/lapanalysis";
 import { isSafeId } from "@/lib/names";
 import { fmtDelta, fmtLap } from "@/lib/sectors";
 import { parseStoredDefinition } from "@/lib/trackdef";
@@ -63,6 +65,11 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     const ser = t ? lapSeries(t, l)[0] : undefined;
     if (ser) reference = { ...ser, label: `PB ${fmtDateTime(pb.started_at, s.timezone)}` };
   }
+
+  // Corners are found on the fastest lap on this track (any timing setup, it is the same road), so
+  // their numbers match from session to session.
+  const trackBest = x.track_id ? trackLeaderboard(x.track_id, 1)[0] : pb;
+  const speedMap = timedMode ? sessionLapAnalysis({ id, trace, laps, unit: x.unit, pb: trackBest, word: lapWord, timezone: s.timezone }) : null;
 
   const extra = JSON.parse(x.extra) as { col: string; min: number; max: number }[];
   const cfg = channelConfigs();
@@ -243,6 +250,12 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <Empty>{x.status === "ready" ? "No laps: this recording never crossed the start/finish line." : "Laps appear once the telemetry is analysed."}</Empty>
         )}
       </Panel>
+      )}
+
+      {speedMap && (
+        <Panel title="Speed map and corners" right="Satellite imagery, the line coloured by what you pick" className="mt-12" id="speed-map">
+          <SpeedMap analysis={speedMap.analysis} system={s.units} initialLap={speedMap.initial} />
+        </Panel>
       )}
 
       {timedMode && (series.length > 0 || reference) && (

@@ -293,3 +293,69 @@ select,
 
 /* re-time confirm */
 dialog.lb-dialog::backdrop { background: rgba(5, 7, 10, 0.72); }
+
+/* session speed map: corner numbers, corner markers, hover readout (fixed colours: they sit on imagery) */
+.lb-cn { background: none; border: 0; }
+.lb-cn > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  background: #13161b;
+  color: #e8ebef;
+  border: 1.5px solid rgba(232, 235, 239, 0.85);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+.lb-cn:hover > span { border-color: #2cc9de; }
+.lb-cn.is-selected > span { background: #2cc9de; color: #03161a; border-color: #2cc9de; }
+.lb-cn:focus-visible { outline: none; }
+.lb-cn:focus-visible > span { box-shadow: 0 0 0 2px #0c0e11, 0 0 0 4px #2cc9de; }
+.lb-mk { background: none; border: 0; pointer-events: none; }
+.lb-mk > i { display: block; width: 100%; height: 100%; border-radius: 999px; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.7); }
+.lb-mk-brake > i { background: #e2382d; }
+.lb-mk-min > i { background: #fff; border-color: #13161b; }
+.lb-mk-exit > i,
+.lb-mk-entry > i { background: #3dd68c; }
+.lb-mk.is-other > i { background: transparent; border: 2px dashed #fff; }
+.lb-mk > b {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(12, 14, 17, 0.88);
+  color: #e8ebef;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+/* the braking point's label goes on the left, so it doesn't land on the slowest point's */
+.lb-mk-brake > b,
+.lb-mk-entry > b { left: auto; right: 18px; }
+.lb-map .lb-tip {
+  background: #13161b;
+  color: #e8ebef;
+  border: 1px solid #313842;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+.lb-map .lb-tip b { font-family: var(--font-display); font-weight: 600; font-size: 15px; }
+.lb-map .lb-tip .is-ok { color: #3dd68c; }
+.lb-map .lb-tip .is-crit { color: #f2555a; }
+.lb-map .lb-tip::before { border-top-color: #313842; }

@@ -1,0 +1,42 @@
+import "server-only";
+import { analyseLaps, type LapAnalysis, lapLine, type LapLine } from "@/lib/corners";
+import { getSessionRow, type Lap, type LeaderLap, sessionLaps, sessionTrace, type Trace } from "@/lib/data";
+import { fmtDate } from "@/lib/format";
+
+/**
+ * The session page's speed map and corners: every timed lap of the session, plus the
+ * track's personal-best lap from another session when there is one (corners are found on
+ * that, so their numbers stay the same across sessions); otherwise the session's fastest lap.
+ */
+export function sessionLapAnalysis(o: {
+  id: string;
+  trace: Trace | null;
+  laps: Lap[];
+  unit: string;
+  pb: LeaderLap | undefined;
+  word: string;
+  timezone: string;
+}): { analysis: LapAnalysis; initial: string } | null {
+  if (!o.trace) return null;
+  const lines: LapLine[] = [];
+  for (const l of o.laps) {
+    if (l.num < 1 || l.time_s == null) continue;
+    const line = lapLine(o.trace, l, o.unit, String(l.num), `${o.word} ${l.num}`);
+    if (line) lines.push(line);
+  }
+  if (!lines.length) return null;
+  const fastest = [...lines].sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9))[0];
+  let bestKey = fastest.key;
+  if (o.pb && o.pb.session_id !== o.id && (fastest.time == null || o.pb.time_s < fastest.time)) {
+    const row = getSessionRow(o.pb.session_id);
+    const t = sessionTrace(o.pb.session_id);
+    const lap = sessionLaps(o.pb.session_id).find((q) => q.num === o.pb!.num);
+    const line = row && t && lap ? lapLine(t, lap, row.unit, "pb", `PB ${fmtDate(o.pb.started_at, o.timezone, { month: "short", day: "numeric" })}`) : null;
+    if (line) {
+      lines.push(line);
+      bestKey = "pb";
+    }
+  }
+  const analysis = analyseLaps(lines, bestKey);
+  return analysis ? { analysis, initial: fastest.key } : null;
+}

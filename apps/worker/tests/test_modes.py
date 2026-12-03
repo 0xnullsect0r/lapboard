@@ -277,7 +277,11 @@ def test_app_angle_columns_come_through_as_extra_channels(tmp_path, mode):
     assert got["Roll (deg)"]["min"] == pytest.approx(-15.0) and got["Roll (deg)"]["max"] == pytest.approx(10.0)
     assert got["Pitch (deg)"]["min"] == pytest.approx(-2.5) and got["Pitch (deg)"]["max"] == pytest.approx(17.5)
     assert plain["extra"] == []
-    # Nothing else moves: timing, trace, trail attitude (worked out from the accelerometer, not these columns).
+    # The trace gains a roll channel (the session page's lean colouring); nothing else moves:
+    # timing, the rest of the trace, trail attitude (worked out from the accelerometer, not these columns).
+    roll = a["trace"].pop("roll")
+    assert len(roll) == len(a["trace"]["t"]) and min(roll) == pytest.approx(-15.0, abs=0.2) and max(roll) == pytest.approx(10.0, abs=0.2)
+    assert "roll" not in plain["trace"]
     for k in ("laps", "sectors", "trace", "duration_s", "distance_m", "vmax", "layout", "meta"):
         assert a[k] == plain[k], k
     assert a.get("trail") == plain.get("trail")
@@ -290,3 +294,23 @@ def test_angle_columns_all_zero_are_not_channels(tmp_path):
     zero = {"Roll (deg)": lambda t: 0.0, "Pitch (deg)": lambda t: 0.0}
     a = analyze(write_csv(tmp_path / "z.csv", trail_rows(WINDSCREEN), mode="raw", extra=zero))
     assert a["extra"] == []
+    assert "roll" not in a["trace"]
+
+
+def gps_rows(hz, seconds=30.0, v=20.0):
+    """A straight drive north at v m/s, 20 Hz rows, a GPS fix at `hz`."""
+    rows, every = [], round(20 / hz)
+    for i in range(int(seconds * 20)):
+        t = i / 20
+        rows.append((t, 1 if i % every == 0 else 0, v * t, v, 50.0, (0.0, 0.0, 1.0)))
+    return rows
+
+
+@pytest.mark.parametrize("hz,want", [(1, 4), (2, 4), (5, 10), (10, 10)])
+def test_trace_rate_follows_the_gps(tmp_path, hz, want):
+    """Phone GPS (1 Hz) keeps the 4 Hz trace; faster receivers get 10 Hz so corners keep their detail."""
+    a = analyze(write_csv(tmp_path / f"g{hz}.csv", gps_rows(hz), mode="raw"))
+    tr = a["trace"]
+    assert tr["hz"] == want
+    assert tr["t"][1] - tr["t"][0] == pytest.approx(1 / want, abs=0.01)
+    assert tr["dist"][-1] == pytest.approx(20.0 * tr["t"][-1], rel=0.02)

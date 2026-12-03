@@ -123,7 +123,11 @@ overlay video's face; the site now uses it for numbers only.
 - **Map** (web Leaflet, app MapLibre/OSMDroid): satellite by default with a Street toggle; driven
   line in cyan, brighter = faster; start/finish as a checkered square; splits as numbered circles;
   trigger radius as a translucent circle; heading as a short arrow. Map markers use fixed colours
-  because they sit on imagery, not on the theme.
+  because they sit on imagery, not on the theme. The session's speed map is the one place the line
+  carries a data ramp (TrackAddict's convention): speed red → yellow → pale green with lightness
+  rising monotonically (`lib/ramps.ts`, tested), braking red / coasting grey / throttle green at
+  ±0.1 g, on a dark casing; corner numbers are dark 4 px-radius tags outside each bend (cyan when
+  selected), corner markers are dots with a short timing-numeral label ("Brake 75").
 - **Charts**: measured width so text stays at real px; labelled axes with units; Progress shows
   best lap per session plus a dashed purple personal-best step; Compare shows A muted / B cyan speed
   traces and the running delta with green (B ahead) and red (B behind) fill, arrow-key readout.

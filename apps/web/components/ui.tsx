@@ -157,6 +157,7 @@ const PATHS: Record<string, ReactNode> = {
   x: <path d="M18 6 6 18M6 6l12 12" />,
   download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />,
   "chevron-left": <path d="m15 18-6-6 6-6" />,
+  "chevron-right": <path d="m9 18 6-6-6-6" />,
   "chevron-up": <path d="m18 15-6-6-6 6" />,
   "chevron-down": <path d="m6 9 6 6 6-6" />,
   "arrow-right": <path d="M5 12h14M12 5l7 7-7 7" />,
