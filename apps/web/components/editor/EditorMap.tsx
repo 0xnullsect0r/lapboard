@@ -22,6 +22,8 @@ export interface MapProps {
   placing: boolean;
   lines: RefLine[];
   showLines: boolean;
+  /** the track's planned route, drawn under everything so splits can be placed on it */
+  route?: [number, number][] | null;
   focus: { lat: number; lon: number; zoom?: number; seq: number } | null;
   pin: { lat: number; lon: number } | null;
   onClick: (lat: number, lon: number) => void;
@@ -58,6 +60,7 @@ function arrow(heading: number) {
 export default function EditorMap(props: MapProps) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  const routeLayer = useRef<L.LayerGroup | null>(null);
   const linesLayer = useRef<L.LayerGroup | null>(null);
   const pointsLayer = useRef<L.LayerGroup | null>(null);
   const pinLayer = useRef<L.LayerGroup | null>(null);
@@ -83,6 +86,7 @@ export default function EditorMap(props: MapProps) {
     sat.addTo(m);
     L.control.layers({ Satellite: sat, Street: osm }, undefined, { position: "topright", collapsed: false }).addTo(m);
     L.control.scale({ metric: true, imperial: true, position: "bottomleft" }).addTo(m);
+    routeLayer.current = L.layerGroup().addTo(m);
     linesLayer.current = L.layerGroup().addTo(m);
     pointsLayer.current = L.layerGroup().addTo(m);
     pinLayer.current = L.layerGroup().addTo(m);
@@ -105,10 +109,20 @@ export default function EditorMap(props: MapProps) {
     if (!m || fitted.current) return;
     const ll: L.LatLngExpression[] = props.points.map((p) => [p.lat, p.lon]);
     if (!ll.length) for (const l of props.lines) for (let i = 0; i < l.points.length; i += 20) ll.push(l.points[i]);
+    if (!ll.length && props.route) for (let i = 0; i < props.route.length; i += 20) ll.push(props.route[i]);
     if (!ll.length) return;
     m.fitBounds(L.latLngBounds(ll), { padding: [40, 40], maxZoom: 17 });
     fitted.current = true;
-  }, [props.points, props.lines]);
+  }, [props.points, props.lines, props.route]);
+
+  useEffect(() => {
+    const g = routeLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    if (!props.route || props.route.length < 2) return;
+    L.polyline(props.route, { color: "#05080a", weight: 7, opacity: 0.45, interactive: false, lineJoin: "round" }).addTo(g);
+    L.polyline(props.route, { color: "#2E9BFF", weight: 3.5, opacity: 0.9, interactive: false, lineJoin: "round" }).addTo(g);
+  }, [props.route]);
 
   useEffect(() => {
     const g = linesLayer.current;

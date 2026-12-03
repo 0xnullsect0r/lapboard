@@ -11,6 +11,8 @@ import { fmtDelta, fmtLap } from "@/lib/sectors";
 import { definitionKey, parseStoredDefinition } from "@/lib/trackdef";
 import { getTrackFull } from "@/lib/tracks";
 import { isTimed } from "@/lib/modes";
+import { RoutePanel } from "@/components/route/RoutePanel";
+import { getRoute, routeLapChoices } from "@/lib/route-store";
 
 /** Everything about one track: the board on "/" (default track) and /tracks/[id]. */
 export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault: boolean }) {
@@ -49,6 +51,18 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
       }
     />
   );
+  // The planned route: on the track's own page (the board on "/" stays about lap times).
+  const routeSection = isDefault ? null : (
+    <Panel title="Route" right="The road you plan to drive: the phone navigates along it" className="mt-12" id="route">
+      <RoutePanel
+        trackId={trackId}
+        route={getRoute(trackId)}
+        choices={routeLapChoices(trackId).map((c) => ({ sessionId: c.sessionId, label: `${fmtDate(c.startedAt, s.timezone)} · ${c.title}`, laps: c.laps }))}
+        system={s.units}
+        timezone={s.timezone}
+      />
+    </Panel>
+  );
   if (!layout) {
     return (
       <>
@@ -56,6 +70,7 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
         <Empty>
           No analysed sessions on this track yet. <a href="/upload">Upload a recording</a> driven here and its laps show up on this page.
         </Empty>
+        {routeSection}
       </>
     );
   }
@@ -195,6 +210,7 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
           </Panel>
         </div>
       </div>
+      {routeSection}
     </>
   );
 }

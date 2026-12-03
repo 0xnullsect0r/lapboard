@@ -316,6 +316,9 @@ dialog.lb-dialog::backdrop { background: rgba(5, 7, 10, 0.72); }
 .lb-cn:hover > span { border-color: #2cc9de; }
 .lb-cn.is-selected > span { background: #2cc9de; color: #03161a; border-color: #2cc9de; }
 .lb-cn:focus-visible { outline: none; }
+/* route map: corner numbers on the planned route (blue edge, not clickable) */
+.lb-cn-route > span { cursor: default; border-color: #2e9bff; font-size: 12px; }
+.lb-cn-route:hover > span { border-color: #2e9bff; }
 .lb-cn:focus-visible > span { box-shadow: 0 0 0 2px #0c0e11, 0 0 0 4px #2cc9de; }
 .lb-mk { background: none; border: 0; pointer-events: none; }
 .lb-mk > i { display: block; width: 100%; height: 100%; border-radius: 999px; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.7); }

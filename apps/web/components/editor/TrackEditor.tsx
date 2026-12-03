@@ -193,9 +193,11 @@ export interface EditorProps {
   videoMinutes: number;
   canSuggest: boolean;
   backHref: string;
+  /** the track's planned route, drawn under the timing points */
+  route?: [number, number][] | null;
 }
 
-export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSuggest, backHref }: EditorProps) {
+export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSuggest, backHref, route }: EditorProps) {
   const isNew = !track;
   const [name, setName] = useState(track?.name ?? "");
   const [notes, setNotes] = useState(track?.notes ?? "");
@@ -521,6 +523,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
             placing={!!place}
             lines={lines}
             showLines={showLines}
+            route={route}
             focus={focus}
             pin={pin}
             onClick={placeAt}
@@ -532,6 +535,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
           />
         </div>
         <p className="text-xs leading-relaxed text-muted">
+          {route ? "Blue: the track's planned route. " : ""}
           {lines.length ? `Cyan lines: your last ${lines.length} ${lines.length === 1 ? "drive" : "drives"} here, newest brightest. ` : isNew ? "Your driving shows here once the track has sessions. " : ""}
           Drag a point to move it, or select it and use the inputs. Arrow keys pan the map, + and − zoom.
         </p>

@@ -5,6 +5,7 @@ import { getSettings, one } from "@/lib/db";
 import { listTracks, sessionTrace, trackLeaderboard, type Lap } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
 import { fmtLap } from "@/lib/sectors";
+import { routeUpdatedMap } from "@/lib/route-store";
 import { getTrackFull } from "@/lib/tracks";
 
 /** The fastest lap's line, or failing that the newest session's whole drive. */
@@ -23,6 +24,7 @@ function outline(trackId: number) {
 export default async function Tracks() {
   const s = getSettings();
   const tracks = listTracks();
+  const routes = routeUpdatedMap();
   return (
     <>
       <PageHead
@@ -66,6 +68,12 @@ export default async function Tracks() {
                       </a>
                     </h2>
                     {t.id === s.defaultTrackId && <span className="rounded-sm border border-line-strong px-1.5 py-px text-xs font-medium text-muted">Default</span>}
+                    {routes.has(t.id) && (
+                      <span title="Has a planned route" className="inline-flex items-center gap-1.5 rounded-sm border border-line-strong px-1.5 py-px text-xs font-medium text-muted">
+                        <span aria-hidden className="size-1.5 rounded-full bg-[#2E9BFF]" />
+                        Route
+                      </span>
+                    )}
                   </div>
                   <p className="mt-1 text-[13px] text-muted">
                     {def ? (

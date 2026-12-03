@@ -131,6 +131,21 @@ describe("route corners", () => {
     expect(r.lengthM).toBeCloseTo(400 + (Math.PI * 30) / 2 + 400 + (35 * Math.PI * 300) / 180 + 400, -1);
   });
 
+  it("reads the true radius off 10 m chords: one grade per radius band", () => {
+    for (const [r, grade] of [
+      [18, 1],
+      [30, 2],
+      [70, 3],
+      [150, 4],
+      [250, 5],
+      [320, 5],
+      [600, 6],
+    ] as const) {
+      const c = buildRoute({ points: road([{ straight: 300 }, { turn: "left", deg: 90, r }, { straight: 300 }], 5).points, source: "gpx" }, 1).corners;
+      expect(c.map((x) => x.grade), `r ${r}`).toEqual([grade]);
+    }
+  });
+
   it("finds no corners on a straight line, or on a bend too gentle to count", () => {
     expect(buildRoute({ points: road([{ straight: 3000 }]).points, source: "gpx" }, 1).corners).toEqual([]);
     // 15° over 400 m

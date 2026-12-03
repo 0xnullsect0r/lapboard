@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { TrackEditor } from "@/components/editor/TrackEditor";
 import { Back, PageHead } from "@/components/ui";
+import { routeLine } from "@/lib/route-store";
 import { getTrackFull, retimeInfo, suggestPoints } from "@/lib/tracks";
 
 /** The timing editor: start/finish, splits, radius and direction for each. */
@@ -19,6 +20,7 @@ export default async function EditTiming({ params }: { params: Promise<{ id: str
         videoMinutes={info.videoSeconds / 60}
         canSuggest={!t.definition && suggestPoints(id) != null}
         backHref={`/tracks/${id}`}
+        route={routeLine(id)}
       />
     </>
   );

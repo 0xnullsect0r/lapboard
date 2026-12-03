@@ -217,42 +217,57 @@ export function gradeOf(radiusM: number): number {
 
 export const GRADE_WORD: Record<number, string> = { 1: "Hairpin", 2: "Sharp", 3: "Tight", 4: "Medium", 5: "Easy", 6: "Flat" };
 
-/** Heading (radians, CCW from east, unwrapped) and curvature (°/m, + = left) every GRID_M metres. */
+/**
+ * Heading (radians, CCW from east, unwrapped) and curvature (°/m, + = left) every GRID_M metres.
+ * Headings are those of the route's segments, placed at each segment's middle and interpolated
+ * between, so an arc drawn as 10 m chords reads as its true radius; curvature is the heading
+ * change across a 30 m window centred on the point.
+ */
 export function curvature(points: LatLon[]): { s: number[]; hd: number[]; rate: number[]; frame: Frame; d: number[] } {
   const frame = frameOf(points);
   const d = cumDist(points);
   const L = d[d.length - 1];
-  const n = Math.max(2, Math.floor(L / GRID_M) + 1);
-  const s: number[] = [];
-  const x: number[] = [];
-  const y: number[] = [];
-  for (let k = 0; k < n; k++) {
-    const sk = Math.min(L, k * GRID_M);
-    const p = pointAlong(points, d, sk);
-    const [px, py] = toXY(frame, p[0], p[1]);
-    s.push(sk);
-    x.push(px);
-    y.push(py);
-  }
-  // heading of each grid step, unwrapped, placed at the step's middle
-  const hd: number[] = [];
+  const midS: number[] = [];
+  const midH: number[] = [];
   let prev = 0;
-  for (let i = 0; i < n; i++) {
-    const a = Math.min(i, n - 2);
-    let th = Math.atan2(y[a + 1] - y[a], x[a + 1] - x[a]);
-    if (i > 0) {
+  for (let i = 0; i + 1 < points.length; i++) {
+    if (d[i + 1] - d[i] < 1e-6) continue;
+    const [ax, ay] = toXY(frame, points[i][0], points[i][1]);
+    const [bx, by] = toXY(frame, points[i + 1][0], points[i + 1][1]);
+    let th = Math.atan2(by - ay, bx - ax);
+    if (midH.length) {
       while (th - prev > Math.PI) th -= 2 * Math.PI;
       while (th - prev < -Math.PI) th += 2 * Math.PI;
     }
-    hd.push(th);
+    midS.push((d[i] + d[i + 1]) / 2);
+    midH.push(th);
     prev = th;
   }
-  const w = Math.max(1, Math.round(CURV_WINDOW_M / 2 / GRID_M));
+  const headingAt = (m: number) => {
+    if (m <= midS[0]) return midH[0];
+    const last = midS.length - 1;
+    if (m >= midS[last]) return midH[last];
+    let lo = 0;
+    let hi = last;
+    while (hi - lo > 1) {
+      const k = (lo + hi) >> 1;
+      if (midS[k] <= m) lo = k;
+      else hi = k;
+    }
+    return midH[lo] + ((m - midS[lo]) / (midS[hi] - midS[lo])) * (midH[hi] - midH[lo]);
+  };
+  const n = Math.max(2, Math.floor(L / GRID_M) + 1);
+  const s: number[] = [];
+  const hd: number[] = [];
   const rate: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - w);
-    const b = Math.min(n - 1, i + w);
-    rate.push(b > a ? (hd[b] - hd[a]) / RAD / ((b - a) * GRID_M) : 0);
+  const half = CURV_WINDOW_M / 2;
+  for (let k = 0; k < n; k++) {
+    const sk = Math.min(L, k * GRID_M);
+    s.push(sk);
+    hd.push(midS.length ? headingAt(sk) : 0);
+    const a = Math.max(0, sk - half);
+    const b = Math.min(L, sk + half);
+    rate.push(midS.length && b > a ? (headingAt(b) - headingAt(a)) / RAD / (b - a) : 0);
   }
   return { s, hd, rate, frame, d };
 }

@@ -123,5 +123,25 @@ export async function fetchSideRoads(trackId: number, fetcher: typeof fetch = fe
   return store(trackId, next);
 }
 
+/** Sessions on the track with finished laps and a trace, newest first, for the "Use a lap" picker. */
+export function routeLapChoices(trackId: number, limit = 25): { sessionId: string; title: string; startedAt: number | null; laps: { num: number; time: number | null }[] }[] {
+  const rows = all<{ id: string; title: string; started_at: number | null; num: number; time_s: number | null }>(
+    `SELECT s.id, s.title, s.started_at, l.num, l.time_s FROM sessions s
+     JOIN laps l ON l.session_id = s.id
+     WHERE s.track_id = ? AND l.num >= 1 AND l.end_t IS NOT NULL AND EXISTS (SELECT 1 FROM traces t WHERE t.session_id = s.id)
+       AND s.id IN (SELECT id FROM sessions WHERE track_id = ? ORDER BY COALESCE(started_at, created_at) DESC LIMIT ?)
+     ORDER BY COALESCE(s.started_at, s.created_at) DESC, l.num`,
+    trackId,
+    trackId,
+    limit,
+  );
+  const out = new Map<string, { sessionId: string; title: string; startedAt: number | null; laps: { num: number; time: number | null }[] }>();
+  for (const r of rows) {
+    if (!out.has(r.id)) out.set(r.id, { sessionId: r.id, title: r.title, startedAt: r.started_at, laps: [] });
+    out.get(r.id)!.laps.push({ num: r.num, time: r.time_s });
+  }
+  return [...out.values()];
+}
+
 /** A light copy for drawing (the timing editor, list thumbnails): just the line. */
 export const routeLine = (trackId: number): LatLon[] | null => getRoute(trackId)?.points ?? null;
