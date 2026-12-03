@@ -469,7 +469,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
       {/* map column */}
       <div className="grid content-start gap-3 lg:sticky lg:top-24 lg:self-start">
         <div className="flex flex-wrap items-start gap-2">
-          <form onSubmit={goTo} className="grid min-w-0 flex-1 gap-1" role="search">
+          <form onSubmit={goTo} className="grid min-w-0 flex-1 basis-72 gap-1" role="search">
             <label htmlFor="goto" className="sr-only">
               Go to coordinates or place
             </label>
@@ -499,7 +499,20 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
             </button>
           </span>
         </div>
-        <div className="relative h-[60vh] min-h-80 lg:h-[calc(100dvh-12rem)]">
+        <p aria-live="polite" className={`flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs ${place ? "border-accent bg-accent-soft text-fg" : "border-line text-muted"}`}>
+          <span aria-hidden className={`h-3 w-1.5 shrink-0 -skew-x-12 ${place ? "bg-accent" : "bg-line-strong"}`} />
+          {place ? (
+            <span>
+              {placeHint[place]}
+              <span className="text-muted"> · Esc to stop</span>
+            </span>
+          ) : selName ? (
+            <span>{selName} selected. Drag it, or choose Move selected.</span>
+          ) : (
+            <span>Choose what to place, or select a point on the map.</span>
+          )}
+        </p>
+        <div className="relative h-[60vh] min-h-80 lg:h-[calc(100dvh-14rem)]">
           <EditorMap
             points={mapPoints}
             selected={selected}
@@ -515,11 +528,6 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
               setSelected(k);
             }}
           />
-          {place && (
-            <div className="pointer-events-none absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-full border border-accent bg-panel px-4 py-2 text-xs font-semibold text-fg shadow-lg">
-              {placeHint[place]} <span className="text-muted">· Esc to stop</span>
-            </div>
-          )}
         </div>
         <p className="text-[11px] leading-relaxed text-muted">
           {lines.length ? `Cyan lines: your last ${lines.length} ${lines.length === 1 ? "drive" : "drives"} here, newest brightest. ` : isNew ? "Your driving shows here once the track has sessions. " : ""}
@@ -770,6 +778,8 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
   );
 }
 
+const inputNarrow = inputCls.replace("w-full ", "");
+
 const btnActive =
   "rounded-lg border border-accent bg-accent-soft px-3 py-1.5 font-display text-xs font-semibold uppercase tracking-[0.12em] text-accent disabled:opacity-50";
 
@@ -857,7 +867,7 @@ function PointRow({
                   const v = Number(e.target.value);
                   if (Number.isFinite(v) && v >= RADIUS_MIN && v <= RADIUS_MAX) onChange((q) => ({ ...q, radius: v }));
                 }}
-                className={`${inputCls} w-20 font-mono`}
+                className={`${inputNarrow} w-20 font-mono`}
               />
               <span className="text-xs text-muted">m</span>
             </div>
@@ -893,7 +903,7 @@ function PointRow({
                         const v = Number(e.target.value);
                         if (Number.isFinite(v)) onChange((q) => ({ ...q, heading: ((Math.round(v) % 360) + 360) % 360, src: "manual" }));
                       }}
-                      className={`${inputCls} w-20 font-mono`}
+                      className={`${inputNarrow} w-20 font-mono`}
                     />
                   )}
                 </div>

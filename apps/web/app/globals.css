@@ -239,6 +239,10 @@ body {
   color: var(--muted);
   font-size: 11px;
   border-top-left-radius: 8px;
+  /* wraps in its own corner instead of covering the scale bar */
+  max-width: calc(100% - 140px);
+  line-height: 1.35;
+  padding: 2px 6px;
 }
 .lb-map .leaflet-control-attribution a { color: var(--fg); }
 .lb-map .leaflet-control-scale-line {
