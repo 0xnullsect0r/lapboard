@@ -41,7 +41,7 @@ and a telemetry overlay video rendered on the server for every session.
 ```sh
 mkdir lapboard && cd lapboard
 curl -fsSLO https://github.com/0xnullsect0r/lapboard/releases/latest/download/docker-compose.yml
-curl -fsSL https://github.com/0xnullsect0r/lapboard/releases/latest/download/.env.example -o .env
+curl -fsSL https://github.com/0xnullsect0r/lapboard/releases/latest/download/default.env.example -o .env
 # edit .env: JWT_SECRET and WORKER_TOKEN (openssl rand -hex 32 each), BIND_ADDR, APP_PORT
 mkdir -p data && chown 1000:1000 data     # web and worker run as uid 1000
 docker compose up -d
