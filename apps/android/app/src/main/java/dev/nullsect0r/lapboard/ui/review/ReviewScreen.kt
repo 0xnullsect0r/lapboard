@@ -100,7 +100,7 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
     val tracks by repo.tracks().collectAsState(emptyList())
     val sessions by repo.sessions().collectAsState(emptyList())
     val jobs by repo.uploadJobs().collectAsState(emptyMap())
-    val loaded by rememberSessionData(s, tracks)
+    val loaded by rememberSessionData(s, tracks, repo::cacheAnalysis)
     var tab by rememberSaveable { mutableStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
@@ -124,13 +124,32 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
     val lapB = data?.laps?.firstOrNull { it.num == selB }
 
     val cur = s
+    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    val chip = cur?.let { SessionsLogic.chip(it, jobs[it.id], repo.prefs.includeVideo) }
+    val action: @Composable () -> Unit = {
+        if (cur != null && chip != null) {
+            if (chip.canUpload) {
+                PrimaryButton(if (repo.prefs.paired) "Upload" else "Pair to upload", {
+                    if (repo.prefs.paired) scope.launch { repo.upload(cur.id, now = true) }
+                    else Toast.makeText(ctx, "Pair this phone in Settings first.", Toast.LENGTH_SHORT).show()
+                }, height = 44.dp, textSize = 16)
+            } else if (chip.canCancel) {
+                Text("CANCEL", color = Lb.c.muted, style = LbType.labelBold, modifier = Modifier.clickable { repo.cancelUpload(cur.id) }.padding(12.dp))
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
-        // Top bar: back, title (track · date), overflow.
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Top bar: back, title (track · date), [landscape: tabs, upload], overflow.
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = if (landscape) 2.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Lb.c.fg) }
-            Column(Modifier.weight(1f)) {
-                Text((cur?.title ?: cur?.displayTrack ?: "Session").uppercase(), color = Lb.c.fg, style = LbType.heading(24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(if (landscape) 0.8f else 1f)) {
+                Text((cur?.title ?: cur?.displayTrack ?: "Session").uppercase(), color = Lb.c.fg, style = LbType.heading(if (landscape) 20.sp else 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (cur != null) LabelText("${Fmt.date(cur.startedAt)} · ${Fmt.time(cur.startedAt)}", color = Lb.c.accent)
+            }
+            if (landscape) {
+                Box(Modifier.weight(1.4f)) { TabStrip(tab) { tab = it } }
+                if (chip != null) StateChip(chip.label, chip.tone, progress = chip.progress, modifier = Modifier.padding(horizontal = 8.dp))
+                action()
             }
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "More", tint = Lb.c.fg) }
@@ -142,8 +161,10 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        TabStrip(tab) { tab = it }
+        if (!landscape) {
+            Spacer(Modifier.height(8.dp))
+            TabStrip(tab) { tab = it }
+        }
         CheckeredStrip()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val l = loaded) {
@@ -158,20 +179,12 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
                 }
             }
         }
-        if (cur != null) {
+        if (cur != null && chip != null && !landscape) {
             Divider()
-            val chip = SessionsLogic.chip(cur, jobs[cur.id], repo.prefs.includeVideo)
-            Row(Modifier.fillMaxWidth().background(Lb.c.panel).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                StateChip(chip.label, chip.tone, progress = chip.progress, modifier = Modifier.weight(1f, fill = false))
+            Row(Modifier.fillMaxWidth().background(Lb.c.panel).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                StateChip(chip.label, chip.tone, progress = chip.progress)
                 Spacer(Modifier.weight(1f))
-                if (chip.canUpload) {
-                    PrimaryButton(if (repo.prefs.paired) "Upload" else "Pair to upload", {
-                        if (repo.prefs.paired) scope.launch { repo.upload(cur.id, now = true) }
-                        else Toast.makeText(ctx, "Pair this phone in Settings first.", Toast.LENGTH_SHORT).show()
-                    }, height = 44.dp, textSize = 16)
-                } else if (chip.canCancel) {
-                    Text("CANCEL", color = Lb.c.muted, style = LbType.labelBold, modifier = Modifier.clickable { repo.cancelUpload(cur.id) }.padding(12.dp))
-                }
+                action()
             }
         }
     }
@@ -244,7 +257,8 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
             }
         }
         if (data.error != null) Text(data.error, color = Lb.c.slow, style = LbType.body)
-        Panel(tag = "Laps", headerEnd = { SectorLegend() }) {
+        Panel(tag = "Laps") {
+            SectorLegend(Modifier.padding(bottom = 8.dp))
             Text("Tap a lap to make it A, hold to make it B. A and B drive the Map and Graphs.", color = Lb.c.muted, style = LbType.bodySmall)
             if (data.laps.isEmpty()) {
                 Spacer(Modifier.height(10.dp))
@@ -285,12 +299,14 @@ private fun MapTab(data: SessionData, trackName: String?, a: LapView?, b: LapVie
             d.splits.forEachIndexed { i, p -> add(MapPoint(p.lat, p.lon, p.radiusM, PointKind.SPLIT, (i + 1).toString(), p.headingDeg)) }
         }
     }
+    // B first so A (shaded by speed) draws on top; tap indices are mapped back below.
     val traces = listOfNotNull(
-        MapTrace(traceA.lat, traceA.lon, traceA.speedMps, Lb.c.accent, 4.5f),
         traceB?.let { MapTrace(it.lat, it.lon, null, lapBColor().copy(alpha = 0.8f), 2.5f) },
+        MapTrace(traceA.lat, traceA.lon, traceA.speedMps, Lb.c.accent, 5f),
     )
+    val aIndex = traces.lastIndex
     Box(Modifier.fillMaxSize()) {
-        LbMap(Modifier.fillMaxSize(), traces = traces, points = points, fitKey = Pair(a?.num, data), onTraceTap = { t, i -> tapped = t to i })
+        LbMap(Modifier.fillMaxSize(), traces = traces, points = points, fitKey = Pair(a?.num, data), onTraceTap = { t, i -> tapped = (if (t == aIndex) 0 else 1) to i })
         Column(
             Modifier.align(Alignment.BottomStart).padding(12.dp).background(Lb.c.panel.copy(alpha = 0.94f), RoundedCornerShape(12.dp)).padding(12.dp),
         ) {

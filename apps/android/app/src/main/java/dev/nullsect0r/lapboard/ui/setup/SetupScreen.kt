@@ -261,6 +261,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
                     checklist()
                 }
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Lb.c.line))
             Box(Modifier.background(Lb.c.bg).padding(horizontal = 16.dp, vertical = 12.dp)) { startButton() }
         } else {
             Row(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -377,7 +378,7 @@ private fun VideoCard(
     onAllowCamera: () -> Unit,
 ) {
     Panel(tag = "Video", headerEnd = { LbSwitch(videoOn, onVideo) }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Lb.c.panel2), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().then(if (videoOn) Modifier.aspectRatio(16f / 9f) else Modifier.height(72.dp)).clip(RoundedCornerShape(10.dp)).background(Lb.c.panel2), contentAlignment = Alignment.Center) {
             when {
                 !videoOn -> PreviewNote(Icons.Outlined.VideocamOff, "Video off: GPS and sensors only")
                 !cameraAllowed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -389,6 +390,7 @@ private fun VideoCard(
             }
             Box(Modifier.matchParentSize().dashedBorder(Lb.c.line, 10.dp))
         }
+        if (videoOn) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             LabelText("Res", Modifier.width(44.dp))
@@ -404,6 +406,7 @@ private fun VideoCard(
         }
         MiniToggle("Stabilization", stab, onStab, videoOn)
         MiniToggle("Audio", audio, onAudio, videoOn)
+        }
         Spacer(Modifier.height(6.dp))
         Text(VideoBudget.summary(videoOn, is4k, fps, audio, freeBytes), color = Lb.c.muted, style = LbType.bodySmall)
     }

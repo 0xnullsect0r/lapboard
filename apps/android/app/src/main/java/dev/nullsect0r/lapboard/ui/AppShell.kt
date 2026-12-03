@@ -265,18 +265,18 @@ private fun BottomBar(route: String?, go: (String) -> Unit) {
 @Composable
 private fun NavRail(route: String?, go: (String) -> Unit) {
     val c = Lb.c
-    Column(Modifier.width(88.dp).fillMaxHeight().background(c.panel).padding(vertical = 12.dp)) {
-        Text("LB", color = c.accent, style = LbType.heading(22.sp), modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
-        DESTS.forEach { d -> NavItem(d, route == d.route, Modifier.fillMaxWidth().height(76.dp)) { go(d.route) } }
+    Column(Modifier.width(88.dp).fillMaxHeight().background(c.panel).padding(vertical = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+        DESTS.forEach { d -> NavItem(d, route == d.route, Modifier.fillMaxWidth().height(76.dp), rail = true) { go(d.route) } }
     }
 }
 
 @Composable
-private fun NavItem(d: Dest, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun NavItem(d: Dest, selected: Boolean, modifier: Modifier, rail: Boolean = false, onClick: () -> Unit) {
     val c = Lb.c
     Box(modifier.selectable(selected, role = Role.Tab, onClick = onClick), contentAlignment = Alignment.Center) {
         if (selected) {
-            Box(Modifier.align(Alignment.TopCenter).size(width = 34.dp, height = 4.dp).background(c.accent, SlantShape(30f, 1.dp)))
+            if (rail) Box(Modifier.align(Alignment.CenterStart).size(width = 4.dp, height = 32.dp).background(c.accent, androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)))
+            else Box(Modifier.align(Alignment.TopCenter).size(width = 34.dp, height = 4.dp).background(c.accent, SlantShape(30f, 1.dp)))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(d.icon, contentDescription = null, tint = if (selected) c.accent else c.muted, modifier = Modifier.size(24.dp))

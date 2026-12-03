@@ -239,6 +239,13 @@ private class TraceOverlay(private val density: Float) : Overlay() {
                 p1.set(p2.x, p2.y)
             }
         }
+        me?.let { (la, lo) ->
+            proj.toPixels(GeoPoint(la, lo), p1)
+            fill.color = ink
+            canvas.drawCircle(p1.x.toFloat(), p1.y.toFloat(), 9 * density, fill)
+            fill.color = accent
+            canvas.drawCircle(p1.x.toFloat(), p1.y.toFloat(), 6.5f * density, fill)
+        }
         for (p in points) drawPoint(canvas, map, p)
         marker?.let { (la, lo) ->
             proj.toPixels(GeoPoint(la, lo), p1)
@@ -246,13 +253,6 @@ private class TraceOverlay(private val density: Float) : Overlay() {
             canvas.drawCircle(p1.x.toFloat(), p1.y.toFloat(), 8 * density, fill)
             fill.color = 0xFF080B0F.toInt()
             canvas.drawCircle(p1.x.toFloat(), p1.y.toFloat(), 4.5f * density, fill)
-        }
-        me?.let { (la, lo) ->
-            proj.toPixels(GeoPoint(la, lo), p1)
-            fill.color = ink
-            canvas.drawCircle(p1.x.toFloat(), p1.y.toFloat(), 9 * density, fill)
-            fill.color = accent
-            canvas.drawCircle(p1.x.toFloat(), p1.y.toFloat(), 6.5f * density, fill)
         }
     }
 

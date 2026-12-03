@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -125,6 +126,7 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
     // Index the folders, then poll the server while this tab is open (faster while something is in flight).
     LaunchedEffect(Unit) {
         repo.rescan()
+        launch { repo.analyzeMissing() }
         while (true) {
             repo.refreshServer()
             val busy = repo.db.sessions().list().any { it.serverVideoStatus in setOf("queued", "rendering") || it.serverStatus in setOf("analyzing", "queued", "uploading") }
@@ -262,7 +264,7 @@ private fun SwipeRow(onSwiped: () -> Unit, content: @Composable () -> Unit) {
     SwipeToDismissBox(
         state, enableDismissFromStartToEnd = false,
         backgroundContent = {
-            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 5.dp).clip(PanelShape).background(Lb.c.crit), verticalAlignment = Alignment.CenterVertically) {
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 5.dp).clip(PanelShape).background(Lb.c.crit), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Outlined.Delete, null, tint = Lb.c.onData)
                 Spacer(Modifier.width(8.dp))
@@ -292,7 +294,7 @@ fun SessionRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .clip(PanelShape)
-            .background(if (selected) c.accent.copy(alpha = 0.10f) else c.panel)
+            .background(if (selected) c.accent.copy(alpha = 0.12f).compositeOver(c.panel) else c.panel)
             .border(1.dp, if (selected) c.accent else c.line, PanelShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
@@ -315,7 +317,7 @@ fun SessionRow(
                     if (s.durationS > 0) Fmt.duration(s.durationS) else null,
                     if (!s.hasVideo) "no video" else null,
                 )
-                Text(bits.joinToString(" · "), color = c.muted, style = LbType.bodySmall, maxLines = 1)
+                Text(bits.joinToString(" · "), color = c.muted, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(8.dp))
             val best = s.bestLapS ?: s.serverBestLapS

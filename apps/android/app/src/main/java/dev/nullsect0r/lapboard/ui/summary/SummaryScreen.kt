@@ -62,7 +62,7 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
     val s by repo.session(id).collectAsState(null)
     val tracks by repo.tracks().collectAsState(emptyList())
     val jobs by repo.uploadJobs().collectAsState(emptyMap())
-    val loaded by rememberSessionData(s, tracks)
+    val loaded by rememberSessionData(s, tracks, repo::cacheAnalysis)
     LaunchedEffect(id) { repo.rescan() }
 
     val data = (loaded as? Loaded.Ready)?.data
@@ -111,17 +111,25 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
                 Spacer(Modifier.height(14.dp))
             }
             Box(Modifier.padding(horizontal = 16.dp)) {
-                Panel(tag = "Laps", headerEnd = { SectorLegend() }) {
+                Panel(tag = "Laps") {
                     when (val l = loaded) {
                         Loaded.Loading -> Text("Reading the CSV…", color = Lb.c.muted, style = LbType.body)
                         is Loaded.Failed -> Text(l.message, color = Lb.c.crit, style = LbType.body)
                         is Loaded.Ready -> {
                             val d = l.data
                             if (d.error != null) Text(d.error, color = Lb.c.slow, style = LbType.body)
-                            if (d.laps.isEmpty() && d.error == null) Text("No laps: no timing points were crossed. Pick or fix the track in Session review.", color = Lb.c.muted, style = LbType.body)
-                            d.laps.forEachIndexed { i, lap ->
-                                if (i > 0) Divider()
-                                LapRow(lap, d.bestLap?.timeS)
+                            if (d.laps.none { it.num > 0 }) {
+                                if (d.error == null) Text(
+                                    if (d.definition == null) "No lap timing for this drive. Pick a track in View session to time it."
+                                    else "No laps: the start/finish line was never crossed.",
+                                    color = Lb.c.muted, style = LbType.body,
+                                )
+                            } else {
+                                SectorLegend(Modifier.padding(bottom = 4.dp))
+                                d.laps.forEachIndexed { i, lap ->
+                                    if (i > 0) Divider()
+                                    LapRow(lap, d.bestLap?.timeS)
+                                }
                             }
                         }
                     }

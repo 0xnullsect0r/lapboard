@@ -53,7 +53,7 @@ fun LapRow(lap: LapView, bestS: Double?, modifier: Modifier = Modifier, mark: St
         }
         Column(Modifier.width(52.dp)) {
             LabelText(if (out) "Out" else "Lap")
-            Text(if (out) "—" else lap.num.toString(), color = c.fg, style = LbType.timing(22.sp))
+            if (!out) Text(lap.num.toString(), color = c.fg, style = LbType.timing(22.sp))
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -100,7 +100,7 @@ fun SectorLegend(modifier: Modifier = Modifier) {
 @Composable
 private fun LegendItem(t: Tone, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 14.dp, height = 10.dp).background(if (t == Tone.MUTED) Lb.c.panel2 else t.color(), SlantShape(12f, 2.dp)))
+        Box(Modifier.size(width = 14.dp, height = 10.dp).background(if (t == Tone.MUTED) Lb.c.lineStrong else t.color(), SlantShape(12f, 2.dp)))
         Spacer(Modifier.width(5.dp))
         LabelText(label)
     }

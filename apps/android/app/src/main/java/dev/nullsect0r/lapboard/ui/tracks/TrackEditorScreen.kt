@@ -199,7 +199,7 @@ fun TrackEditorScreen(localId: Long, onBack: () -> Unit) {
 
     val controls: @Composable () -> Unit = {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LbTextField("Name", name, { name = it; error = null }, placeholder = "Willamina Loop")
+            LbTextField("Name", name, { name = it; error = null }, placeholder = "Track name")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LabelText("Mode", Modifier.width(56.dp))
                 Pill("Circuit", mode == TrackMode.CIRCUIT, { mode = TrackMode.CIRCUIT; if (sel == START) sel = FINISH })
@@ -292,12 +292,12 @@ fun TrackEditorScreen(localId: Long, onBack: () -> Unit) {
         if (landscape) {
             Row(Modifier.weight(1f)) {
                 map(Modifier.weight(1.2f).fillMaxHeight())
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) { controls() }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { controls() }
             }
         } else {
             map(Modifier.fillMaxWidth().height(320.dp))
             Divider()
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) { controls() }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { controls() }
         }
     }
 

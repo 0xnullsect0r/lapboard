@@ -24,7 +24,7 @@ sealed interface Loaded {
 
 /** Reads and analyses the session's CSV off the main thread; re-runs when the track or its points change. */
 @Composable
-fun rememberSessionData(s: SessionEntity?, tracks: List<TrackEntity>): State<Loaded> {
+fun rememberSessionData(s: SessionEntity?, tracks: List<TrackEntity>, onAnalysed: (suspend (String, Double?, Int) -> Unit)? = null): State<Loaded> {
     val track = s?.let { trackFor(it, tracks) }
     val key = Triple(s?.id, s?.csvName, track?.definition)
     return produceState<Loaded>(Loaded.Loading, key) {
@@ -33,6 +33,9 @@ fun rememberSessionData(s: SessionEntity?, tracks: List<TrackEntity>): State<Loa
         value = if (csv == null || !csv.isFile) Loaded.Failed("This session has no CSV on the phone.")
         else withContext(Dispatchers.Default) {
             runCatching { Loaded.Ready(SessionData.load(csv, track?.def())) }.getOrElse { Loaded.Failed(it.message ?: "Couldn't read the CSV.") }
+        }
+        (value as? Loaded.Ready)?.data?.takeIf { it.analysis != null }?.let { d ->
+            onAnalysed?.invoke(s.id, d.bestLap?.timeS, d.timedLaps.size)
         }
     }
 }

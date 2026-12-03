@@ -177,7 +177,7 @@ private fun Chart(
             // distance ticks
             val stepM = niceStep(maxX)
             var d = 0.0
-            while (d <= maxX) {
+            while (d <= maxX - stepM * 0.4) {
                 drawText(measurer, if (d >= 1000) String.format(java.util.Locale.ROOT, "%.1fk", d / 1000) else "${d.toInt()}", Offset(x(d) - 6.dp.toPx(), bottom + 2.dp.toPx()), axisStyle)
                 d += stepM
             }

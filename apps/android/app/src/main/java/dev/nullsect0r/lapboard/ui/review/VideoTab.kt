@@ -118,14 +118,14 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
             }, Modifier.fillMaxSize())
             if (frame != null) {
                 // Live-drawn overlay, same channels as the server render.
-                Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).padding(10.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 2.dp)) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(Fmt.speed(frame.speedMps, units), color = Color.White, style = LbType.timing(40.sp))
                         Spacer(Modifier.width(4.dp))
                         Text(Fmt.speedUnit(units).uppercase(), color = Color.White.copy(alpha = 0.75f), style = LbType.labelBold, modifier = Modifier.padding(bottom = 6.dp))
                     }
                 }
-                Column(Modifier.align(Alignment.TopStart).padding(10.dp)) {
+                Column(Modifier.align(Alignment.TopStart).padding(10.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text(if ((frame.lap ?: 0) > 0) "LAP ${frame.lap}" else "OUT LAP", color = Color.White.copy(alpha = 0.8f), style = LbType.labelBold)
                     Text(Fmt.lapTenths(frame.lapElapsedS), color = Color.White, style = LbType.timing(28.sp))
                     frame.deltaS?.let { d ->

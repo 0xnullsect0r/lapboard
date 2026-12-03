@@ -72,7 +72,7 @@ fun TracksScreen(onOpen: (Long) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader("Tracks", if (syncing) "Syncing…" else "${tracks.size} tracks · pull to sync")
+            ScreenHeader("Tracks", if (syncing) "Syncing…" else "${tracks.size} track${if (tracks.size == 1) "" else "s"} · pull to sync")
             PullToRefreshBox(syncing, { scope.launch { message = repo.syncTracks() } }, Modifier.weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 100.dp)) {
                     if (message != null) item {
@@ -108,7 +108,7 @@ private fun TrackRow(i: TrackInfo, units: dev.nullsect0r.lapboard.data.Units, on
             Column(horizontalAlignment = Alignment.End) {
                 LabelText(if (i.bestLapS != null) "Best" else "Away")
                 Text(
-                    if (i.bestLapS != null) Fmt.lap(i.bestLapS) else i.distanceM?.let { Fmt.distance(it, units) } ?: "—",
+                    if (i.bestLapS != null) Fmt.lap(i.bestLapS) else i.distanceM?.let { if (it < 50) "Here" else Fmt.distance(it, units) } ?: "—",
                     color = if (i.bestLapS != null) c.pb else c.fg, style = LbType.timing(22.sp),
                 )
             }

@@ -151,18 +151,31 @@ fun CheckeredStrip(modifier: Modifier = Modifier) {
 /** Screen title block: big italic heading, quiet subtitle, checkered strip. */
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val compact = cfg.screenWidthDp > cfg.screenHeightDp
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title.uppercase(), color = Lb.c.fg, style = LbType.heading(34.sp), maxLines = 1)
-                if (subtitle != null) {
-                    Spacer(Modifier.height(2.dp))
-                    LabelText(subtitle, color = Lb.c.accent)
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = if (compact) 6.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (compact) {
+                // Landscape: one line so the content keeps the height.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                    Text(title.uppercase(), color = Lb.c.fg, style = LbType.heading(26.sp), maxLines = 1)
+                    if (subtitle != null) {
+                        Spacer(Modifier.width(14.dp))
+                        LabelText(subtitle, color = Lb.c.accent, modifier = Modifier.padding(bottom = 4.dp))
+                    }
+                }
+            } else {
+                Column(Modifier.weight(1f)) {
+                    Text(title.uppercase(), color = Lb.c.fg, style = LbType.heading(34.sp), maxLines = 1)
+                    if (subtitle != null) {
+                        Spacer(Modifier.height(2.dp))
+                        LabelText(subtitle, color = Lb.c.accent)
+                    }
                 }
             }
             actions()
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
         CheckeredStrip()
     }
 }
@@ -182,8 +195,7 @@ fun Panel(
     Column(modifier.fillMaxWidth().clip(PanelShape).background(Lb.c.panel).border(1.dp, Lb.c.line, PanelShape)) {
         if (tag != null) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tag(tag, Modifier.weight(1f, fill = false))
-                Spacer(Modifier.weight(1f))
+                Tag(tag, Modifier.weight(1f))
                 if (note != null) LabelText(note, color = noteColor)
                 headerEnd?.invoke(this)
             }
@@ -211,7 +223,7 @@ fun Divider(modifier: Modifier = Modifier, color: Color = Lb.c.line) = Box(modif
 /** Skewed chip filled with the sector colour, "S3" left, time right; striped at 60 % for a missed split. */
 @Composable
 fun SectorChip(sector: Int, time: String, tone: Tone, modifier: Modifier = Modifier, missed: Boolean = false, compact: Boolean = false) {
-    val fill = if (tone == Tone.NEUTRAL || tone == Tone.MUTED) Lb.c.panel2 else tone.color()
+    val fill = if (tone == Tone.NEUTRAL || tone == Tone.MUTED) Lb.c.lineStrong else tone.color()
     val ink = if (tone == Tone.NEUTRAL || tone == Tone.MUTED) Lb.c.fg else Lb.c.onData
     val stripe = Lb.c.bg.copy(alpha = 0.35f)
     val shape = SlantShape(12f, 5.dp)
