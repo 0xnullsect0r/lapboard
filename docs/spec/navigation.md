@@ -58,6 +58,8 @@ CASCADE, route TEXT NOT NULL, updated_at INTEGER NOT NULL)`; `route` is the JSON
   point). Failures return 502 with the reason; the route is kept.
 - `DELETE /api/tracks/:id/route` (cookie).
 - `GET /api/device/tracks/:id/route` (Bearer device token) → `{ route | null }`.
+- `PUT /api/device/tracks/:id/route` (Bearer device token): same body and answer as the website's
+  PUT, for `scripts/route-tool.py`.
 - `GET /api/device/tracks` gains `routeUpdatedAt` (number | null) per track so the app knows when
   to refetch.
 - `scripts/route-tool.py` (repo, owner use): builds a route on OSM roads through waypoints

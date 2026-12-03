@@ -36,12 +36,19 @@ The definition's **layout key** is `def:` + `mode|start|finish|split…` with co
 | GET | /api/tracks/:id/reference | `?sessions=5` | Decimated driven lines of the last n sessions on the track for the editor: `{ lines: [{ sessionId, startedAt, points: [[lat,lon], …] }] }` |
 | GET | /api/tracks/:id/suggest | — | Starting points for the editor when the track has no definition: TrackAddict's points from the newest session's CSV header `{ finish, splits }` or `null` |
 | PATCH | /api/sessions/:id | adds `track_id: number \| null` | Re-assigning a track re-queues analysis |
+| GET | /api/tracks/:id/route | — | `{ route \| null }` (the planned route, [navigation.md](navigation.md)); 404 unknown track |
+| PUT | /api/tracks/:id/route | `{ points, roadNames?, sideRoads?, source }` | Resampled to ≤ 10 m (400 when over 20 000 points / 200 km, or two points over 5 km apart), `lengthM` and `corners` computed, stored: `{ route }`. Never touches the timing definition or its version. Body ≤ 12 MB (413) |
+| DELETE | /api/tracks/:id/route | — | `{ ok }`; 404 unknown track |
+| POST | /api/tracks/:id/route/from-session | `{ sessionId, lap }` | Route from that lap's driven line (smoothed over ±8 m, resampled), `source: "lap"`: `{ route }`; 404 unknown session/lap, 400 unfinished lap |
+| POST | /api/tracks/:id/route/side-roads | — | One Overpass request (`OVERPASS_URL`, default overpass-api.de; 60 s timeout; `User-Agent: Lapboard route tool`) for car roads within 400 m of the route; fills `sideRoads` (clipped to the corridor, without the route's own road) and `roadNames` (nearest way running along each point, run-length encoded), recomputes `corners`: `{ route }`. 502 with the reason on failure, the route kept; 404 when there is no route |
 
 ## Device routes (Bearer)
 
 | Method | Path | Result |
 | --- | --- | --- |
-| GET | /api/device/tracks | `{ tracks: [{ id, name, definition, version, isDefault }] }` — the app caches these for live timing |
+| GET | /api/device/tracks | `{ tracks: [{ id, name, definition, version, isDefault, routeUpdatedAt }] }` — the app caches these for live timing; `routeUpdatedAt` (unix s, or null with no route) changes on every route save, so the app refetches the route when it moves |
+| GET | /api/device/tracks/:id/route | `{ route \| null }` (navigation.md); 404 `{ error: "not found" }` for an unknown track |
+| PUT | /api/device/tracks/:id/route | Same body, rules and answer as the website's PUT (`scripts/route-tool.py put` uses it) |
 | POST | /api/device/tracks | `{ name, definition }` → `{ id, version }` (app-created tracks) |
 | PUT | /api/device/tracks/:id | `{ definition, baseVersion }` → 409 with the server copy if `baseVersion` is stale |
 | DELETE | /api/device/tracks/:id | Deletes a track with no sessions (409 if it has any, 404 if unknown): `{ ok }` |

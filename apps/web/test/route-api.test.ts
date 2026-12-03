@@ -27,6 +27,27 @@ const req = (method: string, body?: unknown, headers: Record<string, string> = {
 const ctx = (id: number | string) => ({ params: Promise.resolve({ id: String(id) }) });
 const DEF = { mode: "circuit", finish: { lat: 45.1, lon: -123.4, radius: 20, heading: null }, splits: [] };
 
+describe("proxy: route endpoints", () => {
+  it("gates the cookie routes like other track routes and leaves the device ones to their Bearer check", async () => {
+    process.env.JWT_SECRET = "x".repeat(40);
+    const { NextRequest } = await import("next/server");
+    const { proxy } = await import("@/proxy");
+    const go = (url: string, method = "GET") => proxy(new NextRequest(`http://lapboard.test${url}`, { method }));
+    const passed = (r: Response) => r.headers.get("x-middleware-next") === "1";
+    for (const [u, m] of [
+      ["/api/tracks/1/route", "GET"],
+      ["/api/tracks/1/route", "PUT"],
+      ["/api/tracks/1/route", "DELETE"],
+      ["/api/tracks/1/route/from-session", "POST"],
+      ["/api/tracks/1/route/side-roads", "POST"],
+    ]) {
+      expect((await go(u, m)).status, `${m} ${u}`).toBe(401);
+    }
+    expect(passed(await go("/api/device/tracks/1/route"))).toBe(true);
+    expect(passed(await go("/api/device/tracks/1/route", "PUT"))).toBe(true);
+  });
+});
+
 describe("track route API", () => {
   beforeEach(async () => {
     process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
