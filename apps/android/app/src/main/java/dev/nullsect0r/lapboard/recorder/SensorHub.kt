@@ -6,6 +6,10 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
+import dev.nullsect0r.lapboard.core.AttitudeFilter
+import dev.nullsect0r.lapboard.core.AttitudeState
+import dev.nullsect0r.lapboard.core.Core
+import dev.nullsect0r.lapboard.core.Fix
 import kotlin.math.exp
 import kotlin.math.sqrt
 
@@ -18,6 +22,9 @@ import kotlin.math.sqrt
  * The car frame assumes the usual mount: phone in landscape, back camera looking through the
  * windscreen. "Down" is learned from the first two seconds of samples and then follows slowly
  * (30 s time constant), so a tilted mount still reads 0 g at rest.
+ *
+ * Also fuses accelerometer + gyroscope into roll / pitch for every mode ([attitude]; the :core
+ * complementary filter, docs/spec/recording-screen.md). Feed it GPS fixes with [onFix].
  */
 internal class SensorHub(context: Context) : SensorEventListener {
     private val sm = context.getSystemService(SensorManager::class.java)
@@ -38,8 +45,13 @@ internal class SensorHub(context: Context) : SensorEventListener {
      */
     var onSample: ((Long, Float, Float, Float, Float, Float, Float) -> Unit)? = null
 
+    @Volatile private var att: AttitudeFilter = Core.attitudeFilter()
+
+    /** Starts a session: a fresh attitude filter (the level is captured again) and the sensors. */
     fun start(handler: Handler) {
+        att = Core.attitudeFilter()
         sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
+        sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
         sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
     }
 
@@ -50,7 +62,11 @@ internal class SensorHub(context: Context) : SensorEventListener {
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
             Sensor.TYPE_PRESSURE -> pressureHpa = e.values[0]
-            Sensor.TYPE_ACCELEROMETER -> onAccel(e.timestamp, e.values[0], e.values[1], e.values[2])
+            Sensor.TYPE_ACCELEROMETER -> {
+                att.onAccel(e.timestamp, e.values[0], e.values[1], e.values[2])
+                onAccel(e.timestamp, e.values[0], e.values[1], e.values[2])
+            }
+            Sensor.TYPE_GYROSCOPE -> att.onGyro(e.timestamp, e.values[0], e.values[1], e.values[2])
         }
     }
 
@@ -93,6 +109,12 @@ internal class SensorHub(context: Context) : SensorEventListener {
         onSample?.invoke(t, ax, ay, az, lat * g, lon * g, vert * g)
         hasAccel = true
     }
+
+    /** GPS fixes (same thread as the sensors) gate the attitude filter. */
+    fun onFix(fix: Fix) = att.onFix(fix)
+
+    /** Fused roll / pitch (null angles until the level is captured: 2 s after the first sample). */
+    fun attitude(): AttitudeState = att.state
 
     /** Smoothed (lateral, longitudinal, vertical) in g, or null before the first sample. */
     fun accelG(): Triple<Float, Float, Float>? = if (hasAccel) Triple(smooth[0], smooth[1], smooth[2]) else null

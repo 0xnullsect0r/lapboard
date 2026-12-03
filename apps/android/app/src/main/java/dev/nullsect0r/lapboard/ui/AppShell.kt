@@ -234,9 +234,7 @@ private fun RecordingRoute(nav: NavHostController) {
         LaunchedEffect(Unit) { nav.popBackStack() }
         return
     }
-    val boxes = remember {
-        repo.prefs.dashboard.mapNotNull { k -> runCatching { dev.nullsect0r.lapboard.ui.record.DashChannel.valueOf(k) }.getOrNull() }.takeIf { it.size == 3 }
-    }
+    val layout = remember { repo.prefs.recLayout }
     RecordingScreen(
         controller = controller,
         onStopped = { id ->
@@ -247,7 +245,8 @@ private fun RecordingRoute(nav: NavHostController) {
             nav.navigate(Routes.summary(id)) { popUpTo(Routes.RECORD) }
         },
         metric = repo.prefs.units == dev.nullsect0r.lapboard.data.Units.KMH,
-        boxes = boxes,
+        layout = layout,
+        onLayout = { repo.prefs.recLayout = it },
     )
 }
 

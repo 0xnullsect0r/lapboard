@@ -81,3 +81,32 @@ while recording opens the same sheet over the live screen):
   channel picker shows them).
 - Live channels "Lean angle" (roll) and "Pitch" for the top bar and side readouts.
 - Session summary/review: max lean left/right, max pitch up/down.
+
+## As built (2026-12-03)
+
+- **Top bar** channel picker: Sector delta, Predicted lap, Lap clock, Lap delta, Speed, Last lap,
+  Best lap, Lean angle, Clock. Labels are sentence case ("Predicted", "Lap 4", "S3"); numbers are
+  the bold upright condensed numerals. The held sector value is the sector's delta against its
+  reference (or its time when there is no reference), in its purple / green / yellow / grey.
+  Drag: speed, launch timer, run distance. Trail: speed, altitude, climb. Raw: speed, recording
+  time, distance.
+- **Main views**: Circuit / Segment / Raw swipe Map, Camera, Gauges; Drag and Trail put their own
+  panel first (then Map, Camera, Gauges) and open on it. The view swiped to is saved as the
+  layout's main view, so "default" and "last used" are one setting.
+- **Reference**: the Record tab loads it for the chosen track before Start (`TrackReferences`):
+  the fastest timed lap of the phone's own circuit sessions on that track (newest 12 read), else
+  the server line cached by the tracks sync in `files/track-lines/<id>.json`. Sector history for
+  the colours = the server's history plus local sessions the server hasn't got. The reference is
+  only used when the mode times the track with its own definition (circuit on a circuit track).
+- **Colours**: the website rule against every earlier complete time of that sector (history plus
+  this session's earlier laps): purple below all of them, green within 3 % of their median,
+  yellow slower, light grey (`muted`) when there is nothing to compare with or a split was missed.
+  Not yet driven on this lap: `#465060` grey. The sector being driven: foreground, drawn on top.
+- **Map**: north-up fits the line's bounding box; heading-up rotates about the track's centre and
+  fits its bounding circle, so turning never clips the track. Start/finish tick bold in the
+  foreground colour, split ticks thinner and muted, both perpendicular to the line at the nearest
+  line point (skipped when the point is over 80 m from the drawn line).
+- **Sheet**: a side panel over a scrim on the live screen (landscape); the same editor is the
+  Settings → Recording screen group. Changes apply at once and are saved.
+- **Server**: the website treats "Roll (deg)" and "Pitch (deg)" as built-in channels (hidden in
+  the overlay video until the owner picks a readout in Settings), so they never hold a render.

@@ -59,7 +59,7 @@ import dev.nullsect0r.lapboard.ui.theme.ScreenHeader
 import dev.nullsect0r.lapboard.ui.theme.SettingRow
 import dev.nullsect0r.lapboard.ui.theme.StateChip
 import dev.nullsect0r.lapboard.ui.theme.SurfaceShape
-import dev.nullsect0r.lapboard.ui.theme.ThemeChoice
+import dev.nullsect0r.lapboard.ui.record.RecLayoutEditor
 import dev.nullsect0r.lapboard.ui.theme.ToggleRow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
@@ -69,13 +69,6 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 
-/** Recording-screen box channels (android.md §3). */
-val DASH_CHANNELS = linkedMapOf(
-    "SPEED" to "Speed", "LAP_TIME" to "Lap time", "LAST_LAP" to "Last lap", "BEST_LAP" to "Best lap",
-    "PREDICTED" to "Predicted lap", "SECTOR" to "Sector time", "HEADING" to "Heading",
-    "ALTITUDE" to "Altitude", "ACCURACY" to "Accuracy", "CLOCK" to "Clock", "DISTANCE" to "Distance",
-)
-
 @Composable
 fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
     val ctx = LocalContext.current
@@ -83,7 +76,6 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
     val p = repo.prefs
     val tick by remember { p.changes() }.collectAsState(0)
     val used by produceState(0L, tick) { value = repo.usedBytes() }
-    var dashSlot by remember { mutableStateOf<Int?>(null) }
     var license by remember { mutableStateOf<String?>(null) }
     fun set(block: () -> Unit) {
         block()
@@ -140,24 +132,11 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                 ToggleRow("Start automatically", p.autoStart, { v -> set { p.autoStart = v } }, "Circuit and point to point: arm on the Record tab and recording starts at 10 mph.")
                 Divider()
                 ToggleRow("Stop automatically", p.autoStop, { v -> set { p.autoStop = v } }, "Circuit: after 2 minutes stopped near the start/finish. Point to point: 30 seconds stopped after a run.")
-                Divider()
-                ChoiceRow("Theme", listOf("System" to ThemeChoice.SYSTEM, "Dark" to ThemeChoice.DARK, "Light" to ThemeChoice.LIGHT), p.theme) { set { p.theme = it } }
             }
 
-            Group("Dashboard", "The three readouts on the left of the recording screen. Tap one to change it.") {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    p.dashboard.forEachIndexed { i, ch ->
-                        Column(
-                            Modifier.weight(1f).heightIn(min = 48.dp).clip(ControlShape).background(Lb.c.panel).border(1.dp, Lb.c.lineStrong, ControlShape)
-                                .clickable(onClickLabel = "Change readout ${i + 1}") { dashSlot = i }.padding(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            LabelText("Readout ${i + 1}")
-                            Text(DASH_CHANNELS[ch] ?: ch, color = Lb.c.fg, style = LbType.bodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(2.dp))
-                            Text(dashSample(ch, p.units), color = Lb.c.muted, style = LbType.timing(20.sp), maxLines = 1)
-                        }
-                    }
-                }
+            Group("Recording screen", "The in-car screen's top bar, main view, side readouts and map. A long-press on the screen while recording opens the same settings.") {
+                var lay by remember(tick) { mutableStateOf(p.recLayout) }
+                RecLayoutEditor(lay, { l -> lay = l; p.recLayout = l })
             }
 
             Group("Video", "Recording defaults; the Record tab can change them per session.") {
@@ -223,46 +202,5 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
             confirmButton = { DialogAction("Close", { license = null }) },
         )
     }
-
-    dashSlot?.let { slot ->
-        AlertDialog(
-            onDismissRequest = { dashSlot = null }, containerColor = Lb.c.panel, shape = SurfaceShape,
-            title = { Text("Readout ${slot + 1}", style = LbType.heading(20.sp), color = Lb.c.fg) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                    DASH_CHANNELS.forEach { (k, label) ->
-                        val on = p.dashboard[slot] == k
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(on, role = Role.RadioButton) {
-                                p.dashboard = p.dashboard.toMutableList().also { it[slot] = k }
-                                dashSlot = null
-                            },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(on, null, colors = RadioButtonDefaults.colors(selectedColor = Lb.c.accent, unselectedColor = Lb.c.lineStrong))
-                            Spacer(Modifier.width(12.dp))
-                            Text(label, color = Lb.c.fg, style = if (on) LbType.bodyStrong else LbType.body, modifier = Modifier.weight(1f))
-                            Text(dashSample(k, p.units), color = Lb.c.muted, style = LbType.timing(16.sp))
-                        }
-                    }
-                }
-            },
-            confirmButton = { DialogAction("Cancel", { dashSlot = null }, color = Lb.c.muted) },
-        )
-    }
 }
 
-private fun dashSample(ch: String, units: Units): String = when (ch) {
-    "SPEED" -> if (units == Units.MPH) "62 mph" else "100 km/h"
-    "LAP_TIME" -> "1:23.4"
-    "LAST_LAP", "BEST_LAP" -> "2:14.937"
-    "PREDICTED" -> "2:13.9"
-    "SECTOR" -> "S3 26.3"
-    "GFORCE" -> "0.82 g"
-    "HEADING" -> "274°"
-    "ALTITUDE" -> if (units == Units.MPH) "312 ft" else "95 m"
-    "ACCURACY" -> "±4 m"
-    "CLOCK" -> "14:05"
-    "DISTANCE" -> if (units == Units.MPH) "12.4 mi" else "20.0 km"
-    else -> "—"
-}

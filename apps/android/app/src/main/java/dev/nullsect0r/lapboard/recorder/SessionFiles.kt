@@ -7,6 +7,7 @@ import dev.nullsect0r.lapboard.core.CsvWriter
 import dev.nullsect0r.lapboard.core.DragRun
 import dev.nullsect0r.lapboard.core.DragSplit
 import dev.nullsect0r.lapboard.core.TrailSummary
+import dev.nullsect0r.lapboard.core.AttitudeSummary
 import dev.nullsect0r.lapboard.core.TrackDefinition
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,6 +62,7 @@ object SessionStore {
         appVersion = o.optString("appVersion", ""),
         dragRuns = o.optJSONObject("drag")?.optJSONArray("runs")?.let { ModeJson.runs(it) },
         trail = o.optJSONObject("trail")?.let { ModeJson.trail(it) },
+        attitude = o.optJSONObject("attitude")?.let { ModeJson.attitude(it) },
     )
 
     /**
@@ -84,6 +86,7 @@ object SessionStore {
         o.put("appVersion", meta.appVersion)
         meta.dragRuns?.let { o.put("drag", JSONObject().put("runs", ModeJson.runsJson(it))) }
         meta.trail?.let { o.put("trail", ModeJson.trailJson(it)) }
+        meta.attitude?.let { o.put("attitude", ModeJson.attitudeJson(it)) }
         for ((k, v) in extra) o.put(k, v ?: JSONObject.NULL)
         val tmp = File(dir, "$META_FILE.tmp")
         tmp.writeText(o.toString(1))
@@ -257,6 +260,17 @@ object ModeJson {
         .put("maxPitchDeg", t.maxPitchDeg ?: JSONObject.NULL).put("minPitchDeg", t.minPitchDeg ?: JSONObject.NULL)
         .put("maxRollDeg", t.maxRollDeg ?: JSONObject.NULL).put("minRollDeg", t.minRollDeg ?: JSONObject.NULL)
         .put("climbM", t.climbM).put("descentM", t.descentM)
+
+    /** `attitude: { maxRollDeg, minRollDeg, maxPitchDeg, minPitchDeg, levelWhileMoving }` (every mode). */
+    fun attitudeJson(a: AttitudeSummary): JSONObject = JSONObject()
+        .put("maxRollDeg", a.maxRollDeg ?: JSONObject.NULL).put("minRollDeg", a.minRollDeg ?: JSONObject.NULL)
+        .put("maxPitchDeg", a.maxPitchDeg ?: JSONObject.NULL).put("minPitchDeg", a.minPitchDeg ?: JSONObject.NULL)
+        .put("levelWhileMoving", a.levelWhileMoving)
+
+    fun attitude(o: JSONObject): AttitudeSummary {
+        fun d(k: String) = if (!o.has(k) || o.isNull(k)) null else o.optDouble(k).takeUnless { it.isNaN() }
+        return AttitudeSummary(d("maxRollDeg"), d("minRollDeg"), d("maxPitchDeg"), d("minPitchDeg"), o.optBoolean("levelWhileMoving", false))
+    }
 
     fun trail(o: JSONObject): TrailSummary {
         fun d(k: String) = if (!o.has(k) || o.isNull(k)) null else o.optDouble(k).takeUnless { it.isNaN() }

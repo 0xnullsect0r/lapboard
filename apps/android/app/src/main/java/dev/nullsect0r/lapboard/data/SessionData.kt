@@ -68,6 +68,8 @@ class SessionData(
     var dragRuns: List<DragRun>? = null
     /** Trail sessions: the recorder's attitude summary (null when the session.json has none). */
     var trail: TrailSummary? = null
+    /** Max lean / pitch (every mode): the recorder's summary, else the CSV's Roll / Pitch columns; null without them. */
+    var attitude: dev.nullsect0r.lapboard.core.AttitudeSummary? = null
 
     /** Seconds (CSV time) of each fix. */
     val t: DoubleArray = DoubleArray(fixes.size) { fixes[it].tNanos / 1e9 }
@@ -160,7 +162,10 @@ class SessionData(
             } catch (e: Throwable) {
                 return SessionData(emptyList(), def, null, emptyList(), "Couldn't read the CSV: ${e.message ?: e.javaClass.simpleName}")
             }
-            return fromFixes(fixes, def).also { it.mode = mode }
+            return fromFixes(fixes, def).also {
+                it.mode = mode
+                it.attitude = runCatching { csv.reader().use { r -> Core.readAttitude(r) } }.getOrNull()
+            }
         }
 
         /** Adds the mode results: drag runs from [meta] (else timed from the fixes) and the trail summary. */
@@ -173,6 +178,7 @@ class SessionData(
                 }
             }
             if (mode == RecordMode.TRAIL) d.trail = meta?.trail
+            meta?.attitude?.let { d.attitude = it }
             return d
         }
 

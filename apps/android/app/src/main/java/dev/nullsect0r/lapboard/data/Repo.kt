@@ -317,6 +317,7 @@ class Repo private constructor(context: Context) {
                     db.tracks().upsert(l.copy(serverId = r.id, name = r.name, definition = r.definition, version = r.version, isDefault = r.isDefault, updatedAt = System.currentTimeMillis()))
                 }
             }
+            cacheTrackLines(api, remote.map { it.id })
             null
         } catch (e: ApiError) {
             if (e.code == 404) "This server doesn't have track sync yet (update Lapboard on the server)." else "Server said: ${e.message}"
@@ -325,6 +326,26 @@ class Repo private constructor(context: Context) {
         } finally {
             syncing.value = false
         }
+    }
+
+    /**
+     * Each track's best-lap line for the recording screen's map, kept on the phone so recording
+     * works offline. Best effort: an older server (404) or a failed fetch keeps the last copy.
+     */
+    private fun cacheTrackLines(api: Api, ids: List<Long>) {
+        val dir = prefs.trackLineDir.apply { mkdirs() }
+        for (id in ids) {
+            val text = try { api.trackLine(id) } catch (e: ApiError) { if (e.code == 404) return else continue } catch (e: IOException) { return }
+            val f = TrackReferences.cacheFile(dir, id)
+            val tmp = File(dir, "$id.json.tmp")
+            runCatching { tmp.writeText(text); if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() } }
+        }
+    }
+
+    /** The best previous lap on [track] for the recording screen (local sessions first, then the server's line). */
+    suspend fun trackReference(track: TrackEntity): dev.nullsect0r.lapboard.recorder.TrackReference? = withContext(Dispatchers.Default) {
+        runCatching { TrackReferences.load(track, db.sessions().list(), prefs.trackLineDir) }
+            .onFailure { android.util.Log.w("Lapboard", "track reference", it) }.getOrNull()
     }
 
     private suspend fun push(api: Api, t: TrackEntity) {

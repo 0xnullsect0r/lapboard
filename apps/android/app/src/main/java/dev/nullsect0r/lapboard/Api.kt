@@ -129,6 +129,9 @@ class Api(private val server: String, private val token: String = "") {
         return (0 until arr.length()).map { parseTrack(arr.getJSONObject(it)) }
     }
 
+    /** GET /api/device/tracks/:id/line: the best lap's line for the recording screen, as the server's JSON text. */
+    fun trackLine(id: Long): String = call(req("/api/device/tracks/$id/line").get().build()).toString()
+
     /** POST /api/device/tracks -> (id, version) */
     fun createTrack(name: String, definition: JSONObject?): Pair<Long, Int> {
         val body = JSONObject().put("name", name).put("definition", definition ?: JSONObject.NULL)

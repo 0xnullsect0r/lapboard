@@ -17,7 +17,6 @@ import dev.nullsect0r.lapboard.ui.common.LapRow
 import dev.nullsect0r.lapboard.ui.sessions.SessionRow
 import dev.nullsect0r.lapboard.ui.theme.DangerButton
 import dev.nullsect0r.lapboard.ui.theme.LapboardTheme
-import dev.nullsect0r.lapboard.ui.theme.ThemeChoice
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +36,7 @@ class ComponentsUiTest {
 
     @Test fun sessionRowShowsTrackBestLapAndUploadProgress() {
         val chip = UploadChip.of(true, UploadJob(JobState.RUNNING, 43, 100), null, null, false, false, true)
-        rule.setContent { LapboardTheme(ThemeChoice.DARK) { SessionRow(session, chip, Units.MPH) } }
+        rule.setContent { LapboardTheme { SessionRow(session, chip, Units.MPH) } }
         rule.onNodeWithText("Willamina Loop").assertIsDisplayed()
         rule.onNodeWithText("13:28.937").assertIsDisplayed()
         rule.onNodeWithText("Uploading 43 %").assertIsDisplayed()
@@ -49,7 +48,7 @@ class ComponentsUiTest {
             2, 100.0, 908.9, 808.937, Tone.PB, true,
             listOf(SectorView(1, 120.5, true, Tone.PB), SectorView(2, 300.1, false, Tone.MUTED)),
         )
-        rule.setContent { LapboardTheme(ThemeChoice.LIGHT) { LapRow(lap, 808.937, mark = "A") } }
+        rule.setContent { LapboardTheme { LapRow(lap, 808.937, mark = "A") } }
         rule.onNodeWithText("13:28.937").assertIsDisplayed()
         rule.onNodeWithText("Best").assertIsDisplayed()
         rule.onNodeWithContentDescription("Sector 1 2:00.500, session best").assertExists()
@@ -58,7 +57,7 @@ class ComponentsUiTest {
 
     @Test fun dangerButtonNeedsASecondTap() {
         var n = 0
-        rule.setContent { LapboardTheme(ThemeChoice.DARK) { DangerButton("Unpair", { n++ }, armedText = "Tap again to unpair") } }
+        rule.setContent { LapboardTheme { DangerButton("Unpair", { n++ }, armedText = "Tap again to unpair") } }
         rule.onNodeWithText("Unpair").performClick()
         assertEquals(0, n)
         rule.onNodeWithText("Tap again to unpair").performClick()

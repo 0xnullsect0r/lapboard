@@ -71,7 +71,7 @@ import kotlin.math.max
 
 /** Colour of lap B wherever two laps are drawn (A is the accent). A neutral, so A stays the signal. */
 @Composable
-fun lapBColor(): Color = if (Lb.c.isDark) Color(0xFFC3CAD2) else Color(0xFF4A535E)
+fun lapBColor(): Color = Color(0xFFC3CAD2)
 
 @Composable
 fun GraphsTab(data: SessionData, a: LapView?, b: LapView?, units: Units, onA: (Int) -> Unit, onB: (Int?) -> Unit) {

@@ -1,11 +1,9 @@
 package dev.nullsect0r.lapboard.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -45,7 +43,6 @@ data class LapboardColors(
     val pb: Color,
     val ok: Color,
     val slow: Color,
-    val isDark: Boolean,
 ) {
     /** Text drawn on a data-colour fill (sector cells, banners): the page background, ≥ 4.5:1 on every fill. */
     val onData: Color get() = bg
@@ -67,26 +64,6 @@ val DarkColors = LapboardColors(
     pb = Color(0xFFB57BFF),
     ok = Color(0xFF3DD68C),
     slow = Color(0xFFF2C94C),
-    isDark = true,
-)
-
-val LightColors = LapboardColors(
-    bg = Color(0xFFF5F6F8),
-    panel = Color(0xFFFFFFFF),
-    panel2 = Color(0xFFECEEF1),
-    fg = Color(0xFF121519),
-    muted = Color(0xFF535C67),
-    dim = Color(0xFF67707B),
-    line = Color(0xFFE0E3E7),
-    lineStrong = Color(0xFFC6CCD3),
-    accent = Color(0xFF007A8C),
-    accentInk = Color(0xFFFFFFFF),
-    accentSoft = Color(0x1A007A8C),
-    crit = Color(0xFFC42A3A),
-    pb = Color(0xFF7634C4),
-    ok = Color(0xFF11794A),
-    slow = Color(0xFF8A6700),
-    isDark = false,
 )
 
 /** Numerals only: every time, delta, speed and readout. Upright, tabular. */
@@ -157,50 +134,33 @@ object Lb {
     val c: LapboardColors @Composable get() = LocalLb.current
 }
 
-enum class ThemeChoice { SYSTEM, DARK, LIGHT }
-
+/**
+ * The app is dark only (docs/spec/recording-screen.md): one palette, dark system bars. The
+ * website keeps its light theme; the phone is used in a car, often at night.
+ */
 @Composable
-fun LapboardTheme(choice: ThemeChoice = ThemeChoice.SYSTEM, content: @Composable () -> Unit) {
-    val dark = when (choice) {
-        ThemeChoice.SYSTEM -> isSystemInDarkTheme()
-        ThemeChoice.DARK -> true
-        ThemeChoice.LIGHT -> false
-    }
-    val c = if (dark) DarkColors else LightColors
-    // System bar icons follow the app's theme, not the system's (Settings → Theme can differ).
+fun LapboardTheme(content: @Composable () -> Unit) {
+    val c = DarkColors
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
             }
         }
     }
-    val scheme = if (dark) {
-        darkColorScheme(
-            primary = c.accent, onPrimary = c.accentInk, primaryContainer = c.panel2, onPrimaryContainer = c.fg,
-            secondary = c.accent, onSecondary = c.accentInk, secondaryContainer = c.panel2, onSecondaryContainer = c.fg,
-            background = c.bg, onBackground = c.fg, surface = c.panel, onSurface = c.fg,
-            surfaceVariant = c.panel2, onSurfaceVariant = c.muted, outline = c.lineStrong, outlineVariant = c.line,
-            error = c.crit, onError = c.bg, surfaceTint = Color.Transparent,
-            surfaceContainerLowest = c.bg, surfaceContainerLow = c.panel, surfaceContainer = c.panel,
-            surfaceContainerHigh = c.panel2, surfaceContainerHighest = c.panel2, inverseSurface = c.fg, inverseOnSurface = c.bg,
-            scrim = Color(0xB3000000),
-        )
-    } else {
-        lightColorScheme(
-            primary = c.accent, onPrimary = c.accentInk, primaryContainer = c.panel2, onPrimaryContainer = c.fg,
-            secondary = c.accent, onSecondary = c.accentInk, secondaryContainer = c.panel2, onSecondaryContainer = c.fg,
-            background = c.bg, onBackground = c.fg, surface = c.panel, onSurface = c.fg,
-            surfaceVariant = c.panel2, onSurfaceVariant = c.muted, outline = c.lineStrong, outlineVariant = c.line,
-            error = c.crit, onError = Color.White, surfaceTint = Color.Transparent,
-            surfaceContainerLowest = c.panel, surfaceContainerLow = c.panel, surfaceContainer = c.panel,
-            surfaceContainerHigh = c.panel2, surfaceContainerHighest = c.panel2, inverseSurface = c.fg, inverseOnSurface = c.bg,
-            scrim = Color(0x80121519),
-        )
-    }
+    val scheme = darkColorScheme(
+        primary = c.accent, onPrimary = c.accentInk, primaryContainer = c.panel2, onPrimaryContainer = c.fg,
+        secondary = c.accent, onSecondary = c.accentInk, secondaryContainer = c.panel2, onSecondaryContainer = c.fg,
+        background = c.bg, onBackground = c.fg, surface = c.panel, onSurface = c.fg,
+        surfaceVariant = c.panel2, onSurfaceVariant = c.muted, outline = c.lineStrong, outlineVariant = c.line,
+        error = c.crit, onError = c.bg, surfaceTint = Color.Transparent,
+        surfaceContainerLowest = c.bg, surfaceContainerLow = c.panel, surfaceContainer = c.panel,
+        surfaceContainerHigh = c.panel2, surfaceContainerHighest = c.panel2, inverseSurface = c.fg, inverseOnSurface = c.bg,
+        scrim = Color(0xB3000000),
+    )
     val type = Typography(
         bodyLarge = LbType.body, bodyMedium = LbType.bodySmall, bodySmall = LbType.bodySmall.copy(fontSize = 12.sp),
         titleLarge = LbType.heading(22.sp), titleMedium = LbType.title, titleSmall = LbType.bodyStrong,

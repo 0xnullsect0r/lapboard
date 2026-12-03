@@ -58,6 +58,11 @@ stops recording when the setup or recording screen is in front (toggle in Settin
 
 ## 3. Recording screen (landscape, full screen, screen kept on)
 
+> **Superseded by [recording-screen.md](recording-screen.md)** (top bar, swipeable Map / Camera /
+> Gauges, vector track map, customisation sheet, side readouts, fused lean / pitch). The layout
+> below is the first version, kept for the parts v2 doesn't change (recording pipeline, Mark
+> start/finish, hold-to-stop, background behaviour).
+
 Layout (landscape 20:9 phone):
 - **Left column (30 %)**: dashboard boxes stacked, 3 by default:
   1. Speed (big number + unit),
@@ -140,7 +145,9 @@ Sections, each a list of rows:
 - **Recording**: Units (mph / km/h), Default mode, Auto-detect track (on), Volume keys start/stop
   (on), Keep screen on (on, locked during recording), Auto start (Circuit: start logging at
   10 mph; off by default), Auto stop (stop 2 min after stopping at the start/finish; off).
-- **Dashboard**: three box slots, each a picker of channels; preview.
+- **Recording screen** (was Dashboard): main view, the three top-bar cells, 0–3 side readouts, map
+  orientation and sector colours ([recording-screen.md](recording-screen.md)); the same editor
+  opens over the live screen on a long-press. The app is dark only: there is no Theme setting.
 - **Video**: default resolution, frame rate, stabilization, audio, max file size (split at 4 GB).
 - **Alerts**: tone on lap complete, tone on new best, spoken lap time (TTS), spoken sector deltas
   (off) — Phase 5.

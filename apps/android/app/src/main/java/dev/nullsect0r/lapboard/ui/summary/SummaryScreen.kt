@@ -35,6 +35,7 @@ import dev.nullsect0r.lapboard.data.Repo
 import dev.nullsect0r.lapboard.ui.common.LapRow
 import dev.nullsect0r.lapboard.ui.common.DragRunsTable
 import dev.nullsect0r.lapboard.ui.common.TrailReadouts
+import dev.nullsect0r.lapboard.ui.common.AttitudeReadouts
 import dev.nullsect0r.lapboard.ui.common.modeOf
 import dev.nullsect0r.lapboard.recorder.RecordMode
 import dev.nullsect0r.lapboard.ui.common.Loaded
@@ -122,6 +123,10 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(24.dp))
+            data?.attitude?.takeIf { mode != RecordMode.TRAIL }?.let { a ->
+                Section("Lean and pitch") { AttitudeReadouts(a, isLandscape()) }
+                Spacer(Modifier.height(24.dp))
+            }
             Section(when (mode) { RecordMode.TRAIL -> "Trail"; RecordMode.DRAG -> "Runs"; else -> "${noun}s" }) {
                 when (val l = loaded) {
                     Loaded.Loading -> Text("Reading the CSV…", color = Lb.c.muted, style = LbType.body)

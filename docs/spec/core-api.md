@@ -209,3 +209,38 @@ As built:
   armed by a stretch of fixes < 1 m/s spanning ≥ 2 s (first to last slow fix) while no run is
   timed; the run starts at the first following fix with speed ≥ 3 m/s, at that fix's time.
 - **Mode line.** `Core.readFixes` and the header-definition readers skip it (it's a comment).
+
+## Recording screen v2 (`timing.kt`, `attitude.kt`, `io.kt`)
+
+Rules in [recording-screen.md](recording-screen.md); Api.kt is the contract.
+
+```kotlin
+ReferenceLapData(distancesM, timesS, splitDistancesM = DoubleArray(0))   // + splitTimesS, sectorTimesS
+Core.referenceFrom(fixes, startNanos, endNanos, splitNanos: List<Long>)  // split distances from split times
+Core.referenceFromLine(lat, lon, timesS, sectors, sectorCount)           // the server's track line
+LiveState(..., sectorDeltaS: Double? = null, sectorRefS: Double? = null, sectorElapsedS: Double? = null, sectorDistanceM = 0.0)
+TimingEvent.SectorCompleted(lap, sector, timeS, complete, deltaS: Double? = null, refS: Double? = null)
+Core.attitudeFilter(): AttitudeFilter  // onAccel(t, ax, ay, az) m/s², onGyro(t, gx, gy, gz) rad/s, onFix(fix); state: AttitudeState
+AttitudeState(levelCaptured, rollDeg, pitchDeg, summary: AttitudeSummary)
+AttitudeSummary(maxRollDeg, minRollDeg, maxPitchDeg, minPitchDeg, levelWhileMoving = false)
+CsvRow(..., rollDeg: Double? = null, pitchDeg: Double? = null)   // "Roll (deg)", "Pitch (deg)" after the 21 columns
+Core.readAttitude(reader): AttitudeSummary?                       // max / min of those columns; null without them
+```
+
+As built:
+- **Sector references.** The live timer keeps, per sector, a distance→time profile from the
+  sector's start: this session's best complete time for the sector once it has one, else the
+  initial reference lap's stretch for that sector (cut at its `splitDistancesM`; none when the
+  reference doesn't carry one split distance per split). `sectorDeltaS` = time in the sector −
+  profile time at the distance driven in it; `SectorCompleted.deltaS` = sector time − reference
+  sector time (null for an incomplete sector or without a reference). A lap the timer finishes
+  carries split distances when every split was passed in order.
+- **Attitude filter.** Estimate = "up" in device axes. Gyro samples rotate it (bias = the gyro
+  mean over the 2 s level capture when stationary); accelerometer samples (low-passed, τ 0.1 s)
+  pull it towards gravity with τ 1 s (α ≈ 0.98 at 50 Hz), only when |a| is within 0.1 g of 1 g,
+  the GPS longitudinal acceleration is under 0.1 g, and the car is under 3 m/s or the yaw rate
+  (gyro about the estimated up) is under 2°/s; with no gyroscope the yaw test is skipped. The
+  level is the mean accelerometer reading of the first 2 s; if a fix ≥ 0.5 m/s arrived in that
+  window it is still used, `levelWhileMoving` is set and the recorder adds a session warning.
+  Roll / pitch use the trail tracker's mount frame and signs (roll + = right side down, pitch +
+  = nose up). Columns are written with one decimal, 0.0 before the level is captured.
