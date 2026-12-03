@@ -2,10 +2,12 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useLiveList } from "@/components/live/useLiveList";
 import { Icon, Wordmark } from "@/components/ui";
 
 const NAV = [
   { href: "/", label: "Board", icon: "board" },
+  { href: "/live", label: "Live", icon: "live" },
   { href: "/tracks", label: "Tracks", icon: "tracks" },
   { href: "/sessions", label: "Sessions", icon: "sessions" },
   { href: "/upload", label: "Upload", icon: "upload" },
@@ -90,12 +92,26 @@ function LogOut({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** A live session is being recorded right now (server-rendered first, then the shared poll). */
+function useLiveNow(initial: boolean): boolean {
+  const list = useLiveList();
+  return list ? list.some((l) => l.active) : initial;
+}
+
+/** The "something is live" dot next to the Live nav item. */
+const LiveDot = ({ className = "" }: { className?: string }) => (
+  <span className={`tick-live size-1.5 shrink-0 bg-accent ${className}`}>
+    <span className="sr-only">(a session is live)</span>
+  </span>
+);
+
 /**
  * Navigation. Desktop: a left rail (sections, track switch, worker status, log out).
  * Phone: a slim top bar and a five-item tab bar at the bottom, in thumb reach.
  */
-export function TopBar({ tracks, current }: { tracks: { id: number; name: string }[]; current: number | null }) {
+export function TopBar({ tracks, current, liveActive = false }: { tracks: { id: number; name: string }[]; current: number | null; liveActive?: boolean }) {
   const active = useActive();
+  const liveNow = useLiveNow(liveActive);
   return (
     <>
       {/* desktop rail */}
@@ -118,6 +134,7 @@ export function TopBar({ tracks, current }: { tracks: { id: number; name: string
                 {on && <span aria-hidden className="absolute inset-y-2 -left-3 w-[3px] rounded-r bg-accent" />}
                 <Icon name={n.icon} size={17} className={on ? "text-accent" : ""} />
                 {n.label}
+                {n.href === "/live" && liveNow && <LiveDot className="ml-auto mr-1" />}
               </a>
             );
           })}
@@ -140,6 +157,18 @@ export function TopBar({ tracks, current }: { tracks: { id: number; name: string
         </a>
         <div className="ml-auto flex min-w-0 items-center gap-2">
           <QueueTick />
+          {/* the tab bar keeps five sections; Live sits up here on phones */}
+          <a
+            href="/live"
+            aria-current={active("/live") ? "page" : undefined}
+            className={`flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium transition-colors hover:bg-panel-2 ${
+              liveNow || active("/live") ? "text-fg" : "text-muted"
+            }`}
+          >
+            <Icon name="live" size={18} className={liveNow ? "text-accent" : ""} />
+            Live
+            {liveNow && <LiveDot />}
+          </a>
           <LogOut compact />
         </div>
       </header>
@@ -149,7 +178,7 @@ export function TopBar({ tracks, current }: { tracks: { id: number; name: string
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        {NAV.map((n) => {
+        {NAV.filter((n) => n.href !== "/live").map((n) => {
           const on = active(n.href);
           return (
             <a

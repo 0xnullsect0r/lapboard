@@ -151,4 +151,4 @@ each device last reported (from a `User-Agent: Lapboard/<ver>` header).
 
 ## Not building (web)
 
-Multi-user, public sharing pages, geocoding search, live telemetry viewer (later phase).
+Multi-user, public sharing pages (beyond a live session's share link), geocoding search. Live telemetry: see [live.md](live.md).

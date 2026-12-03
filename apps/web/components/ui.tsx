@@ -29,10 +29,10 @@ export function Readout({
   label: string;
   value: ReactNode;
   sub?: ReactNode;
-  tone?: "fg" | "accent" | "pb" | "ok";
+  tone?: "fg" | "accent" | "pb" | "ok" | "crit" | "slow" | "muted";
   size?: "lg" | "md" | "sm";
 }) {
-  const color = { fg: "text-fg", accent: "text-accent", pb: "text-pb", ok: "text-ok" }[tone];
+  const color = { fg: "text-fg", accent: "text-accent", pb: "text-pb", ok: "text-ok", crit: "text-crit", slow: "text-slow", muted: "text-muted" }[tone];
   const sz = { lg: "text-[34px] sm:text-[44px] leading-none", md: "text-[26px] sm:text-[30px] leading-none", sm: "text-lg sm:text-xl leading-tight" }[size];
   return (
     <div className="min-w-0">
@@ -169,6 +169,27 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   pencil: <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />,
+  live: (
+    <>
+      <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+      <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+      <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+    </>
+  ),
+  link: (
+    <>
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect width="14" height="14" x="8" y="8" rx="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </>
+  ),
   phone: (
     <>
       <rect width="14" height="20" x="5" y="2" rx="2" />

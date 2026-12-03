@@ -150,6 +150,25 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE sessions ADD COLUMN mode_set INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX sessions_mode ON sessions(mode);
   `,
+  // 4: live telemetry (docs/spec/live.md). Just enough for the live list and
+  // share links to survive a restart; the fixes stay in memory. Times are unix
+  // seconds like every other table. share_token is the link's 128-bit secret
+  // (kept so the owner can copy the link again); null when there is none.
+  `
+  CREATE TABLE live_sessions (
+    id          TEXT PRIMARY KEY,
+    started_at  INTEGER,
+    track_id    INTEGER,
+    track_name  TEXT NOT NULL DEFAULT '',
+    mode        TEXT NOT NULL DEFAULT 'circuit',
+    last_seen   INTEGER NOT NULL,
+    ended_at    INTEGER,
+    lap         INTEGER,
+    best_lap_s  REAL,
+    share_token TEXT
+  );
+  CREATE INDEX live_sessions_seen ON live_sessions(last_seen);
+  `,
 ];
 
 declare global {

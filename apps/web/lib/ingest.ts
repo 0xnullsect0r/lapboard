@@ -6,6 +6,7 @@ import { DragResult, isTimed, ModeEnum, TrailResult, type Mode } from "@/lib/mod
 import { kindOf, parseName, type FileKind } from "@/lib/names";
 import { fileSize, rawPath, removeTree, renderPath, sessionDir } from "@/lib/storage";
 import { definitionKey } from "@/lib/trackdef";
+import { liveUploaded } from "@/lib/live";
 import { getTrackFull, proximityTrack } from "@/lib/tracks";
 
 /* ---------------------------------------------------------------- uploads */
@@ -117,6 +118,7 @@ export function completeUpload(id: string): { ok: true } | { ok: false; error: s
     id,
   );
   enqueue("analyze", id);
+  liveUploaded(id);
   return { ok: true };
 }
 
