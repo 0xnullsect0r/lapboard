@@ -65,6 +65,9 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 doneOther += f.size
             }
             val url = api.complete(st.session)
+            // Fold the server's new state into the index now; otherwise the chip falls back to the
+            // last poll (taken mid-upload) and shows "Partly uploaded" with an Upload button.
+            runCatching { dev.nullsect0r.lapboard.data.Repo.get(applicationContext).refreshServer() }
             Result.success(workDataOf(KEY_URL to url, KEY_SESSION to st.session))
         } catch (e: ApiError) {
             if (e.code in 500..599 || e.code == 429) Result.retry() else Result.failure(workDataOf("error" to e.message))
