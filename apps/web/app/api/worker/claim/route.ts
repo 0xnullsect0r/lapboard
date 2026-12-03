@@ -5,6 +5,7 @@ import { channelConfigs } from "@/lib/ingest";
 import { claim } from "@/lib/jobs";
 import { rawPath, relToData, renderPath } from "@/lib/storage";
 import { isWorker } from "@/lib/tokens";
+import { claimTrack } from "@/lib/tracks";
 
 export const runtime = "nodejs";
 
@@ -37,10 +38,18 @@ export async function POST(req: Request) {
     url: `/api/worker/files/${encodeURIComponent(job.session_id)}/${f.kind}`,
   }));
 
-  const out: Record<string, unknown> = { job: { id: job.id, kind: job.kind, attempt: job.attempts }, session, files };
+  // The track this session is timed against: its definition (if any) decides
+  // laps and sectors in both the analysis and the overlay video.
+  const t = claimTrack(job.session_id);
+  const out: Record<string, unknown> = {
+    job: { id: job.id, kind: job.kind, attempt: job.attempts },
+    session,
+    files,
+    track: t ? { name: t.name, definition: t.definition } : null,
+  };
   if (job.kind === "render") {
     run("UPDATE sessions SET video_status = 'rendering', updated_at = ? WHERE id = ?", now(), job.session_id);
-    const track = session.track_id ? one<{ name: string }>("SELECT name FROM tracks WHERE id = ?", session.track_id)?.name : null;
+    const track = t?.name ?? null;
     const hist = session.layout_id
       ? all<{ sector: number; time_s: number }>(
           `SELECT x.sector, x.time_s FROM sectors x JOIN sessions s ON s.id = x.session_id

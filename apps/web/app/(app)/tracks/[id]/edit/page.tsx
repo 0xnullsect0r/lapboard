@@ -1,33 +1,25 @@
 import { notFound } from "next/navigation";
-import { Field, JsonForm, inputCls } from "@/components/forms";
-import { PageHead, Panel } from "@/components/ui";
-import { getSettings } from "@/lib/db";
-import { getTrack } from "@/lib/data";
+import { TrackEditor } from "@/components/editor/TrackEditor";
+import { PageHead } from "@/components/ui";
+import { getTrackFull, retimeInfo, suggestPoints } from "@/lib/tracks";
 
-export default async function EditTrack({ params }: { params: Promise<{ id: string }> }) {
+/** The timing editor: start/finish, splits, radius and direction for each. */
+export default async function EditTiming({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
-  const t = getTrack(id);
+  const t = getTrackFull(id);
   if (!t) notFound();
-  const isDefault = getSettings().defaultTrackId === id;
+  const info = retimeInfo(id);
   return (
     <>
-      <PageHead eyebrow={<a href={`/tracks/${id}`}>← {t.name}</a>} title="Edit track" />
-      <div className="grid max-w-3xl gap-6">
-        <Panel title="Track">
-          <JsonForm url={`/api/tracks/${id}`} method="PATCH">
-            <Field label="Name" hint="New recordings are matched to a track by the name TrackAddict gives them. Renaming here keeps the old sessions together.">
-              <input name="name" defaultValue={t.name} className={inputCls} />
-            </Field>
-            <Field label="Notes">
-              <textarea name="notes" defaultValue={t.notes} rows={4} className={inputCls} />
-            </Field>
-            <label className="flex items-center gap-3 text-xs">
-              <input type="checkbox" name="makeDefault" defaultChecked={isDefault} className="accent-[var(--accent)]" />
-              Show this track on the board (default track)
-            </label>
-          </JsonForm>
-        </Panel>
-      </div>
+      <PageHead eyebrow={<a href={`/tracks/${id}`}>← {t.name}</a>} title="Edit timing" />
+      <TrackEditor
+        track={t}
+        sessions={info.sessions}
+        withVideo={info.withVideo}
+        videoMinutes={info.videoSeconds / 60}
+        canSuggest={!t.definition && suggestPoints(id) != null}
+        backHref={`/tracks/${id}`}
+      />
     </>
   );
 }

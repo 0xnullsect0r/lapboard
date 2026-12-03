@@ -1,5 +1,6 @@
 import { ChannelSetup } from "@/components/ChannelSetup";
-import { Field, JsonForm, inputCls } from "@/components/forms";
+import { Field, JsonForm } from "@/components/forms";
+import { inputCls } from "@/components/styles";
 import { PageHead, Panel } from "@/components/ui";
 import { getSettings, all } from "@/lib/db";
 import { listCars, listTracks } from "@/lib/data";

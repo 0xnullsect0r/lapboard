@@ -14,26 +14,56 @@ export interface Job {
   created_at: number;
   updated_at: number;
   heartbeat: number | null;
+  opts: string;
+}
+
+export interface JobOpts {
+  /** After an analysis: true = always render, false = never, unset = follow Settings. */
+  render?: boolean;
+  /** Set on the extra analysis a proximity match queues, so it can't loop. */
+  matched?: boolean;
 }
 
 const STALE_SEC = 10 * 60;
 const MAX_ATTEMPTS = 3;
 
-/** Queues a job unless one of that kind is already queued or running for the session. */
-export function enqueue(kind: JobKind, sessionId: string, status: "queued" | "held" = "queued"): number {
-  const existing = one<{ id: number }>(
-    "SELECT id FROM jobs WHERE kind = ? AND session_id = ? AND status IN ('queued','running','held')",
+/**
+ * Queues a job unless one of that kind is already queued (or held) for the
+ * session. A running job also counts, except with `again`: a re-time must run
+ * after an analysis that started with the old timing points.
+ */
+export function enqueue(kind: JobKind, sessionId: string, status: "queued" | "held" = "queued", opts?: JobOpts, again = false): number {
+  const states = again ? "('queued','held')" : "('queued','running','held')";
+  const existing = one<{ id: number; status: string; opts: string }>(
+    `SELECT id, status, opts FROM jobs WHERE kind = ? AND session_id = ? AND status IN ${states} ORDER BY id DESC LIMIT 1`,
     kind,
     sessionId,
   );
   if (existing) {
     if (status === "queued") run("UPDATE jobs SET status = 'queued', updated_at = ? WHERE id = ? AND status = 'held'", now(), existing.id);
+    if (opts && existing.status !== "running") run("UPDATE jobs SET opts = ? WHERE id = ?", JSON.stringify({ ...parseOpts(existing.opts), ...opts }), existing.id);
     return existing.id;
   }
   const t = now();
   return Number(
-    run("INSERT INTO jobs (kind, session_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)", kind, sessionId, status, t, t).lastInsertRowid,
+    run(
+      "INSERT INTO jobs (kind, session_id, status, opts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      kind,
+      sessionId,
+      status,
+      JSON.stringify(opts ?? {}),
+      t,
+      t,
+    ).lastInsertRowid,
   );
+}
+
+export function parseOpts(s: string | undefined): JobOpts {
+  try {
+    return (JSON.parse(s ?? "{}") ?? {}) as JobOpts;
+  } catch {
+    return {};
+  }
 }
 
 /** Puts jobs whose worker went quiet back in the queue (or fails them after MAX_ATTEMPTS). */

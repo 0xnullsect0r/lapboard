@@ -13,12 +13,13 @@ export async function uploadSession(
   files: File[],
   onProgress: (p: UploadProgress) => void,
   headers: Record<string, string> = {},
+  trackId: number | null = null,
 ): Promise<{ session: string; url: string }> {
   const j = { "content-type": "application/json", accept: "application/json", ...headers };
   const start = await fetch("/api/device/uploads", {
     method: "POST",
     headers: j,
-    body: JSON.stringify({ name: base, files: files.map((f) => ({ name: f.name, size: f.size })) }),
+    body: JSON.stringify({ name: base, files: files.map((f) => ({ name: f.name, size: f.size })), ...(trackId != null ? { trackId } : {}) }),
   });
   const s = await start.json();
   if (!start.ok) throw new Error(s.error ?? "Could not start the upload.");
