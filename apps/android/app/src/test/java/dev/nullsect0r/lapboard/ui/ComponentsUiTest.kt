@@ -40,7 +40,7 @@ class ComponentsUiTest {
         rule.setContent { LapboardTheme(ThemeChoice.DARK) { SessionRow(session, chip, Units.MPH) } }
         rule.onNodeWithText("Willamina Loop").assertIsDisplayed()
         rule.onNodeWithText("13:28.937").assertIsDisplayed()
-        rule.onNodeWithText("UPLOADING 43 %").assertIsDisplayed()
+        rule.onNodeWithText("Uploading 43 %").assertIsDisplayed()
         rule.onNodeWithText("2.1 GB").assertIsDisplayed()
     }
 
@@ -51,17 +51,17 @@ class ComponentsUiTest {
         )
         rule.setContent { LapboardTheme(ThemeChoice.LIGHT) { LapRow(lap, 808.937, mark = "A") } }
         rule.onNodeWithText("13:28.937").assertIsDisplayed()
-        rule.onNodeWithText("BEST").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Sector 1 2:00.500").assertExists()
+        rule.onNodeWithText("Best").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Sector 1 2:00.500, session best").assertExists()
         rule.onNodeWithContentDescription("Sector 2 5:00.100, missed split").assertExists()
     }
 
     @Test fun dangerButtonNeedsASecondTap() {
         var n = 0
         rule.setContent { LapboardTheme(ThemeChoice.DARK) { DangerButton("Unpair", { n++ }, armedText = "Tap again to unpair") } }
-        rule.onNodeWithText("UNPAIR").performClick()
+        rule.onNodeWithText("Unpair").performClick()
         assertEquals(0, n)
-        rule.onNodeWithText("TAP AGAIN TO UNPAIR").performClick()
+        rule.onNodeWithText("Tap again to unpair").performClick()
         assertEquals(1, n)
     }
 }

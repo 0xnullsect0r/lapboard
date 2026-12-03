@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,18 +54,29 @@ import dev.nullsect0r.lapboard.ui.RecorderAccess
 import dev.nullsect0r.lapboard.ui.common.LbMap
 import dev.nullsect0r.lapboard.ui.common.MapPoint
 import dev.nullsect0r.lapboard.ui.common.PointKind
-import dev.nullsect0r.lapboard.ui.theme.CheckeredStrip
+import dev.nullsect0r.lapboard.data.Tone
 import dev.nullsect0r.lapboard.ui.theme.DangerButton
+import dev.nullsect0r.lapboard.ui.theme.DialogAction
 import dev.nullsect0r.lapboard.ui.theme.Divider
 import dev.nullsect0r.lapboard.ui.theme.GhostButton
-import dev.nullsect0r.lapboard.ui.theme.LabelText
 import dev.nullsect0r.lapboard.ui.theme.Lb
-import dev.nullsect0r.lapboard.ui.theme.LbSwitch
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
 import dev.nullsect0r.lapboard.ui.theme.LbTextField
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.Pill
+import dev.nullsect0r.lapboard.ui.theme.Note
+import dev.nullsect0r.lapboard.ui.theme.PageHeader
 import dev.nullsect0r.lapboard.ui.theme.PrimaryButton
+import dev.nullsect0r.lapboard.ui.theme.Segmented
 import dev.nullsect0r.lapboard.ui.theme.StateChip
+import dev.nullsect0r.lapboard.ui.theme.SurfaceShape
+import dev.nullsect0r.lapboard.ui.theme.TextAction
+import dev.nullsect0r.lapboard.ui.theme.ToggleRow
+import dev.nullsect0r.lapboard.ui.theme.VDivider
+import dev.nullsect0r.lapboard.ui.theme.gutter
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -198,82 +206,100 @@ fun TrackEditorScreen(localId: Long, onBack: () -> Unit) {
     }
 
     val controls: @Composable () -> Unit = {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val g = gutter()
+        Column(Modifier.padding(horizontal = g, vertical = 16.dp)) {
             LbTextField("Name", name, { name = it; error = null }, placeholder = "Track name")
+            Spacer(Modifier.height(16.dp))
+            Text("Mode", color = Lb.c.fg, style = LbType.label.copy(fontSize = 13.sp))
+            Spacer(Modifier.height(6.dp))
+            Segmented(
+                listOf("Circuit" to TrackMode.CIRCUIT, "Point to point" to TrackMode.SEGMENT), mode,
+                { m -> mode = m; if (m == TrackMode.CIRCUIT && sel == START) sel = FINISH }, Modifier.fillMaxWidth(), equalWidth = true,
+            )
+
+            Spacer(Modifier.height(24.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LabelText("Mode", Modifier.width(56.dp))
-                Pill("Circuit", mode == TrackMode.CIRCUIT, { mode = TrackMode.CIRCUIT; if (sel == START) sel = FINISH })
-                Spacer(Modifier.width(8.dp))
-                Pill("Point to point", mode == TrackMode.SEGMENT, { mode = TrackMode.SEGMENT })
-            }
-            LabelText("Timing points · tap one, then tap the map or Here")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (mode == TrackMode.SEGMENT) Pill("Start", sel == START, { sel = START }, sub = if (!start.placed) "Unset" else null)
-                Pill(if (mode == TrackMode.SEGMENT) "Finish" else "Start/finish", sel == FINISH, { sel = FINISH }, sub = if (!finish.placed) "Unset" else null)
-                splits.forEachIndexed { i, p -> Pill("Split ${i + 1}", sel == i, { sel = i }, sub = if (!p.placed) "Unset" else null) }
-                Pill("+ Split", false, {
+                Text("Timing points", color = Lb.c.fg, style = LbType.section, modifier = Modifier.weight(1f))
+                TextAction("Add split", {
                     if (splits.size < 30) {
                         splits.add(EditPoint())
                         sel = splits.lastIndex
                     }
                 })
             }
+            Text("Pick a point, then tap the map or use your position.", color = Lb.c.muted, style = LbType.bodySmall)
+            Spacer(Modifier.height(8.dp))
+            Divider(color = Lb.c.lineStrong)
+            val rows = buildList {
+                if (mode == TrackMode.SEGMENT) add(START to start)
+                add(FINISH to finish)
+                splits.forEachIndexed { i, p -> add(i to p) }
+            }
+            rows.forEach { (i, p) ->
+                PointRow(pointName(i, mode), p, sel == i) { sel = i }
+                Divider()
+            }
+
             val p = get(sel)
+            Spacer(Modifier.height(20.dp))
+            Text(pointName(sel, mode), color = Lb.c.fg, style = LbType.section)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        when (sel) {
-                            START -> "Start"
-                            FINISH -> if (mode == TrackMode.SEGMENT) "Finish" else "Start/finish"
-                            else -> "Split ${sel + 1}"
-                        }.uppercase(),
-                        color = Lb.c.fg, style = LbType.heading(22.sp),
-                    )
-                    Text(
-                        if (p.placed) String.format(java.util.Locale.ROOT, "%.6f, %.6f", p.lat, p.lon) else "Not placed: tap the map or Here",
-                        color = if (p.placed) Lb.c.muted else Lb.c.slow, style = LbType.mono, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                GhostButton("Here", {
+                Text(
+                    if (p.placed) String.format(java.util.Locale.ROOT, "%.6f, %.6f", p.lat, p.lon) else "Not placed: tap the map or use your position",
+                    color = if (p.placed) Lb.c.muted else Lb.c.slow, style = if (p.placed) LbType.mono else LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                GhostButton("My position", {
                     if (here != null) set(sel, p.copy(lat = here.first, lon = here.second))
                     else error = "No GPS position yet. Allow location on the Record tab, or tap the map."
-                }, icon = Icons.Outlined.MyLocation)
+                }, icon = LbIcons.Locate)
             }
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LabelText("Radius", Modifier.width(56.dp))
-                Slider(
-                    p.radiusM.toFloat(), { set(sel, p.copy(radiusM = it.roundToInt().toDouble())) }, Modifier.weight(1f), valueRange = 5f..200f,
-                    colors = SliderDefaults.colors(thumbColor = Lb.c.accent, activeTrackColor = Lb.c.accent, inactiveTrackColor = Lb.c.line),
-                )
-                Text("${p.radiusM.roundToInt()} m", color = Lb.c.fg, style = LbType.timing(20.sp), modifier = Modifier.width(64.dp).padding(start = 8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Trigger radius", color = Lb.c.fg, style = LbType.bodyStrong)
+                    Text("How close the line must pass", color = Lb.c.muted, style = LbType.bodySmall)
+                }
+                Text("${p.radiusM.roundToInt()} m", color = Lb.c.fg, style = LbType.timing(20.sp))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LabelText("Direction", Modifier.width(76.dp))
-                Text(if (p.headingDeg == null) "Any direction" else "Only heading ${p.headingDeg.roundToInt()}° (±45°)", color = Lb.c.fg, style = LbType.body, modifier = Modifier.weight(1f))
-                LbSwitch(p.headingDeg != null, { on ->
+            Slider(
+                p.radiusM.toFloat(), { set(sel, p.copy(radiusM = it.roundToInt().toDouble())) }, valueRange = 5f..200f,
+                colors = SliderDefaults.colors(thumbColor = Lb.c.accent, activeTrackColor = Lb.c.accent, inactiveTrackColor = Lb.c.lineStrong),
+            )
+            Divider()
+            ToggleRow(
+                "Only in one direction", p.headingDeg != null, { on ->
                     val h = gps?.value?.gps?.lastFix?.headingDeg ?: 0.0
                     set(sel, p.copy(headingDeg = if (on) h else null))
-                })
-            }
+                },
+                sub = if (p.headingDeg == null) "Counts crossings either way" else "Heading ${p.headingDeg.roundToInt()}°, ±45°",
+            )
             if (p.headingDeg != null) {
                 Slider(
                     p.headingDeg.toFloat(), { set(sel, p.copy(headingDeg = it.roundToInt().toDouble())) }, valueRange = 0f..359f,
-                    colors = SliderDefaults.colors(thumbColor = Lb.c.accent, activeTrackColor = Lb.c.accent, inactiveTrackColor = Lb.c.line),
+                    colors = SliderDefaults.colors(thumbColor = Lb.c.accent, activeTrackColor = Lb.c.accent, inactiveTrackColor = Lb.c.lineStrong),
                 )
             }
             if (sel >= 0) {
-                Text("REMOVE THIS SPLIT", color = Lb.c.crit, style = LbType.labelBold, modifier = Modifier.clickable {
+                Divider()
+                TextAction("Remove this split", {
                     splits.removeAt(sel)
                     sel = FINISH
-                }.padding(vertical = 10.dp))
+                }, color = Lb.c.crit, modifier = Modifier.padding(top = 4.dp))
             }
-            error?.let { Text(it, color = Lb.c.crit, style = LbType.body) }
+            error?.let {
+                Spacer(Modifier.height(12.dp))
+                Note(it, Tone.CRIT)
+            }
             current?.let { t ->
                 val (chip, tone) = syncChip(t)
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(24.dp))
+                Divider()
+                Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     StateChip(chip, tone)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Version ${t.version}", color = Lb.c.dim, style = LbType.bodySmall)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Version ${t.version}", color = Lb.c.muted, style = LbType.bodySmall)
                 }
                 if (t.serverId == null) DangerButton("Delete track", {
                     scope.launch { repo.deleteLocalTrack(t.localId); onBack() }
@@ -283,19 +309,20 @@ fun TrackEditorScreen(localId: Long, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Lb.c.fg) }
-            Text((if (localId == 0L && savedId == 0L) "New track" else name.ifBlank { "Track" }).uppercase(), color = Lb.c.fg, style = LbType.heading(24.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            PrimaryButton("Save", ::save, height = 44.dp, textSize = 16)
-        }
-        CheckeredStrip()
+        PageHeader(
+            if (localId == 0L && savedId == 0L) "New track" else name.ifBlank { "Track" },
+            eyebrow = "Timing points",
+            onBack = onBack,
+        ) { PrimaryButton("Save", ::save, Modifier.padding(end = 8.dp), height = 44.dp) }
         if (landscape) {
             Row(Modifier.weight(1f)) {
                 map(Modifier.weight(1.2f).fillMaxHeight())
+                VDivider()
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { controls() }
             }
         } else {
-            map(Modifier.fillMaxWidth().height(320.dp))
+            Divider()
+            map(Modifier.fillMaxWidth().height(300.dp))
             Divider()
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { controls() }
         }
@@ -304,8 +331,8 @@ fun TrackEditorScreen(localId: Long, onBack: () -> Unit) {
     val conflictTrack = current?.takeIf { it.conflict != null }
     if (conflictTrack != null) {
         AlertDialog(
-            onDismissRequest = {}, containerColor = Lb.c.panel, shape = RoundedCornerShape(14.dp),
-            title = { Text("CHANGED ON THE WEBSITE", style = LbType.heading(24.sp), color = Lb.c.fg) },
+            onDismissRequest = {}, containerColor = Lb.c.panel, shape = SurfaceShape,
+            title = { Text("Changed on the website", style = LbType.heading(20.sp), color = Lb.c.fg) },
             text = {
                 Text(
                     "Someone saved different timing points for ${conflictTrack.name} on the website (version ${conflictTrack.conflictVersion}) after you started editing. Keep yours and overwrite the website's, or use the website's and drop your changes?",
@@ -313,12 +340,10 @@ fun TrackEditorScreen(localId: Long, onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                Text("KEEP MINE", color = Lb.c.accent, style = LbType.labelBold.copy(fontSize = 15.sp), modifier = Modifier.clickable {
-                    scope.launch { repo.resolveConflict(conflictTrack.localId, keepMine = true) }
-                }.padding(14.dp))
+                DialogAction("Keep mine", { scope.launch { repo.resolveConflict(conflictTrack.localId, keepMine = true) } })
             },
             dismissButton = {
-                Text("USE WEBSITE'S", color = Lb.c.fg, style = LbType.labelBold.copy(fontSize = 15.sp), modifier = Modifier.clickable {
+                DialogAction("Use the website's", {
                     scope.launch {
                         repo.resolveConflict(conflictTrack.localId, keepMine = false)
                         val t = repo.db.tracks().get(conflictTrack.localId)?.def()
@@ -329,9 +354,31 @@ fun TrackEditorScreen(localId: Long, onBack: () -> Unit) {
                         t?.splits?.forEach { splits.add(EditPoint.of(it)) }
                         fitKey++
                     }
-                }.padding(14.dp))
+                }, color = Lb.c.fg)
             },
         )
     }
 }
 
+private fun pointName(i: Int, mode: TrackMode) = when (i) {
+    START -> "Start"
+    FINISH -> if (mode == TrackMode.SEGMENT) "Finish" else "Start/finish"
+    else -> "Split ${i + 1}"
+}
+
+/** One timing point in the list: name, placed or not (word + shape), selected with an accent edge. */
+@Composable
+private fun PointRow(name: String, p: EditPoint, selected: Boolean, onClick: () -> Unit) {
+    val c = Lb.c
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .background(if (selected) c.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
+            .drawBehind { if (selected) drawRect(c.accent, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, color = c.fg, style = if (selected) LbType.bodyStrong else LbType.body, modifier = Modifier.weight(1f))
+        StateChip(if (p.placed) "${p.radiusM.roundToInt()} m" + (p.headingDeg?.let { " · ${it.roundToInt()}°" } ?: "") else "Not placed", if (p.placed) Tone.MUTED else Tone.SLOW)
+    }
+}

@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +38,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import dev.nullsect0r.lapboard.BuildConfig
 import dev.nullsect0r.lapboard.ui.theme.Lb
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.Pill
+import dev.nullsect0r.lapboard.ui.theme.Segmented
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.util.BoundingBox
@@ -169,18 +167,17 @@ fun LbMap(
     Box(modifier.clip(RoundedCornerShape(0.dp))) {
         AndroidView({ map }, Modifier.fillMaxSize())
         Column(Modifier.align(Alignment.TopEnd).padding(10.dp)) {
-            MapButton(Icons.Outlined.Add, "Zoom in") { map.controller.zoomIn() }
+            MapButton(LbIcons.Plus, "Zoom in") { map.controller.zoomIn() }
             Spacer(Modifier.height(6.dp))
-            MapButton(Icons.Outlined.Remove, "Zoom out") { map.controller.zoomOut() }
+            MapButton(LbIcons.Minus, "Zoom out") { map.controller.zoomOut() }
         }
-        Box(Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 0.dp)) {
-            Box(Modifier.background(c.bg.copy(alpha = 0.0f))) {
-                Pill(if (satellite) "Satellite" else "Street", true, { satellite = !satellite })
-            }
-        }
+        Segmented(
+            listOf("Satellite" to true, "Street" to false), satellite, { satellite = it },
+            Modifier.align(Alignment.TopStart).padding(10.dp), compact = true,
+        )
         Text(
             if (satellite) "Tiles © Esri — Esri, Maxar, Earthstar Geographics" else "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap",
-            color = Color.White.copy(alpha = 0.85f), style = LbType.bodySmall.copy(fontSize = 10.sp),
+            color = Color.White.copy(alpha = 0.9f), style = LbType.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
             modifier = Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
@@ -190,7 +187,7 @@ fun LbMap(
 private fun MapButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     val c = Lb.c
     Box(
-        Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(c.panel.copy(alpha = 0.92f)).border(1.dp, c.lineStrong, RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+        Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(c.panel).border(1.dp, c.lineStrong, RoundedCornerShape(6.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = c.fg) }
 }

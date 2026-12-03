@@ -43,9 +43,14 @@ import dev.nullsect0r.lapboard.ui.theme.GhostButton
 import dev.nullsect0r.lapboard.ui.theme.Lb
 import dev.nullsect0r.lapboard.ui.theme.LbTextField
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.Panel
+import dev.nullsect0r.lapboard.ui.theme.Divider
+import dev.nullsect0r.lapboard.ui.theme.Note
 import dev.nullsect0r.lapboard.ui.theme.PrimaryButton
-import dev.nullsect0r.lapboard.ui.theme.ScreenHeader
+import dev.nullsect0r.lapboard.ui.theme.Wordmark
+import dev.nullsect0r.lapboard.ui.theme.gutter
+import dev.nullsect0r.lapboard.data.Tone
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,44 +130,52 @@ fun PairScreen(onDone: (device: String?) -> Unit) {
         }
     }
 
+    val g = gutter()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
-        ScreenHeader("Pair", "Connect to your Lapboard website")
-        Column(Modifier.padding(16.dp).widthIn(max = 560.dp).align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(horizontal = g).padding(top = 20.dp, bottom = 24.dp).widthIn(max = 520.dp).align(Alignment.CenterHorizontally)) {
+            Wordmark()
+            Spacer(Modifier.height(28.dp))
+            Text("Pair this phone", color = Lb.c.fg, style = LbType.heading(28.sp), modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(8.dp))
             Text(
-                "On the website, open Settings → Devices and tap Pair a phone. Enter its address and the 8-character code, or open the website on this phone and tap the link under the code.",
+                "On the website, open Settings → Devices and tap Pair a phone. Enter the website's address and the 8-character code, or open the website on this phone and tap the link under the code.",
                 color = Lb.c.muted, style = LbType.body,
             )
-            Panel(tag = "This phone") {
-                LbTextField(
-                    "Server", server, { server = it.trim(); serverErr = null },
-                    error = serverErr,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    textStyle = LbType.body.copy(fontFamily = FontFamily.Monospace, fontSize = 15.sp),
-                )
-                if (server.startsWith("http://")) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Plain http sends your token unencrypted. Use it only on your own network.", color = Lb.c.slow, style = LbType.bodySmall)
-                }
-                Spacer(Modifier.height(16.dp))
-                LbTextField(
-                    "Pairing code", code, { code = PairCode.clean(it); error = null },
-                    error = error,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                    textStyle = LbType.body.copy(fontFamily = FontFamily.Monospace, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp),
-                    visualTransformation = GroupedCode,
-                    placeholder = "ABCD 2345",
-                )
+            Spacer(Modifier.height(28.dp))
+            LbTextField(
+                "Website address", server, { server = it.trim(); serverErr = null },
+                error = serverErr,
+                hint = if (server.startsWith("http://")) null else "The address you open Lapboard at, e.g. lapboard.example.com",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                textStyle = LbType.body.copy(fontFamily = FontFamily.Monospace, fontSize = 15.sp),
+            )
+            if (server.startsWith("http://")) {
+                Spacer(Modifier.height(8.dp))
+                Note("Plain http sends your token unencrypted. Use it only on your own network.", Tone.SLOW)
             }
-            PrimaryButton(if (busy) "Pairing…" else "Pair", ::pair, Modifier.fillMaxWidth(), enabled = !busy && code.length == 8, height = 56.dp)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Recording works without pairing. Uploads wait until you pair.", color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.weight(1f))
-                Spacer(Modifier.height(0.dp))
-                GhostButton("Skip for now", {
-                    repo.prefs.pairSkipped = true
-                    AppEvents.pairLink.value = null
-                    onDone(null)
-                })
-            }
+            Spacer(Modifier.height(20.dp))
+            LbTextField(
+                "Pairing code", code, { code = PairCode.clean(it); error = null },
+                error = error,
+                hint = "8 letters and digits. Codes last 10 minutes.",
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                textStyle = LbType.timing(28.sp).copy(letterSpacing = 4.sp),
+                visualTransformation = GroupedCode,
+                placeholder = "ABCD 2345",
+            )
+            Spacer(Modifier.height(24.dp))
+            PrimaryButton(if (busy) "Pairing…" else "Pair", ::pair, Modifier.fillMaxWidth(), enabled = !busy && code.length == 8, height = 52.dp, large = true)
+            Spacer(Modifier.height(28.dp))
+            Divider()
+            Spacer(Modifier.height(16.dp))
+            Text("Not now?", color = Lb.c.fg, style = LbType.bodyStrong)
+            Text("Recording works without pairing. Sessions wait on the phone and upload once you pair.", color = Lb.c.muted, style = LbType.bodySmall)
+            Spacer(Modifier.height(12.dp))
+            GhostButton("Skip for now", {
+                repo.prefs.pairSkipped = true
+                AppEvents.pairLink.value = null
+                onDone(null)
+            })
         }
     }
 }

@@ -25,14 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -70,16 +62,24 @@ import dev.nullsect0r.lapboard.data.Repo
 import dev.nullsect0r.lapboard.data.SessionEntity
 import dev.nullsect0r.lapboard.data.UploadChip
 import dev.nullsect0r.lapboard.data.UploadJob
+import dev.nullsect0r.lapboard.data.Tone
+import dev.nullsect0r.lapboard.ui.theme.ControlShape
+import dev.nullsect0r.lapboard.ui.theme.DialogAction
+import dev.nullsect0r.lapboard.ui.theme.Divider
 import dev.nullsect0r.lapboard.ui.theme.EmptyState
 import dev.nullsect0r.lapboard.ui.theme.LabelText
 import dev.nullsect0r.lapboard.ui.theme.Lb
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.PanelShape
-import dev.nullsect0r.lapboard.ui.theme.Pill
+import dev.nullsect0r.lapboard.ui.theme.Note
 import dev.nullsect0r.lapboard.ui.theme.ProgressLine
 import dev.nullsect0r.lapboard.ui.theme.ScreenHeader
+import dev.nullsect0r.lapboard.ui.theme.Segmented
 import dev.nullsect0r.lapboard.ui.theme.StateChip
+import dev.nullsect0r.lapboard.ui.theme.SurfaceShape
 import dev.nullsect0r.lapboard.ui.theme.color
+import dev.nullsect0r.lapboard.ui.theme.gutter
+import androidx.compose.foundation.layout.widthIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -139,6 +139,7 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
     val shown = SessionsLogic.apply(sessions, filter, sort)
     val selecting = selected.isNotEmpty()
 
+    val g = gutter()
     Column(Modifier.fillMaxSize()) {
         if (selecting) {
             SelectionBar(
@@ -158,43 +159,44 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
         } else {
             ScreenHeader("Sessions", "${sessions.size} on this phone") {
                 Box {
-                    IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "More", tint = Lb.c.fg) }
-                    DropdownMenu(menu, { menu = false }, containerColor = Lb.c.panel2) {
+                    IconButton({ menu = true }) { Icon(LbIcons.More, "More", tint = Lb.c.fg) }
+                    DropdownMenu(menu, { menu = false }, containerColor = Lb.c.panel) {
                         DropdownMenuItem({ Text("Import from TrackAddict", style = LbType.body) }, { menu = false; onImport() })
                         DropdownMenuItem({ Text("Refresh from server", style = LbType.body) }, {
                             menu = false
                             scope.launch { repo.rescan(); repo.refreshServer() }
                         })
+                        DropdownMenuItem({ Text("Storage settings", style = LbType.body) }, { menu = false; onStorage() })
                     }
                 }
             }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
-                StorageBar(used, free, onStorage)
-            }
-            item {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    filters.forEach { f -> Pill(f, filter == f, { filter = f }) }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LabelText("Sort")
-                    Spacer(Modifier.width(10.dp))
-                    SortToggle("Newest", sort == SessionSort.NEWEST) { sort = SessionSort.NEWEST }
-                    Spacer(Modifier.width(14.dp))
-                    SortToggle("Fastest", sort == SessionSort.FASTEST) { sort = SessionSort.FASTEST }
+                Row(Modifier.fillMaxWidth().padding(horizontal = g).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TrackFilter(filters, filter) { filter = it }
+                    Spacer(Modifier.weight(1f))
+                    Segmented(listOf("Newest" to SessionSort.NEWEST, "Fastest" to SessionSort.FASTEST), sort, { sort = it }, compact = true)
                 }
             }
             if (serverError != null) item {
-                Text(serverError!!, color = Lb.c.slow, style = LbType.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                Note(serverError!!, Tone.SLOW, Modifier.padding(horizontal = g).padding(bottom = 12.dp))
             }
             if (shown.isEmpty()) item {
                 EmptyState(
                     if (sessions.isEmpty()) "No sessions yet. Record one on the Record tab, or import old TrackAddict recordings." else "No sessions at $filter.",
-                    Modifier.padding(16.dp),
+                    Modifier.padding(horizontal = g),
                     action = if (sessions.isEmpty()) "Import from TrackAddict" else null,
                     onAction = onImport,
                 )
+            } else item {
+                Column(Modifier.padding(horizontal = g)) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        LabelText("Session", Modifier.weight(1f))
+                        LabelText("Best lap")
+                    }
+                    Divider(color = Lb.c.lineStrong)
+                }
             }
             items(shown, key = { it.id }) { s ->
                 val chip = SessionsLogic.chip(s, jobs[s.id], repo.prefs.includeVideo)
@@ -206,6 +208,7 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
                     )
                 }
             }
+            item { StorageBar(used, free, onStorage) }
         }
     }
 
@@ -228,26 +231,42 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
 
 private fun Set<String>.toggle(id: String) = if (id in this) this - id else this + id
 
+/** "All tracks ▾": a bordered button that opens the track list. */
 @Composable
-private fun SortToggle(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        label.uppercase(), color = if (on) Lb.c.accent else Lb.c.muted, style = LbType.labelBold.copy(fontSize = 13.sp),
-        modifier = Modifier.heightIn(min = 40.dp).clickable(onClick = onClick).padding(vertical = 12.dp),
-    )
+private fun TrackFilter(filters: List<String>, value: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val c = Lb.c
+    Box {
+        Row(
+            Modifier.heightIn(min = 48.dp).clip(ControlShape).background(c.panel).border(1.dp, c.lineStrong, ControlShape)
+                .clickable(onClickLabel = "Filter by track") { open = true }.padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (value == SessionsLogic.ALL) "All tracks" else value, color = c.fg, style = LbType.control.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+            Spacer(Modifier.width(4.dp))
+            Icon(LbIcons.ChevronDown, null, tint = c.muted, modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(open, { open = false }, containerColor = c.panel) {
+            filters.forEach { f ->
+                DropdownMenuItem(
+                    { Text(if (f == SessionsLogic.ALL) "All tracks" else f, style = LbType.body, color = if (f == value) c.accent else c.fg) },
+                    { open = false; onPick(f) },
+                    trailingIcon = if (f == value) ({ Icon(LbIcons.Check, null, tint = c.accent, modifier = Modifier.size(18.dp)) }) else null,
+                )
+            }
+        }
+    }
 }
 
 @Composable
 private fun StorageBar(used: Long, free: Long, onClick: () -> Unit) {
     val total = (used + free).coerceAtLeast(1)
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("Using ", color = Lb.c.muted, style = LbType.bodySmall)
-            Text(Fmt.bytes(used), color = Lb.c.fg, style = LbType.timing(18.sp))
-            Text(" of ", color = Lb.c.muted, style = LbType.bodySmall)
-            Text(Fmt.bytes(free), color = Lb.c.fg, style = LbType.timing(18.sp))
-            Text(" free", color = Lb.c.muted, style = LbType.bodySmall)
-            Spacer(Modifier.weight(1f))
-            LabelText("Storage ›", color = Lb.c.accent)
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Storage settings", onClick = onClick).padding(horizontal = gutter(), vertical = 20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Storage", color = Lb.c.fg, style = LbType.bodyStrong)
+            Spacer(Modifier.width(8.dp))
+            Text("${Fmt.bytes(used)} used · ${Fmt.bytes(free)} free", color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.weight(1f))
+            Icon(LbIcons.ChevronRight, null, tint = Lb.c.dim, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.height(8.dp))
         ProgressLine(used.toFloat() / total, color = if (free < 5_000_000_000L) Lb.c.slow else Lb.c.accent)
@@ -264,17 +283,20 @@ private fun SwipeRow(onSwiped: () -> Unit, content: @Composable () -> Unit) {
     SwipeToDismissBox(
         state, enableDismissFromStartToEnd = false,
         backgroundContent = {
-            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 5.dp).clip(PanelShape).background(Lb.c.crit), verticalAlignment = Alignment.CenterVertically) {
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) Row(Modifier.fillMaxSize().background(Lb.c.crit).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
-                Icon(Icons.Outlined.Delete, null, tint = Lb.c.onData)
+                Icon(LbIcons.Trash, null, tint = Lb.c.onData, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("DELETE", color = Lb.c.onData, style = LbType.labelBold)
-                Spacer(Modifier.width(12.dp))
+                Text("Delete", color = Lb.c.onData, style = LbType.control)
             }
         },
     ) { content() }
 }
 
+/**
+ * One logbook row: track (or title) and best lap on the first line; date, time, laps,
+ * duration and size under it, with the upload state as a word and a shape on the right.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SessionRow(
@@ -287,68 +309,65 @@ fun SessionRow(
     onLongClick: () -> Unit = {},
 ) {
     val c = Lb.c
-    val zone = java.time.ZoneId.systemDefault()
-    val day = java.time.Instant.ofEpochMilli(s.startedAt).atZone(zone)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 5.dp)
-            .clip(PanelShape)
-            .background(if (selected) c.accent.copy(alpha = 0.12f).compositeOver(c.panel) else c.panel)
-            .border(1.dp, if (selected) c.accent else c.line, PanelShape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().background(if (selected) c.accentSoft else c.bg)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select")
+                .padding(horizontal = gutter(), vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (selecting) {
-                Icon(if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, if (selected) "Selected" else "Not selected", tint = if (selected) c.accent else c.muted)
-                Spacer(Modifier.width(12.dp))
+                Icon(if (selected) LbIcons.Checked else LbIcons.Unchecked, if (selected) "Selected" else "Not selected", tint = if (selected) c.accent else c.dim)
+                Spacer(Modifier.width(14.dp))
             }
-            // Date block: day number + month, like a timing sheet's header.
-            Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(day.dayOfMonth.toString(), color = c.fg, style = LbType.timing(28.sp))
-                Text(day.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US).uppercase(), color = c.muted, style = LbType.labelBold.copy(fontSize = 11.sp))
-            }
-            Box(Modifier.padding(horizontal = 12.dp).width(1.dp).height(44.dp).background(c.line))
             Column(Modifier.weight(1f)) {
-                Text(s.title ?: s.displayTrack, color = c.fg, style = LbType.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val bits = listOfNotNull(
-                    Fmt.time(s.startedAt),
-                    if (s.laps > 0) "${s.laps} lap${if (s.laps == 1) "" else "s"}" else null,
-                    if (s.durationS > 0) Fmt.duration(s.durationS) else null,
-                    if (!s.hasVideo) "no video" else null,
-                )
-                Text(bits.joinToString(" · "), color = c.muted, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(8.dp))
-            val best = s.bestLapS ?: s.serverBestLapS
-            Column(horizontalAlignment = Alignment.End) {
-                LabelText(if (best != null) "Best" else "")
-                Text(Fmt.lap(best), color = if (best != null) c.fg else c.dim, style = LbType.timing(24.sp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(s.title ?: s.displayTrack, color = c.fg, style = LbType.bodyStrong.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    val best = s.bestLapS ?: s.serverBestLapS
+                    Text(Fmt.lap(best), color = if (best != null) c.fg else c.dim, style = LbType.timing(20.sp))
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${Fmt.date(s.startedAt)} · ${Fmt.time(s.startedAt)}", color = c.muted, style = LbType.bodySmall, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (s.interrupted) {
+                        StateChip("Interrupted", Tone.SLOW)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    StateChip(chip.label, chip.tone, Modifier.widthIn(max = 200.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val bits = listOfNotNull(
+                        if (s.laps > 0) "${s.laps} lap${if (s.laps == 1) "" else "s"}" else "No laps",
+                        if (s.durationS > 0) Fmt.duration(s.durationS) else null,
+                        if (!s.hasVideo) "no video" else "video",
+                    )
+                    Text(bits.joinToString(" · ") + " · ", color = c.dim, style = LbType.bodySmall.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(Fmt.bytes(s.totalSize), color = c.dim, style = LbType.bodySmall.copy(fontSize = 12.sp), maxLines = 1)
+                }
+                if (chip.progress != null) {
+                    Spacer(Modifier.height(8.dp))
+                    ProgressLine(chip.progress, color = chip.tone.color())
+                }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            StateChip(chip.label, chip.tone, progress = chip.progress)
-            if (s.interrupted) {
-                Spacer(Modifier.width(8.dp))
-                StateChip("Interrupted", dev.nullsect0r.lapboard.data.Tone.SLOW)
-            }
-            Spacer(Modifier.weight(1f))
-            Text(Fmt.bytes(s.totalSize), color = c.dim, style = LbType.bodySmall)
-        }
+        Divider(Modifier.padding(horizontal = gutter()))
     }
 }
 
 @Composable
 private fun SelectionBar(count: Int, onClose: () -> Unit, onUpload: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
     Column {
-        Row(Modifier.fillMaxWidth().background(Lb.c.panel2).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClose) { Icon(Icons.Outlined.Close, "Clear selection", tint = Lb.c.fg) }
-            Text("$count SELECTED", color = Lb.c.fg, style = LbType.heading(24.sp), modifier = Modifier.weight(1f))
-            IconButton(onUpload) { Icon(Icons.Outlined.CloudUpload, "Upload selected", tint = Lb.c.accent) }
-            IconButton(onExport) { Icon(Icons.Outlined.IosShare, "Export selected", tint = Lb.c.fg) }
-            IconButton(onDelete) { Icon(Icons.Outlined.Delete, "Delete selected", tint = Lb.c.crit) }
+        Row(Modifier.fillMaxWidth().background(Lb.c.panel).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClose) { Icon(LbIcons.Close, "Clear selection", tint = Lb.c.fg) }
+            Text("$count selected", color = Lb.c.fg, style = LbType.heading(20.sp), modifier = Modifier.weight(1f))
+            IconButton(onUpload) { Icon(LbIcons.Upload, "Upload selected", tint = Lb.c.fg) }
+            IconButton(onExport) { Icon(LbIcons.Share, "Export selected", tint = Lb.c.fg) }
+            IconButton(onDelete) { Icon(LbIcons.Trash, "Delete selected", tint = Lb.c.crit) }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Lb.c.line))
+        Divider()
+        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -358,26 +377,21 @@ fun DeleteDialog(count: Int, onServerOption: Boolean, onDismiss: () -> Unit, onC
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Lb.c.panel,
-        shape = RoundedCornerShape(14.dp),
-        title = { Text(if (count == 1) "DELETE SESSION?" else "DELETE $count SESSIONS?", style = LbType.heading(24.sp), color = Lb.c.fg) },
+        shape = SurfaceShape,
+        title = { Text(if (count == 1) "Delete this session?" else "Delete $count sessions?", style = LbType.heading(20.sp), color = Lb.c.fg) },
         text = {
             Column {
                 Text("The CSV and video are removed from this phone. This can't be undone.", style = LbType.body, color = Lb.c.muted)
                 if (onServerOption) {
                     Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth().clickable { alsoServer = !alsoServer }, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { alsoServer = !alsoServer }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(alsoServer, { alsoServer = it }, colors = CheckboxDefaults.colors(checkedColor = Lb.c.crit, uncheckedColor = Lb.c.lineStrong))
-                        Text("Delete from server too", style = LbType.bodyStrong, color = Lb.c.fg)
+                        Text("Delete from the server too", style = LbType.bodyStrong, color = Lb.c.fg)
                     }
                 }
             }
         },
-        confirmButton = {
-            Text("DELETE", color = Lb.c.crit, style = LbType.labelBold.copy(fontSize = 15.sp), modifier = Modifier.clickable { onConfirm(alsoServer) }.padding(14.dp))
-        },
-        dismissButton = {
-            Text("KEEP", color = Lb.c.fg, style = LbType.labelBold.copy(fontSize = 15.sp), modifier = Modifier.clickable(onClick = onDismiss).padding(14.dp))
-        },
+        confirmButton = { DialogAction("Delete", { onConfirm(alsoServer) }, color = Lb.c.crit) },
+        dismissButton = { DialogAction("Keep", onDismiss, color = Lb.c.fg) },
     )
 }
-

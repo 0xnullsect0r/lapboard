@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Lapboard" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#080B0F</item>
+        <item name="android:windowBackground">#0C0E11</item>
     </style>
 </resources>

@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -39,14 +37,18 @@ import dev.nullsect0r.lapboard.data.Fmt
 import dev.nullsect0r.lapboard.data.Repo
 import dev.nullsect0r.lapboard.data.Tone
 import dev.nullsect0r.lapboard.data.TrackEntity
+import dev.nullsect0r.lapboard.ui.theme.Divider
 import dev.nullsect0r.lapboard.ui.theme.EmptyState
 import dev.nullsect0r.lapboard.ui.theme.LabelText
 import dev.nullsect0r.lapboard.ui.theme.Lb
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.PanelShape
+import dev.nullsect0r.lapboard.ui.theme.Note
 import dev.nullsect0r.lapboard.ui.theme.PrimaryButton
 import dev.nullsect0r.lapboard.ui.theme.ScreenHeader
 import dev.nullsect0r.lapboard.ui.theme.StateChip
+import dev.nullsect0r.lapboard.ui.theme.gutter
+import androidx.compose.foundation.layout.width
 import kotlinx.coroutines.launch
 
 /** "Synced" / "Not synced" / "Changed on the website". */
@@ -70,25 +72,33 @@ fun TracksScreen(onOpen: (Long) -> Unit) {
     val infos = TrackInfos.build(tracks, sessions, here?.latitude, here?.longitude)
     LaunchedEffect(Unit) { message = repo.syncTracks() }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            ScreenHeader("Tracks", if (syncing) "Syncing…" else "${tracks.size} track${if (tracks.size == 1) "" else "s"} · pull to sync")
-            PullToRefreshBox(syncing, { scope.launch { message = repo.syncTracks() } }, Modifier.weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 100.dp)) {
-                    if (message != null) item {
-                        Text(message!!, color = Lb.c.slow, style = LbType.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-                    }
-                    if (infos.isEmpty()) item {
-                        EmptyState(
-                            "No tracks yet. Make one where you are with New track, or define tracks on the website and pull down here to sync them.",
-                            Modifier.padding(16.dp),
-                        )
-                    }
-                    items(infos, key = { it.track.localId }) { i -> TrackRow(i, repo.prefs.units) { onOpen(i.track.localId) } }
+    val g = gutter()
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Tracks", if (syncing) "Syncing…" else "${tracks.size} track${if (tracks.size == 1) "" else "s"} · pull down to sync") {
+            PrimaryButton("New track", { onOpen(0) }, Modifier.padding(end = 8.dp), icon = LbIcons.Plus, height = 44.dp)
+        }
+        PullToRefreshBox(syncing, { scope.launch { message = repo.syncTracks() } }, Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
+                if (message != null) item {
+                    Note(message!!, Tone.SLOW, Modifier.padding(horizontal = g).padding(bottom = 12.dp))
                 }
+                if (infos.isEmpty()) item {
+                    EmptyState(
+                        "No tracks yet. Make one where you are with New track, or define tracks on the website and pull down here to sync them.",
+                        Modifier.padding(horizontal = g),
+                    )
+                } else item {
+                    Column(Modifier.padding(horizontal = g)) {
+                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                            LabelText("Track", Modifier.weight(1f))
+                            LabelText("Your best")
+                        }
+                        Divider(color = Lb.c.lineStrong)
+                    }
+                }
+                items(infos, key = { it.track.localId }) { i -> TrackRow(i, repo.prefs.units) { onOpen(i.track.localId) } }
             }
         }
-        PrimaryButton("New track", { onOpen(0) }, Modifier.align(Alignment.BottomEnd).padding(20.dp), icon = Icons.Outlined.Add, height = 56.dp)
     }
 }
 
@@ -96,30 +106,27 @@ fun TracksScreen(onOpen: (Long) -> Unit) {
 private fun TrackRow(i: TrackInfo, units: dev.nullsect0r.lapboard.data.Units, onClick: () -> Unit) {
     val c = Lb.c
     val (chip, tone) = syncChip(i.track)
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(PanelShape).background(c.panel).border(1.dp, c.line, PanelShape)
-            .clickable(onClick = onClick).padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(i.track.name, color = c.fg, style = LbType.heading(22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(TrackInfos.describe(i).replace(" · best ", " · "), color = if (i.hasDefinition) c.muted else c.slow, style = LbType.bodySmall)
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = gutter(), vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(i.track.name, color = c.fg, style = LbType.bodyStrong.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Text(Fmt.lap(i.bestLapS), color = if (i.bestLapS != null) c.pb else c.dim, style = LbType.timing(20.sp))
             }
-            Column(horizontalAlignment = Alignment.End) {
-                LabelText(if (i.bestLapS != null) "Best" else "Away")
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val where = i.distanceM?.let { if (it < 50) "you're here" else "${Fmt.distance(it, units)} away" }
                 Text(
-                    if (i.bestLapS != null) Fmt.lap(i.bestLapS) else i.distanceM?.let { if (it < 50) "Here" else Fmt.distance(it, units) } ?: "—",
-                    color = if (i.bestLapS != null) c.pb else c.fg, style = LbType.timing(22.sp),
+                    listOfNotNull(i.sectors?.let { if (it == 1) "1 sector" else "$it sectors" } ?: "No timing points", where).joinToString(" · "),
+                    color = if (i.hasDefinition) c.muted else c.slow, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
+                if (i.track.isDefault) {
+                    StateChip("Default", Tone.ACCENT)
+                    Spacer(Modifier.width(12.dp))
+                }
+                StateChip(chip, tone)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StateChip(chip, tone)
-            if (i.track.isDefault) StateChip("Default", Tone.ACCENT)
-            Spacer(Modifier.weight(1f))
-            if (i.distanceM != null && i.bestLapS != null) Text("${Fmt.distance(i.distanceM, units)} away", color = c.muted, style = LbType.bodySmall)
-        }
+        Divider(Modifier.padding(horizontal = gutter()))
     }
 }
-

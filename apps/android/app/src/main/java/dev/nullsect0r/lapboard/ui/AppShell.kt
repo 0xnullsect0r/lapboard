@@ -26,11 +26,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.RadioButtonChecked
-import androidx.compose.material.icons.outlined.Route
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
+import dev.nullsect0r.lapboard.ui.theme.Logo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,7 +67,6 @@ import dev.nullsect0r.lapboard.ui.setup.SetupScreen
 import dev.nullsect0r.lapboard.ui.summary.SummaryScreen
 import dev.nullsect0r.lapboard.ui.theme.Lb
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.SlantShape
 import dev.nullsect0r.lapboard.ui.tracks.TrackEditorScreen
 import dev.nullsect0r.lapboard.ui.tracks.TracksScreen
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -118,10 +117,10 @@ object Routes {
 private data class Dest(val route: String, val label: String, val icon: ImageVector)
 
 private val DESTS = listOf(
-    Dest(Routes.RECORD, "Record", Icons.Outlined.RadioButtonChecked),
-    Dest(Routes.SESSIONS, "Sessions", Icons.Outlined.Timer),
-    Dest(Routes.TRACKS, "Tracks", Icons.Outlined.Route),
-    Dest(Routes.SETTINGS, "Settings", Icons.Outlined.Tune),
+    Dest(Routes.RECORD, "Record", LbIcons.Record),
+    Dest(Routes.SESSIONS, "Sessions", LbIcons.Sessions),
+    Dest(Routes.TRACKS, "Tracks", LbIcons.Tracks),
+    Dest(Routes.SETTINGS, "Settings", LbIcons.Settings),
 )
 
 private val TOP_LEVEL = DESTS.map { it.route }.toSet()
@@ -255,19 +254,25 @@ private fun RecordingRoute(nav: NavHostController) {
 @Composable
 private fun BottomBar(route: String?, go: (String) -> Unit) {
     val c = Lb.c
-    Column(Modifier.fillMaxWidth().background(c.panel)) {
+    Column(Modifier.fillMaxWidth().background(c.bg)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(64.dp)) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(60.dp).selectableGroup()) {
             DESTS.forEach { d -> NavItem(d, route == d.route, Modifier.weight(1f).fillMaxHeight()) { go(d.route) } }
         }
     }
 }
 
+/** Landscape: a narrow rail with the mark on top, icon over label, a 3 dp accent edge on the active item. */
 @Composable
 private fun NavRail(route: String?, go: (String) -> Unit) {
     val c = Lb.c
-    Column(Modifier.width(88.dp).fillMaxHeight().background(c.panel).padding(vertical = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-        DESTS.forEach { d -> NavItem(d, route == d.route, Modifier.fillMaxWidth().height(76.dp), rail = true) { go(d.route) } }
+    Column(Modifier.width(80.dp).fillMaxHeight().background(c.bg).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Logo(20.dp, Modifier.padding(top = 4.dp, bottom = 8.dp))
+        Spacer(Modifier.weight(1f))
+        Column(Modifier.selectableGroup()) {
+            DESTS.forEach { d -> NavItem(d, route == d.route, Modifier.fillMaxWidth().height(68.dp), rail = true) { go(d.route) } }
+        }
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -276,18 +281,13 @@ private fun NavItem(d: Dest, selected: Boolean, modifier: Modifier, rail: Boolea
     val c = Lb.c
     Box(modifier.selectable(selected, role = Role.Tab, onClick = onClick), contentAlignment = Alignment.Center) {
         if (selected) {
-            if (rail) Box(Modifier.align(Alignment.CenterStart).size(width = 4.dp, height = 32.dp).background(c.accent, androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)))
-            else Box(Modifier.align(Alignment.TopCenter).size(width = 34.dp, height = 4.dp).background(c.accent, SlantShape(30f, 1.dp)))
+            if (rail) Box(Modifier.align(Alignment.CenterStart).size(width = 3.dp, height = 36.dp).background(c.accent, RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)))
+            else Box(Modifier.align(Alignment.TopCenter).size(width = 40.dp, height = 2.dp).background(c.accent, RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(d.icon, contentDescription = null, tint = if (selected) c.accent else c.muted, modifier = Modifier.size(24.dp))
+            Icon(d.icon, contentDescription = null, tint = if (selected) c.accent else c.muted, modifier = Modifier.size(22.dp))
             Spacer(Modifier.height(4.dp))
-            Text(
-                d.label.uppercase(),
-                color = if (selected) c.fg else c.muted,
-                style = (if (selected) LbType.labelBold else LbType.label).copy(fontSize = 12.sp),
-            )
+            Text(d.label, color = if (selected) c.fg else c.muted, style = LbType.label.copy(fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium))
         }
     }
 }
-

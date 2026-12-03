@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,16 +37,23 @@ import dev.nullsect0r.lapboard.ui.common.Loaded
 import dev.nullsect0r.lapboard.ui.common.SectorLegend
 import dev.nullsect0r.lapboard.ui.common.rememberSessionData
 import dev.nullsect0r.lapboard.ui.sessions.SessionsLogic
-import dev.nullsect0r.lapboard.ui.theme.CheckeredStrip
+import dev.nullsect0r.lapboard.data.Tone
+import dev.nullsect0r.lapboard.ui.common.LapTableHeader
 import dev.nullsect0r.lapboard.ui.theme.Divider
+import dev.nullsect0r.lapboard.ui.theme.EmptyState
 import dev.nullsect0r.lapboard.ui.theme.GhostButton
-import dev.nullsect0r.lapboard.ui.theme.LabelText
 import dev.nullsect0r.lapboard.ui.theme.Lb
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.Panel
+import dev.nullsect0r.lapboard.ui.theme.Note
+import dev.nullsect0r.lapboard.ui.theme.PageHeader
 import dev.nullsect0r.lapboard.ui.theme.PrimaryButton
 import dev.nullsect0r.lapboard.ui.theme.Readout
+import dev.nullsect0r.lapboard.ui.theme.ReadoutStrip
+import dev.nullsect0r.lapboard.ui.theme.Section
 import dev.nullsect0r.lapboard.ui.theme.StateChip
+import dev.nullsect0r.lapboard.ui.theme.gutter
+import dev.nullsect0r.lapboard.ui.theme.isLandscape
 import kotlinx.coroutines.launch
 
 /** Title of the summary: "Willamina Loop · 13:28.937" with a best lap, else "Drive saved". */
@@ -69,25 +74,29 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
     val best = data?.bestLap?.timeS ?: s?.bestLapS
     val units = repo.prefs.units
 
+    val g = gutter()
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
-                LabelText(if (s != null) "${Fmt.date(s!!.startedAt)} · ${Fmt.time(s!!.startedAt)}" else "Session", color = Lb.c.accent)
-                if (best != null) {
-                    Text((s?.title ?: s?.displayTrack ?: "").uppercase(), color = Lb.c.fg, style = LbType.heading(30.sp))
-                    Text(Fmt.lap(best), color = Lb.c.pb, style = LbType.timing(64.sp))
-                    LabelText("Best lap", color = Lb.c.pb)
-                } else {
-                    Text("DRIVE SAVED", color = Lb.c.fg, style = LbType.heading(44.sp))
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            CheckeredStrip()
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            PageHeader(
+                title = if (best != null) (s?.title ?: s?.displayTrack ?: "Session") else "Drive saved",
+                eyebrow = if (s != null) "Saved · ${Fmt.date(s!!.startedAt)} · ${Fmt.time(s!!.startedAt)}" else "Session",
+                meta = if (best == null) s?.let { it.title ?: it.displayTrack } else null,
+            )
             if (s != null) {
-                Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Readout("Laps", (data?.timedLaps?.size ?: s!!.laps).toString(), Modifier.weight(1f))
-                    Readout("Time", Fmt.clock(s!!.durationS.takeIf { it > 0 } ?: data?.t?.lastOrNull() ?: 0.0), Modifier.weight(1f))
-                    Readout("Top", data?.let { Fmt.speed(it.topSpeedMps, units) } ?: "—", Modifier.weight(1f), sub = Fmt.speedUnit(units))
+                val land = isLandscape()
+                ReadoutStrip {
+                    val rest: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+                        Readout("Timed laps", (data?.timedLaps?.size ?: s!!.laps).toString(), Modifier.weight(1f), size = 24)
+                        Readout("On track", Fmt.clock(s!!.durationS.takeIf { it > 0 } ?: data?.t?.lastOrNull() ?: 0.0), Modifier.weight(1f), size = 24)
+                        Readout("Top speed", data?.let { Fmt.speed(it.topSpeedMps, units) + " " + Fmt.speedUnit(units) } ?: "—", Modifier.weight(1f), size = 24)
+                    }
+                    if (land) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        if (best != null) Readout("Best lap", Fmt.lap(best), Modifier.weight(1.6f), valueColor = Lb.c.pb, size = 40, sub = data?.bestLap?.let { "Lap ${it.num}" })
+                        rest()
+                    } else {
+                        if (best != null) Readout("Best lap", Fmt.lap(best), valueColor = Lb.c.pb, size = 44, sub = data?.bestLap?.let { "Lap ${it.num}" })
+                        Row(Modifier.fillMaxWidth(), content = rest)
+                    }
                 }
             }
             val warnings = buildList {
@@ -95,70 +104,73 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
                 addAll(s?.warningList.orEmpty())
             }
             if (warnings.isNotEmpty()) {
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    warnings.forEach { w ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Lb.c.slow.copy(alpha = 0.08f))
-                                .border(1.dp, Lb.c.slow.copy(alpha = 0.45f), RoundedCornerShape(10.dp)).padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.WarningAmber, null, tint = Lb.c.slow, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(w, color = Lb.c.fg, style = LbType.bodySmall)
-                        }
-                    }
+                Column(Modifier.padding(horizontal = g, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    warnings.forEach { w -> Note(w, Tone.SLOW) }
                 }
-                Spacer(Modifier.height(14.dp))
             }
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                Panel(tag = "Laps") {
-                    when (val l = loaded) {
-                        Loaded.Loading -> Text("Reading the CSV…", color = Lb.c.muted, style = LbType.body)
-                        is Loaded.Failed -> Text(l.message, color = Lb.c.crit, style = LbType.body)
-                        is Loaded.Ready -> {
-                            val d = l.data
-                            if (d.error != null) Text(d.error, color = Lb.c.slow, style = LbType.body)
-                            if (d.laps.none { it.num > 0 }) {
-                                if (d.error == null) Text(
-                                    if (d.definition == null) "No lap timing for this drive. Pick a track in View session to time it."
-                                    else "No laps: the start/finish line was never crossed.",
-                                    color = Lb.c.muted, style = LbType.body,
-                                )
-                            } else {
-                                SectorLegend(Modifier.padding(bottom = 4.dp))
-                                d.laps.forEachIndexed { i, lap ->
-                                    if (i > 0) Divider()
-                                    LapRow(lap, d.bestLap?.timeS)
-                                }
+            Spacer(Modifier.height(24.dp))
+            Section("Laps") {
+                when (val l = loaded) {
+                    Loaded.Loading -> Text("Reading the CSV…", color = Lb.c.muted, style = LbType.body)
+                    is Loaded.Failed -> Text(l.message, color = Lb.c.crit, style = LbType.body)
+                    is Loaded.Ready -> {
+                        val d = l.data
+                        if (d.error != null) Text(d.error, color = Lb.c.slow, style = LbType.body)
+                        if (d.laps.none { it.num > 0 }) {
+                            if (d.error == null) EmptyState(
+                                if (d.definition == null) "No lap timing for this drive. Pick a track in View session to time it."
+                                else "No laps: the start/finish line was never crossed.",
+                            )
+                        } else {
+                            SectorLegend(Modifier.padding(bottom = 16.dp))
+                            LapTableHeader()
+                            d.laps.forEachIndexed { i, lap ->
+                                if (i > 0) Divider()
+                                LapRow(lap, d.bestLap?.timeS)
                             }
+                            Divider()
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
         Divider()
-        Column(Modifier.fillMaxWidth().background(Lb.c.panel).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val cur = s
-            if (cur != null) {
-                val chip = SessionsLogic.chip(cur, jobs[cur.id], repo.prefs.includeVideo)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StateChip(chip.label, chip.tone, progress = chip.progress)
-                    Spacer(Modifier.width(10.dp))
-                    val note = when {
-                        !repo.prefs.paired -> "Not paired: pair in Settings to upload."
-                        repo.prefs.autoUpload && repo.prefs.wifiOnly && chip.canUpload -> "Uploads on Wi-Fi"
-                        else -> null
-                    }
-                    if (note != null) Text(note, color = Lb.c.muted, style = LbType.bodySmall)
-                }
-                if (chip.canUpload && repo.prefs.paired) {
-                    PrimaryButton("Upload now", { scope.launch { repo.upload(cur.id, now = true) } }, Modifier.fillMaxWidth())
+        val cur = s
+        val chip = cur?.let { SessionsLogic.chip(it, jobs[it.id], repo.prefs.includeVideo) }
+        val note = when {
+            !repo.prefs.paired -> "Pair in Settings to upload."
+            chip != null && repo.prefs.autoUpload && repo.prefs.wifiOnly && chip.canUpload -> "Uploads on Wi-Fi"
+            else -> null
+        }
+        val status: @Composable () -> Unit = {
+            if (chip != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                StateChip(chip.label, chip.tone, progress = chip.progress)
+                if (note != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text("· $note", color = Lb.c.muted, style = LbType.bodySmall, maxLines = 1)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GhostButton("View session", onView, Modifier.weight(1f))
-                GhostButton("Done", onDone, Modifier.weight(1f))
+        }
+        val upload: @Composable (Modifier) -> Unit = { m ->
+            if (cur != null && chip != null && chip.canUpload && repo.prefs.paired) {
+                PrimaryButton("Upload now", { scope.launch { repo.upload(cur.id, now = true) } }, m, icon = LbIcons.Upload)
+            }
+        }
+        if (isLandscape()) {
+            Row(Modifier.fillMaxWidth().background(Lb.c.bg).padding(horizontal = g, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { status() }
+                upload(Modifier)
+                GhostButton("View session", onView)
+                GhostButton("Done", onDone)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().background(Lb.c.bg).padding(horizontal = g, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                status()
+                upload(Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GhostButton("View session", onView, Modifier.weight(1f))
+                    GhostButton("Done", onDone, Modifier.weight(1f))
+                }
             }
         }
     }

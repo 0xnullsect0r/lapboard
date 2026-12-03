@@ -2,6 +2,6 @@
 <resources>
     <!-- Window colour matches design.md's bg token so there's no flash before Compose draws. -->
     <style name="Theme.Lapboard" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#EEF3F7</item>
+        <item name="android:windowBackground">#F5F6F8</item>
     </style>
 </resources>

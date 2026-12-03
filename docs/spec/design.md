@@ -129,6 +129,25 @@ overlay video's face; the site now uses it for numbers only.
   traces and the running delta with green (B ahead) and red (B behind) fill, arrow-key readout.
 - **Empty states**: a quiet bordered note that says why it is empty and links to the next step.
 
+## Android app
+
+The app uses the same tokens (`ui/theme/Theme.kt`), the same two voices (Fira Sans Regular /
+Medium / SemiBold and upright Fira Sans Condensed, both bundled under the OFL) and the website's
+Lucide icon shapes (`ui/theme/Icons.kt`). Phones get a four-item bottom tab bar (icon + label,
+2 dp accent edge on the active tab); landscape gets an 80 dp rail with the mark on top. Top-level
+screens open with a sentence-case title and a muted meta line; sections are a heading and content
+on hairlines; settings use the web's Group (title and why, then the controls; side by side in
+landscape). Pills became segmented controls (accent-soft fill + 2 dp accent edge on the chosen
+option). Lists are tables: a strong rule under 12 sp column heads, hairline rows, timing numerals
+right-aligned. Purple in the app's lap tables means best in that session (the phone analyses one
+session at a time), so its legend says "Session best".
+
+The in-car recording screen is always dark and uses Fira Sans Condensed **Bold, upright**: at arm's
+length an upright figure keeps its shape (a slanted 1 and 7 run together) and tabular widths stop
+numbers jumping; weight carries the emphasis instead of a slant. Readouts sit on hairlines without
+boxes, the sector toast is a flat cell with the time and a word ("best", "usual", "slower"), and the
+lap banner is flat (purple fill only for a personal best).
+
 ## Motion
 
 Only where it explains: the map trace draws in once (1.4 s), progress bars ease (700 ms), the live

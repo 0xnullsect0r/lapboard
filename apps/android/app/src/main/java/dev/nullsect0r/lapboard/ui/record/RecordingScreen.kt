@@ -146,15 +146,18 @@ fun RecordingScreen(
     val showCamera = st.config?.video?.enabled == true && !videoFailed
 
     Box(Modifier.fillMaxSize().background(C.bg)) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 6.dp)) {
             StatusStrip(st)
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.fillMaxWidth(0.30f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    dash.take(3).forEach { ch -> DashBox(ch, st, now, metric, Modifier.weight(1f).fillMaxWidth()) }
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                // Readouts stacked on hairlines, no boxes: the numbers are the interface.
+                Column(Modifier.fillMaxWidth(0.30f).fillMaxHeight()) {
+                    dash.take(3).forEachIndexed { i, ch ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+                        DashBox(ch, st, now, metric, Modifier.weight(1f).fillMaxWidth())
+                    }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(C.panel)
-                    .border(1.dp, C.line, RoundedCornerShape(14.dp))) {
+                Box(Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp).clip(RoundedCornerShape(8.dp)).background(C.panel)) {
                     if (showCamera) CameraPreview(controller)
                     else TraceMap(trace, st.config?.track?.definition,
                         // Clear of the delta panel (top) and the stop button (bottom-left).
@@ -182,8 +185,8 @@ private fun BoxScope.PaneOverlays(st: RecordingState, now: Long, trace: List<Fix
     }
 
     if (showCamera) {
-        Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).size(120.dp).clip(RoundedCornerShape(10.dp))
-            .background(C.bg.copy(alpha = 0.82f)).border(1.dp, C.lineStrong, RoundedCornerShape(10.dp))) {
+        Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).size(120.dp).clip(RoundedCornerShape(8.dp))
+            .background(C.bg.copy(alpha = 0.85f))) {
             TraceMap(trace, st.config?.track?.definition, Modifier.fillMaxSize().padding(10.dp), big = false)
         }
     }
@@ -204,14 +207,14 @@ private fun BoxScope.PaneOverlays(st: RecordingState, now: Long, trace: List<Fix
 private fun DeltaPanel(st: RecordingState) {
     val d = st.live.deltaS?.takeIf { abs(it) >= 0.005 }
     val col = when { st.live.deltaS == null -> C.dim; d == null -> C.fg; d < 0 -> C.ok; else -> C.crit }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.bg.copy(alpha = 0.84f))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.bg.copy(alpha = 0.88f))
         .padding(horizontal = 14.dp, vertical = 8.dp)) {
-        DeltaBar(d, Modifier.fillMaxWidth().height(14.dp))
+        DeltaBar(d, Modifier.fillMaxWidth().height(12.dp))
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
-            Text(if (d == null) "±0.00" else signed(d), style = RecorderType.timing, fontSize = 34.sp, color = col, maxLines = 1)
+            Text(if (d == null) "±0.00" else signed(d), style = RecorderType.timing, fontSize = 36.sp, color = col, maxLines = 1)
             Spacer(Modifier.weight(1f))
-            Text("PRED", style = RecorderType.label, color = C.muted, modifier = Modifier.padding(bottom = 7.dp, end = 8.dp))
-            Text(st.live.predictedLapS?.let { lapTenths(it) } ?: "—", style = RecorderType.timing, fontSize = 34.sp,
+            Text("Predicted", style = RecorderType.label, color = C.muted, modifier = Modifier.padding(bottom = 8.dp, end = 10.dp))
+            Text(st.live.predictedLapS?.let { lapTenths(it) } ?: "—", style = RecorderType.timing, fontSize = 36.sp,
                 color = if (st.live.predictedLapS == null) C.dim else C.fg, maxLines = 1)
         }
     }
@@ -222,7 +225,7 @@ private fun DeltaPanel(st: RecordingState) {
 private fun DeltaBar(d: Double?, modifier: Modifier) {
     Canvas(modifier) {
         val mid = size.width / 2
-        drawRect(C.panel2, size = size)
+        drawRoundRect(C.panel2, cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
         if (d != null) {
             val frac = (abs(d) / 2.0).coerceAtMost(1.0).toFloat()
             val w = mid * frac
@@ -233,7 +236,7 @@ private fun DeltaBar(d: Double?, modifier: Modifier) {
     }
 }
 
-private data class SplitShown(val lap: Int, val sector: Int, val time: Double, val color: Color, val complete: Boolean)
+private data class SplitShown(val lap: Int, val sector: Int, val time: Double, val color: Color, val complete: Boolean, val word: String)
 
 /** "S3 2:26.3" for 3 s after each split; colour against this session's best for that sector. */
 @Composable
@@ -244,11 +247,14 @@ private fun SectorToast(st: RecordingState, now: Long) {
     val s = shown?.second ?: return
     if (now - shown.first > 3_000_000_000L) return
     Row(Modifier.padding(top = 8.dp).graphicsLayer { alpha = if (s.complete) 1f else 0.6f }
-        .slant(s.color).padding(horizontal = 20.dp, vertical = 2.dp),
+        .clip(RoundedCornerShape(4.dp)).background(s.color).padding(horizontal = 18.dp, vertical = 2.dp)
+        .semantics { contentDescription = "Sector ${s.sector} ${sectorTime(s.time)}, ${s.word}" },
         verticalAlignment = Alignment.CenterVertically) {
-        Text("S${s.sector}", style = RecorderType.timing, fontSize = 28.sp, color = C.accentInk)
+        Text("S${s.sector}", style = RecorderType.timing, fontSize = 26.sp, color = C.bg)
         Spacer(Modifier.width(14.dp))
-        Text(sectorTime(s.time), style = RecorderType.timing, fontSize = 34.sp, color = C.accentInk)
+        Text(sectorTime(s.time), style = RecorderType.timing, fontSize = 34.sp, color = C.bg)
+        Spacer(Modifier.width(12.dp))
+        Text(s.word, style = RecorderType.label, fontSize = 15.sp, color = C.bg)
     }
 }
 
@@ -258,15 +264,15 @@ private fun latestSplit(events: List<Pair<Long, TimingEvent>>, now: Long): Pair<
     for ((t, e) in events) {
         if (e !is TimingEvent.SectorCompleted) continue
         val prev = best[e.sector]
-        val color = when {
-            !e.complete -> C.slow
-            prev == null -> C.ok
-            e.timeS < prev -> C.pb
-            e.timeS <= prev * 1.02 -> C.ok
-            else -> C.slow
+        val (color, word) = when {
+            !e.complete -> C.slow to "missed split"
+            prev == null -> C.ok to "first"
+            e.timeS < prev -> C.pb to "best"
+            e.timeS <= prev * 1.02 -> C.ok to "usual"
+            else -> C.slow to "slower"
         }
         if (e.complete && (prev == null || e.timeS < prev)) best[e.sector] = e.timeS
-        out = t to SplitShown(e.lap, e.sector, e.timeS, color, e.complete)
+        out = t to SplitShown(e.lap, e.sector, e.timeS, color, e.complete, word)
     }
     return out
 }
@@ -278,17 +284,19 @@ private fun LapBanner(st: RecordingState, now: Long, modifier: Modifier) {
     val lap = ev.second as TimingEvent.LapCompleted
     val ref = st.config?.referenceLapS
     val personalBest = lap.isSessionBest && (ref == null || lap.timeS < ref)
-    val bg = if (personalBest) C.pb else C.bg.copy(alpha = 0.9f)
-    val ink = if (personalBest) Color(0xFF14061F) else C.fg
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(bg)
-        .border(1.dp, if (personalBest) C.pb else C.lineStrong, RoundedCornerShape(12.dp))
+    val bg = if (personalBest) C.pb else C.bg
+    val ink = if (personalBest) C.bg else C.fg
+    Column(modifier.clip(RoundedCornerShape(8.dp)).background(bg)
+        .then(if (personalBest) Modifier else Modifier.border(1.dp, C.lineStrong, RoundedCornerShape(8.dp)))
         .padding(horizontal = 28.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (personalBest) Text("PERSONAL BEST", style = RecorderType.label, fontSize = 16.sp, color = ink)
-        Text("LAP ${lap.lap} · ${lapMillis(lap.timeS)}", style = RecorderType.timing, fontSize = 52.sp, color = ink, maxLines = 1)
+        Text(if (personalBest) "Personal best · lap ${lap.lap}" else "Lap ${lap.lap}", style = RecorderType.label, fontSize = 17.sp, color = if (personalBest) ink else C.muted)
+        Text(lapMillis(lap.timeS), style = RecorderType.timing, fontSize = 56.sp, color = ink, maxLines = 1)
         if (!personalBest) {
             val best = st.live.bestLapS
-            if (best != null && best < lap.timeS) Text("+${"%.3f".format(Locale.ROOT, lap.timeS - best)} to best",
-                style = RecorderType.timing, fontSize = 28.sp, color = C.slow)
+            if (best != null && best < lap.timeS) Row(verticalAlignment = Alignment.Bottom) {
+                Text("+${"%.3f".format(Locale.ROOT, lap.timeS - best)}", style = RecorderType.timing, fontSize = 30.sp, color = C.slow)
+                Text(" to your best", style = RecorderType.label, fontSize = 17.sp, color = C.muted, modifier = Modifier.padding(bottom = 5.dp))
+            }
         }
     }
 }
@@ -296,14 +304,15 @@ private fun LapBanner(st: RecordingState, now: Long, modifier: Modifier) {
 @Composable
 private fun MarkButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val haptic = LocalHapticFeedback.current
-    Box(modifier.slant(if (enabled) C.accent else C.lineStrong)
+    Box(modifier.clip(RoundedCornerShape(8.dp)).background(if (enabled) C.accent else C.panel2)
+        .then(if (enabled) Modifier else Modifier.border(1.dp, C.lineStrong, RoundedCornerShape(8.dp)))
         .heightIn(min = 88.dp).widthIn(min = 360.dp)
         .semantics { contentDescription = "Mark start/finish line here" }
         .pointerInput(enabled) { detectTapGestures { if (enabled) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() } } },
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 28.dp)) {
-            Text("MARK START/FINISH", style = RecorderType.timing, fontSize = 40.sp, color = if (enabled) C.accentInk else C.muted)
-            Text(if (enabled) "TAP AS YOU CROSS THE LINE" else "WAITING FOR GPS", style = RecorderType.label,
+            Text("Mark start/finish", style = RecorderType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), fontSize = 30.sp, color = if (enabled) C.accentInk else C.muted)
+            Text(if (enabled) "Tap as you cross the line" else "Waiting for GPS", style = RecorderType.label, fontSize = 16.sp,
                 color = if (enabled) C.accentInk else C.muted)
         }
     }
@@ -315,7 +324,7 @@ private fun HoldToStop(enabled: Boolean, stopping: Boolean, onStop: () -> Unit, 
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    Row(modifier.clip(RoundedCornerShape(40.dp)).background(C.bg.copy(alpha = 0.84f)).padding(end = 18.dp),
+    Row(modifier.clip(RoundedCornerShape(40.dp)).background(C.bg.copy(alpha = 0.88f)).padding(end = 20.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(64.dp).semantics { contentDescription = "Hold to stop recording" }
             .pointerInput(enabled) {
@@ -342,7 +351,7 @@ private fun HoldToStop(enabled: Boolean, stopping: Boolean, onStop: () -> Unit, 
             }
         }
         Spacer(Modifier.width(10.dp))
-        Text(if (stopping) "SAVING…" else "HOLD TO STOP", style = RecorderType.label, fontSize = 15.sp,
+        Text(if (stopping) "Saving…" else "Hold to stop", style = RecorderType.label, fontSize = 17.sp,
             color = if (stopping) C.accent else C.fg)
     }
 }
@@ -361,82 +370,79 @@ private fun DashBox(ch: DashChannel, st: RecordingState, now: Long, metric: Bool
     var extra: (@Composable () -> Unit)? = null
     when (ch) {
         DashChannel.SPEED -> {
-            label = "SPEED"; unit = if (metric) "KM/H" else "MPH"; size = 76.sp
+            label = "Speed"; unit = if (metric) "km/h" else "mph"; size = 80.sp
             value = fix?.let { "%.0f".format(Locale.ROOT, it.speedMps * if (metric) 3.6 else 2.2369363) } ?: "–"
             if (!st.gps.hasFix) color = C.dim
         }
         DashChannel.LAP_TIME -> {
             val mode = st.config?.mode
             if (mode == RecordMode.RAW || mode == null) {
-                label = "TIME"; value = lapTenths(st.elapsedS)
+                label = "Time"; value = lapTenths(st.elapsedS)
             } else if (live.lap == 0 || live.lapElapsedS == null) {
-                label = "OUT LAP"; value = "—"; color = C.dim
+                label = "Out lap"; value = "—"; color = C.dim
             } else {
-                label = "LAP ${live.lap}"
+                label = "Lap ${live.lap}"
                 val since = fix?.let { ((now - it.tNanos) / 1e9).coerceIn(0.0, 2.0) } ?: 0.0
                 value = lapTenths(live.lapElapsedS!! + since)
             }
-            size = 62.sp
+            size = 64.sp
         }
         DashChannel.LAST_LAP -> {
-            label = "LAST LAP"; size = 54.sp
+            label = "Last lap"; size = 54.sp
             val last = live.lastLapS
             value = last?.let { lapMillis(it) } ?: "—"
             if (last == null) color = C.dim
             val best = live.bestLapS
             if (last != null && best != null) extra = {
                 val isBest = abs(last - best) < 0.0005
-                Text(if (isBest) "BEST" else "+%.2f".format(Locale.ROOT, last - best), style = RecorderType.timing,
-                    fontSize = 30.sp, color = if (isBest) C.pb else C.slow, maxLines = 1)
+                if (isBest) Text("Best", style = RecorderType.label, fontSize = 17.sp, color = C.pb, maxLines = 1)
+                else Text("+%.2f".format(Locale.ROOT, last - best), style = RecorderType.timing, fontSize = 28.sp, color = C.slow, maxLines = 1)
             }
         }
         DashChannel.BEST_LAP -> {
-            label = "BEST LAP"; size = 46.sp
+            label = "Best lap"; size = 48.sp
             value = live.bestLapS?.let { lapMillis(it) } ?: "—"
             color = if (live.bestLapS == null) C.dim else C.pb
         }
         DashChannel.PREDICTED -> {
-            label = "PREDICTED"; size = 50.sp
+            label = "Predicted"; size = 52.sp
             value = live.predictedLapS?.let { lapTenths(it) } ?: "—"
             if (live.predictedLapS == null) color = C.dim
         }
         DashChannel.SECTOR -> {
-            label = "SECTOR"; size = 56.sp
+            label = "Sector"; size = 56.sp
             value = if (live.sector == 0) "–" else "S${live.sector}"
         }
         DashChannel.HEADING -> {
-            label = "HEADING"; unit = "°"; value = fix?.headingDeg?.let { "%.0f".format(Locale.ROOT, it) } ?: "–"
+            label = "Heading"; unit = "°"; value = fix?.headingDeg?.let { "%.0f".format(Locale.ROOT, it) } ?: "–"
         }
         DashChannel.ALTITUDE -> {
-            label = "ALTITUDE"; unit = if (metric) "M" else "FT"
+            label = "Altitude"; unit = if (metric) "m" else "ft"
             value = fix?.altM?.let { "%.0f".format(Locale.ROOT, if (metric) it else it * 3.28084) } ?: "–"
         }
         DashChannel.ACCURACY -> {
-            label = "GPS ACCURACY"; unit = "M"
+            label = "GPS accuracy"; unit = "m"
             value = st.gps.accuracyM?.let { "%.0f".format(Locale.ROOT, it) } ?: "–"
             color = gpsColor(st)
         }
         DashChannel.CLOCK -> {
-            label = "CLOCK"; size = 56.sp
+            label = "Clock"; size = 56.sp
             val t = LocalTime.now(); value = "%d:%02d".format(Locale.ROOT, t.hour, t.minute)
         }
         DashChannel.DISTANCE -> {
-            label = "LAP DISTANCE"; unit = if (metric) "KM" else "MI"
+            label = "Lap distance"; unit = if (metric) "km" else "mi"
             value = "%.2f".format(Locale.ROOT, live.lapDistanceM / if (metric) 1000.0 else 1609.344)
         }
     }
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(C.panel).border(1.dp, C.line, RoundedCornerShape(12.dp))
-        .padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
+    Column(modifier.padding(top = 8.dp, bottom = 4.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(width = 6.dp, height = 13.dp).slant(C.accent))
-            Spacer(Modifier.width(7.dp))
             Text(label, style = RecorderType.label, color = C.muted, maxLines = 1)
             if (extra != null) { Spacer(Modifier.weight(1f)); extra() }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             FitText(value, RecorderType.timing, size, color, Modifier.weight(1f, fill = false))
-            if (unit != null) Text(unit, style = RecorderType.label, fontSize = 16.sp, color = C.muted,
-                modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
+            if (unit != null) Text(unit, style = RecorderType.label, fontSize = 17.sp, color = C.muted,
+                modifier = Modifier.padding(start = 6.dp, bottom = 12.dp))
         }
     }
 }
@@ -461,35 +467,35 @@ private fun StatusStrip(st: RecordingState) {
             Box(Modifier.size(11.dp).clip(CircleShape).background(if (recording) C.crit else C.dim))
             Spacer(Modifier.width(7.dp))
             Text(when (st.phase) {
-                RecordingPhase.STARTING -> "STARTING"
-                RecordingPhase.STOPPING -> "SAVING"
-                RecordingPhase.FAILED -> "FAILED"
-                else -> "REC"
-            }, style = RecorderType.label, fontSize = 15.sp, color = if (recording) C.crit else C.muted)
+                RecordingPhase.STARTING -> "Starting"
+                RecordingPhase.STOPPING -> "Saving"
+                RecordingPhase.FAILED -> "Failed"
+                else -> "Rec"
+            }, style = RecorderType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), fontSize = 15.sp, color = if (recording) C.crit else C.muted)
             Spacer(Modifier.width(8.dp))
             Text(clock(st.elapsedS), style = RecorderType.timing, fontSize = 20.sp, color = C.fg)
         }
         StripItem("GPS", st.gps.let { g ->
             when {
-                !g.hasFix -> "NO FIX"
-                g.accuracyM != null -> "±%.0f M".format(Locale.ROOT, g.accuracyM) + (g.rateHz?.let { " · %.0f HZ".format(Locale.ROOT, it) } ?: "")
-                else -> "FIX"
+                !g.hasFix -> "No fix"
+                g.accuracyM != null -> "±%.0f m".format(Locale.ROOT, g.accuracyM) + (g.rateHz?.let { " · %.0f Hz".format(Locale.ROOT, it) } ?: "")
+                else -> "Fix"
             }
         }, gpsColor(st))
         st.storageFreeBytes?.let { b ->
             val gb = b / 1e9
-            StripItem("FREE", if (gb >= 10) "%.0f GB".format(Locale.ROOT, gb) else "%.1f GB".format(Locale.ROOT, gb),
+            StripItem("Free", if (gb >= 10) "%.0f GB".format(Locale.ROOT, gb) else "%.1f GB".format(Locale.ROOT, gb),
                 when { gb < 2 -> C.crit; gb < 5 -> C.slow; else -> C.fg })
         }
         if (st.thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) {
             val severe = st.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-            StripItem("TEMP", if (severe) "PHONE HOT" else "WARM", if (severe) C.crit else C.slow)
+            StripItem("Phone", if (severe) "Hot" else "Warm", if (severe) C.crit else C.slow)
         }
         Spacer(Modifier.weight(1f))
         val note = st.warnings.lastOrNull()
-        if (note != null) Text(note, style = RecorderType.label.copy(letterSpacing = 0.04.sp), fontSize = 14.sp, color = C.slow,
+        if (note != null) Text(note, style = RecorderType.label, fontSize = 14.sp, color = C.slow,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 360.dp))
-        else Text(listOfNotNull(st.config?.track?.name, modeName(st.config?.mode)).joinToString(" · ").uppercase(),
+        else Text(listOfNotNull(st.config?.track?.name, modeName(st.config?.mode)).joinToString(" · "),
             style = RecorderType.label, fontSize = 14.sp, color = C.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -497,9 +503,9 @@ private fun StatusStrip(st: RecordingState) {
 @Composable
 private fun StripItem(label: String, value: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = RecorderType.label, color = C.muted)
+        Text(label, style = RecorderType.label, fontSize = 14.sp, color = C.muted)
         Spacer(Modifier.width(6.dp))
-        Text(value, style = RecorderType.label, fontSize = 15.sp, color = color, maxLines = 1)
+        Text(value, style = RecorderType.timing.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), fontSize = 17.sp, color = color, maxLines = 1)
     }
 }
 
@@ -521,10 +527,10 @@ private fun CameraPreview(controller: RecorderController) {
 @Composable
 private fun TraceMap(trace: List<Fix>, def: TrackDefinition?, modifier: Modifier, big: Boolean) {
     val measurer = rememberTextMeasurer()
-    val numStyle = RecorderType.label.copy(fontSize = 12.sp, color = C.fg, letterSpacing = 0.sp)
+    val numStyle = RecorderType.timing.copy(fontSize = 13.sp, color = C.fg)
     Box(modifier) {
         if (trace.size < 2 && big) {
-            Text("Waiting for the first few metres of driving to draw the map", style = RecorderType.label.copy(letterSpacing = 0.04.sp),
+            Text("Waiting for the first few metres of driving to draw the map", style = RecorderType.label,
                 fontSize = 15.sp, color = C.muted, modifier = Modifier.align(Alignment.Center))
         }
         Canvas(Modifier.fillMaxSize()) {
@@ -607,13 +613,13 @@ private fun BoxScope.LevelIndicator() {
 private fun FailedOverlay(msg: String, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize().background(C.bg.copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 520.dp)) {
-            Text("RECORDING STOPPED", style = RecorderType.timing, fontSize = 36.sp, color = C.crit)
+            Text("Recording stopped", style = RecorderType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), fontSize = 30.sp, color = C.crit)
             Spacer(Modifier.height(8.dp))
-            Text(msg, style = RecorderType.label.copy(letterSpacing = 0.02.sp), fontSize = 18.sp, color = C.fg)
+            Text(msg, style = RecorderType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), fontSize = 18.sp, color = C.fg)
             Spacer(Modifier.height(20.dp))
-            Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, C.lineStrong, RoundedCornerShape(8.dp))
-                .pointerInput(Unit) { detectTapGestures { onBack() } }.padding(horizontal = 28.dp, vertical = 14.dp)) {
-                Text("BACK", style = RecorderType.label, fontSize = 16.sp, color = C.fg)
+            Box(Modifier.clip(RoundedCornerShape(6.dp)).background(C.panel).border(1.dp, C.lineStrong, RoundedCornerShape(6.dp))
+                .pointerInput(Unit) { detectTapGestures { onBack() } }.heightIn(min = 48.dp).padding(horizontal = 28.dp, vertical = 14.dp)) {
+                Text("Back", style = RecorderType.label, fontSize = 16.sp, color = C.fg)
             }
         }
     }
@@ -645,15 +651,6 @@ private fun Context.findActivity(): Activity? {
     var c: Context? = this
     while (c is ContextWrapper) { if (c is Activity) return c; c = c.baseContext }
     return null
-}
-
-/** Parallelogram fill slanted like the design's −12° skew; content stays upright. */
-private fun Modifier.slant(color: Color): Modifier = drawBehind {
-    val dx = size.height * 0.2126f // tan 12°
-    val p = Path().apply {
-        moveTo(dx, 0f); lineTo(size.width, 0f); lineTo(size.width - dx, size.height); lineTo(0f, size.height); close()
-    }
-    drawPath(p, color)
 }
 
 // ------------------------------------------------------------------ formatting

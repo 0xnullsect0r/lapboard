@@ -18,9 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,19 +61,30 @@ import dev.nullsect0r.lapboard.ui.common.rememberSessionData
 import dev.nullsect0r.lapboard.ui.common.trackFor
 import dev.nullsect0r.lapboard.ui.sessions.DeleteDialog
 import dev.nullsect0r.lapboard.ui.sessions.SessionsLogic
-import dev.nullsect0r.lapboard.ui.theme.CheckeredStrip
+import dev.nullsect0r.lapboard.data.Tone
+import dev.nullsect0r.lapboard.ui.common.LapTableHeader
+import dev.nullsect0r.lapboard.ui.theme.DialogAction
 import dev.nullsect0r.lapboard.ui.theme.Divider
 import dev.nullsect0r.lapboard.ui.theme.EmptyState
-import dev.nullsect0r.lapboard.ui.theme.LabelText
 import dev.nullsect0r.lapboard.ui.theme.Lb
+import dev.nullsect0r.lapboard.ui.theme.LbIcons
+import dev.nullsect0r.lapboard.ui.theme.LbTabs
 import dev.nullsect0r.lapboard.ui.theme.LbTextField
 import dev.nullsect0r.lapboard.ui.theme.LbType
-import dev.nullsect0r.lapboard.ui.theme.Panel
+import dev.nullsect0r.lapboard.ui.theme.Note
+import dev.nullsect0r.lapboard.ui.theme.PageHeader
 import dev.nullsect0r.lapboard.ui.theme.PrimaryButton
 import dev.nullsect0r.lapboard.ui.theme.Readout
-import dev.nullsect0r.lapboard.ui.theme.SlantShape
+import dev.nullsect0r.lapboard.ui.theme.ReadoutStrip
+import dev.nullsect0r.lapboard.ui.theme.Section
 import dev.nullsect0r.lapboard.ui.theme.StateChip
-import dev.nullsect0r.lapboard.ui.theme.Tag
+import dev.nullsect0r.lapboard.ui.theme.SurfaceShape
+import dev.nullsect0r.lapboard.ui.theme.TextAction
+import dev.nullsect0r.lapboard.ui.theme.gutter
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
 import dev.nullsect0r.lapboard.ui.tracks.TrackInfos
 import dev.nullsect0r.lapboard.ui.tracks.TrackPickerSheet
 import kotlinx.coroutines.Dispatchers
@@ -132,45 +140,51 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
                 PrimaryButton(if (repo.prefs.paired) "Upload" else "Pair to upload", {
                     if (repo.prefs.paired) scope.launch { repo.upload(cur.id, now = true) }
                     else Toast.makeText(ctx, "Pair this phone in Settings first.", Toast.LENGTH_SHORT).show()
-                }, height = 44.dp, textSize = 16)
+                }, height = 44.dp, icon = if (repo.prefs.paired) LbIcons.Upload else null)
             } else if (chip.canCancel) {
-                Text("CANCEL", color = Lb.c.muted, style = LbType.labelBold, modifier = Modifier.clickable { repo.cancelUpload(cur.id) }.padding(12.dp))
+                TextAction("Cancel upload", { repo.cancelUpload(cur.id) }, color = Lb.c.muted)
+            }
+        }
+    }
+    val more: @Composable () -> Unit = {
+        Box {
+            IconButton({ menu = true }) { Icon(LbIcons.More, "More", tint = Lb.c.fg) }
+            DropdownMenu(menu, { menu = false }, containerColor = Lb.c.panel) {
+                DropdownMenuItem({ Text("Rename", style = LbType.body) }, { menu = false; renameOpen = true })
+                DropdownMenuItem({ Text("Change track", style = LbType.body) }, { menu = false; trackOpen = true })
+                DropdownMenuItem({ Text("Export…", style = LbType.body) }, { menu = false; exportOpen = true })
+                DropdownMenuItem({ Text("Delete", style = LbType.body, color = Lb.c.crit) }, { menu = false; deleteOpen = true })
             }
         }
     }
     Column(Modifier.fillMaxSize()) {
-        // Top bar: back, title (track · date), [landscape: tabs, upload], overflow.
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = if (landscape) 2.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Lb.c.fg) }
-            Column(Modifier.weight(if (landscape) 0.8f else 1f)) {
-                Text((cur?.title ?: cur?.displayTrack ?: "Session").uppercase(), color = Lb.c.fg, style = LbType.heading(if (landscape) 20.sp else 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (cur != null) LabelText("${Fmt.date(cur.startedAt)} · ${Fmt.time(cur.startedAt)}", color = Lb.c.accent)
-            }
-            if (landscape) {
-                Box(Modifier.weight(1.4f)) { TabStrip(tab) { tab = it } }
-                if (chip != null) StateChip(chip.label, chip.tone, progress = chip.progress, modifier = Modifier.padding(horizontal = 8.dp))
-                action()
-            }
-            Box {
-                IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "More", tint = Lb.c.fg) }
-                DropdownMenu(menu, { menu = false }, containerColor = Lb.c.panel2) {
-                    DropdownMenuItem({ Text("Rename", style = LbType.body) }, { menu = false; renameOpen = true })
-                    DropdownMenuItem({ Text("Change track", style = LbType.body) }, { menu = false; trackOpen = true })
-                    DropdownMenuItem({ Text("Export…", style = LbType.body) }, { menu = false; exportOpen = true })
-                    DropdownMenuItem({ Text("Delete", style = LbType.body, color = Lb.c.crit) }, { menu = false; deleteOpen = true })
+        if (landscape) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onBack) { Icon(LbIcons.Back, "Back", tint = Lb.c.fg) }
+                Column(Modifier.weight(0.9f)) {
+                    Text(cur?.title ?: cur?.displayTrack ?: "Session", color = Lb.c.fg, style = LbType.heading(18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (cur != null) Text("${Fmt.date(cur.startedAt)} · ${Fmt.time(cur.startedAt)}", color = Lb.c.muted, style = LbType.bodySmall, maxLines = 1)
                 }
+                Box(Modifier.weight(1.4f)) { LbTabs(TABS, tab, { tab = it }, rule = false) }
+                if (chip != null) StateChip(chip.label, chip.tone, Modifier.padding(horizontal = 12.dp).widthIn(max = 160.dp))
+                action()
+                more()
             }
+            Divider()
+        } else {
+            PageHeader(
+                title = cur?.title ?: cur?.displayTrack ?: "Session",
+                eyebrow = cur?.let { "${Fmt.date(it.startedAt)} · ${Fmt.time(it.startedAt)}" },
+                onBack = onBack,
+                actions = { more() },
+            )
+            LbTabs(TABS, tab, { tab = it })
         }
-        if (!landscape) {
-            Spacer(Modifier.height(8.dp))
-            TabStrip(tab) { tab = it }
-        }
-        CheckeredStrip()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val l = loaded) {
                 Loaded.Loading -> Text("Reading the CSV…", color = Lb.c.muted, style = LbType.body, modifier = Modifier.padding(20.dp))
                 is Loaded.Failed -> if (tab == 3 && cur != null) VideoTab(cur, null, units, repo.prefs.server, null)
-                    else EmptyState(l.message, Modifier.padding(16.dp))
+                    else EmptyState(l.message, Modifier.padding(20.dp))
                 is Loaded.Ready -> when (tab) {
                     0 -> LapsTab(l.data, units, selA, selB, onA = { selA = it; if (selB == it) selB = null }, onB = { selB = if (selB == it) null else it }, onVideo = { lap -> videoSeek = lap.startS; tab = 3 })
                     1 -> MapTab(l.data, cur?.let { trackFor(it, tracks)?.name }, lapA, lapB, units)
@@ -181,9 +195,8 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
         }
         if (cur != null && chip != null && !landscape) {
             Divider()
-            Row(Modifier.fillMaxWidth().background(Lb.c.panel).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                StateChip(chip.label, chip.tone, progress = chip.progress)
-                Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().background(Lb.c.bg).padding(horizontal = gutter(), vertical = 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                StateChip(chip.label, chip.tone, Modifier.weight(1f), progress = chip.progress)
                 action()
             }
         }
@@ -223,64 +236,62 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun TabStrip(tab: Int, onTab: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        TABS.forEachIndexed { i, t ->
-            Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onTab(i) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(t.uppercase(), color = if (i == tab) Lb.c.fg else Lb.c.muted, style = LbType.labelBold.copy(fontSize = 14.sp))
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.width(40.dp).height(4.dp).background(if (i == tab) Lb.c.accent else androidx.compose.ui.graphics.Color.Transparent, SlantShape(30f, 1.dp)))
-            }
-        }
-    }
-}
-
-@Composable
 private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int) -> Unit, onB: (Int) -> Unit, onVideo: (LapView) -> Unit) {
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Panel(tag = "Session") {
-            val items = listOf(
-                Triple("Best", Fmt.lap(data.bestLap?.timeS), true),
-                Triple("Theoretical", Fmt.lap(data.theoreticalS), false),
-                Triple("Laps", data.timedLaps.size.toString(), false),
-                Triple("Distance", Fmt.distance(data.distanceM, units), false),
-                Triple("Top speed", Fmt.speed(data.topSpeedMps, units) + " " + Fmt.speedUnit(units), false),
-            )
-            val perRow = if (landscape) 5 else 2
-            items.chunked(perRow).forEachIndexed { i, row ->
-                if (i > 0) Spacer(Modifier.height(12.dp))
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp)) {
+        ReadoutStrip(topRule = false) {
+            val best = data.bestLap
+            val theo = data.theoreticalS
+            if (landscape) {
                 Row(Modifier.fillMaxWidth()) {
-                    row.forEach { (label, v, pb) -> Readout(label, v, Modifier.weight(1f), valueColor = if (pb) Lb.c.pb else Lb.c.fg, size = 28) }
-                    repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                    Readout("Best lap", Fmt.lap(best?.timeS), Modifier.weight(1.3f), valueColor = if (best != null) Lb.c.pb else Lb.c.dim, size = 34, sub = best?.let { "Lap ${it.num}" })
+                    Readout("Theoretical best", Fmt.lap(theo), Modifier.weight(1.3f), size = 34, sub = if (theo != null && best?.timeS != null) "${Fmt.delta(theo - best.timeS!!, 3)} · best sectors summed" else "Needs every sector timed")
+                    Readout("Timed laps", data.timedLaps.size.toString(), Modifier.weight(0.8f), size = 24)
+                    Readout("Distance", Fmt.distance(data.distanceM, units), Modifier.weight(0.8f), size = 24)
+                    Readout("Top speed", Fmt.speed(data.topSpeedMps, units) + " " + Fmt.speedUnit(units), Modifier.weight(1f), size = 24)
+                }
+            } else {
+                Row(Modifier.fillMaxWidth()) {
+                    Readout("Best lap", Fmt.lap(best?.timeS), Modifier.weight(1f), valueColor = if (best != null) Lb.c.pb else Lb.c.dim, size = 34, sub = best?.let { "Lap ${it.num}" })
+                    Readout("Theoretical best", Fmt.lap(theo), Modifier.weight(1f), size = 34, sub = if (theo != null && best?.timeS != null) "${Fmt.delta(theo - best.timeS!!, 3)} · best sectors" else "Needs every sector")
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    Readout("Timed laps", data.timedLaps.size.toString(), Modifier.weight(1f), size = 22)
+                    Readout("Distance", Fmt.distance(data.distanceM, units), Modifier.weight(1f), size = 22)
+                    Readout("Top speed", Fmt.speed(data.topSpeedMps, units) + " " + Fmt.speedUnit(units), Modifier.weight(1f), size = 22)
                 }
             }
         }
-        if (data.error != null) Text(data.error, color = Lb.c.slow, style = LbType.body)
-        Panel(tag = "Laps") {
-            SectorLegend(Modifier.padding(bottom = 8.dp))
-            Text("Tap a lap to make it A, hold to make it B. A and B drive the Map and Graphs.", color = Lb.c.muted, style = LbType.bodySmall)
+        if (data.error != null) Note(data.error, Tone.SLOW, Modifier.padding(horizontal = gutter(), vertical = 12.dp))
+        Spacer(Modifier.height(28.dp))
+        Section("Laps") {
+            SectorLegend()
+            Spacer(Modifier.height(6.dp))
+            Text("Tap a lap to make it A, hold to make it B. A and B drive the map and graphs.", color = Lb.c.muted, style = LbType.bodySmall)
+            Spacer(Modifier.height(16.dp))
             if (data.laps.isEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
+                EmptyState(
                     if (data.definition == null) "No timing points for this session: choose a track (⋮ → Change track) to time laps."
                     else "No laps: the start/finish line was never crossed.",
-                    color = Lb.c.muted, style = LbType.body,
                 )
-            }
-            data.laps.forEachIndexed { i, lap ->
-                if (i > 0) Divider()
-                LapRow(
-                    lap, data.bestLap?.timeS,
-                    mark = when (lap.num) {
-                        a -> "A"
-                        b -> "B"
-                        else -> null
-                    },
-                    markColor = if (lap.num == b) lapBColor() else Lb.c.accent,
-                    onClick = { if (lap.timeS != null) onA(lap.num) else onVideo(lap) },
-                    onLongClick = { if (lap.timeS != null) onB(lap.num) else onVideo(lap) },
-                )
+            } else {
+                LapTableHeader(marks = true)
+                data.laps.forEachIndexed { i, lap ->
+                    if (i > 0) Divider()
+                    LapRow(
+                        lap, data.bestLap?.timeS,
+                        mark = when (lap.num) {
+                            a -> "A"
+                            b -> "B"
+                            else -> null
+                        },
+                        markColor = if (lap.num == b) lapBColor() else Lb.c.accent,
+                        markColumn = true,
+                        onClick = { if (lap.timeS != null) onA(lap.num) else onVideo(lap) },
+                        onLongClick = { if (lap.timeS != null) onB(lap.num) else onVideo(lap) },
+                    )
+                }
+                Divider()
             }
         }
     }
@@ -301,36 +312,50 @@ private fun MapTab(data: SessionData, trackName: String?, a: LapView?, b: LapVie
     }
     // B first so A (shaded by speed) draws on top; tap indices are mapped back below.
     val traces = listOfNotNull(
-        traceB?.let { MapTrace(it.lat, it.lon, null, lapBColor().copy(alpha = 0.8f), 2.5f) },
+        traceB?.let { MapTrace(it.lat, it.lon, null, lapBColor().copy(alpha = 0.85f), 2.5f) },
         MapTrace(traceA.lat, traceA.lon, traceA.speedMps, Lb.c.accent, 5f),
     )
     val aIndex = traces.lastIndex
     Box(Modifier.fillMaxSize()) {
         LbMap(Modifier.fillMaxSize(), traces = traces, points = points, fitKey = Pair(a?.num, data), onTraceTap = { t, i -> tapped = (if (t == aIndex) 0 else 1) to i })
         Column(
-            Modifier.align(Alignment.BottomStart).padding(12.dp).background(Lb.c.panel.copy(alpha = 0.94f), RoundedCornerShape(12.dp)).padding(12.dp),
+            Modifier.align(Alignment.BottomStart).padding(12.dp).widthIn(max = 360.dp)
+                .clip(SurfaceShape).background(Lb.c.panel.copy(alpha = 0.96f)).border(1.dp, Lb.c.line, SurfaceShape).padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
             val t = tapped
             if (t == null) {
-                Tag(if (a != null) "Lap ${a.num}" + (b?.let { " vs ${it.num}" } ?: "") else "Whole session")
-                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LegendSwatch(Lb.c.accent, 4.dp)
+                    Text(if (a != null) "Lap ${a.num} (A)" else "Whole session", color = Lb.c.fg, style = LbType.bodyStrong)
+                    if (b != null) {
+                        Spacer(Modifier.width(14.dp))
+                        LegendSwatch(lapBColor(), 2.dp)
+                        Text("Lap ${b.num} (B)", color = Lb.c.fg, style = LbType.bodyStrong)
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
                 Text("Brighter = faster. Tap the line for speed and time.", color = Lb.c.muted, style = LbType.bodySmall)
             } else {
                 val tr = if (t.first == 0) traceA else traceB!!
                 val i = t.second.coerceIn(0, tr.size - 1)
-                LabelText(if (t.first == 0) "Lap ${a?.num ?: "—"} (A)" else "Lap ${b?.num} (B)", color = if (t.first == 0) Lb.c.accent else lapBColor())
+                Text(if (t.first == 0) "Lap ${a?.num ?: "—"} (A)" else "Lap ${b?.num} (B)", color = Lb.c.muted, style = LbType.label)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(Fmt.speed(tr.speedMps[i], units), color = Lb.c.fg, style = LbType.timing(30.sp))
+                    Text(Fmt.speed(tr.speedMps[i], units), color = Lb.c.fg, style = LbType.timing(28.sp))
                     Spacer(Modifier.width(4.dp))
-                    Text(Fmt.speedUnit(units), color = Lb.c.muted, style = LbType.label, modifier = Modifier.padding(bottom = 5.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Text(Fmt.lap(tr.timeS[i]), color = Lb.c.fg, style = LbType.timing(30.sp))
+                    Text(Fmt.speedUnit(units), color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
+                    Spacer(Modifier.width(20.dp))
+                    Text(Fmt.lap(tr.timeS[i]), color = Lb.c.fg, style = LbType.timing(28.sp))
                 }
                 Text("${Fmt.distance(tr.distM[i], units)} into the lap", color = Lb.c.muted, style = LbType.bodySmall)
             }
             if (trackName != null) Text(trackName, color = Lb.c.dim, style = LbType.bodySmall)
         }
     }
+}
+
+@Composable
+private fun LegendSwatch(color: androidx.compose.ui.graphics.Color, h: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.padding(end = 6.dp).size(width = 16.dp, height = h).background(color, RoundedCornerShape(2.dp)))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -340,14 +365,17 @@ private fun ExportSheet(s: SessionEntity, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf<ExportKind?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lb.c.panel, dragHandle = null) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lb.c.panel, shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            Tag("Export", Modifier.padding(20.dp))
-            ExportKind.entries.forEach { k ->
+            Text("Export", color = Lb.c.fg, style = LbType.heading(20.sp), modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp))
+            Text("Shares a file through Android's share menu.", color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(horizontal = 20.dp))
+            Spacer(Modifier.height(8.dp))
+            ExportKind.entries.forEachIndexed { i, k ->
                 val available = when (k) {
                     ExportKind.VIDEO -> s.videoName != null
                     else -> s.csvName != null
                 }
+                if (i > 0) Divider(Modifier.padding(horizontal = 20.dp))
                 Row(
                     Modifier.fillMaxWidth().clickable(enabled = available && busy == null) {
                         busy = k
@@ -365,10 +393,10 @@ private fun ExportSheet(s: SessionEntity, onDismiss: () -> Unit) {
                         Text(k.label, color = if (available) Lb.c.fg else Lb.c.dim, style = LbType.bodyStrong)
                         Text(if (available) k.sub else "Not on this phone", color = Lb.c.muted, style = LbType.bodySmall)
                     }
-                    LabelText(if (busy == k) "Preparing…" else ".${k.ext}", color = if (busy == k) Lb.c.accent else Lb.c.dim)
+                    Text(if (busy == k) "Preparing…" else ".${k.ext}", color = if (busy == k) Lb.c.accent else Lb.c.dim, style = LbType.mono)
                 }
             }
-            error?.let { Text(it, color = Lb.c.crit, style = LbType.bodySmall, modifier = Modifier.padding(20.dp)) }
+            error?.let { Note(it, Tone.CRIT, Modifier.padding(20.dp)) }
         }
     }
 }
@@ -377,11 +405,10 @@ private fun ExportSheet(s: SessionEntity, onDismiss: () -> Unit) {
 private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var t by remember { mutableStateOf(current) }
     AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Lb.c.panel, shape = RoundedCornerShape(14.dp),
-        title = { Text("RENAME", style = LbType.heading(24.sp), color = Lb.c.fg) },
-        text = { LbTextField("Session name", t, { t = it }) },
-        confirmButton = { Text("SAVE", color = Lb.c.accent, style = LbType.labelBold.copy(fontSize = 15.sp), modifier = Modifier.clickable { onSave(t) }.padding(14.dp)) },
-        dismissButton = { Text("CANCEL", color = Lb.c.muted, style = LbType.labelBold.copy(fontSize = 15.sp), modifier = Modifier.clickable(onClick = onDismiss).padding(14.dp)) },
+        onDismissRequest = onDismiss, containerColor = Lb.c.panel, shape = SurfaceShape,
+        title = { Text("Rename session", style = LbType.heading(20.sp), color = Lb.c.fg) },
+        text = { LbTextField("Name", t, { t = it }) },
+        confirmButton = { DialogAction("Save", { onSave(t) }) },
+        dismissButton = { DialogAction("Cancel", onDismiss, color = Lb.c.muted) },
     )
 }
-
