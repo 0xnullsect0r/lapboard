@@ -88,6 +88,7 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
     fun set(block: () -> Unit) {
         block()
         AutoSyncWorker.schedule(ctx)
+        dev.nullsect0r.lapboard.CleanupWorker.schedule(ctx)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -136,9 +137,9 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                 Divider()
                 ToggleRow("Keep the screen on", p.keepScreenOn, { v -> set { p.keepScreenOn = v } }, "While recording.")
                 Divider()
-                ToggleRow("Start automatically", p.autoStart, { v -> set { p.autoStart = v } }, "Circuit: start logging at 10 mph.")
+                ToggleRow("Start automatically", p.autoStart, { v -> set { p.autoStart = v } }, "Circuit and point to point: arm on the Record tab and recording starts at 10 mph.")
                 Divider()
-                ToggleRow("Stop automatically", p.autoStop, { v -> set { p.autoStop = v } }, "2 minutes after you stop at the start/finish.")
+                ToggleRow("Stop automatically", p.autoStop, { v -> set { p.autoStop = v } }, "Circuit: after 2 minutes stopped near the start/finish. Point to point: 30 seconds stopped after a run.")
                 Divider()
                 ChoiceRow("Theme", listOf("System" to ThemeChoice.SYSTEM, "Dark" to ThemeChoice.DARK, "Light" to ThemeChoice.LIGHT), p.theme) { set { p.theme = it } }
             }
@@ -172,14 +173,13 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
             }
 
             Group("Alerts", "Sounds and spoken times while you drive.") {
-                Note("Coming in a later update. These are saved now and take effect when alerts ship.", Tone.SLOW, icon = LbIcons.Info, modifier = Modifier.padding(vertical = 8.dp))
-                ToggleRow("Tone on lap complete", p.toneLap, { v -> set { p.toneLap = v } })
+                ToggleRow("Tone on lap complete", p.toneLap, { v -> set { p.toneLap = v } }, "One short beep. Drag splits beep too.")
                 Divider()
-                ToggleRow("Tone on new best", p.toneBest, { v -> set { p.toneBest = v } })
+                ToggleRow("Tone on new best", p.toneBest, { v -> set { p.toneBest = v } }, "Two beeps instead of one.")
                 Divider()
-                ToggleRow("Spoken lap time", p.speakLap, { v -> set { p.speakLap = v } })
+                ToggleRow("Spoken lap time", p.speakLap, { v -> set { p.speakLap = v } }, "\"Lap 3, 1 28 point 9\". Runs and drag splits too.")
                 Divider()
-                ToggleRow("Spoken sector deltas", p.speakSectors, { v -> set { p.speakSectors = v } })
+                ToggleRow("Spoken sector deltas", p.speakSectors, { v -> set { p.speakSectors = v } }, "\"Sector 2, up 0 point 3\" against your best sector this session.")
             }
 
             Group("Storage", "Sessions on this phone. Uploaded ones can be cleared automatically.") {

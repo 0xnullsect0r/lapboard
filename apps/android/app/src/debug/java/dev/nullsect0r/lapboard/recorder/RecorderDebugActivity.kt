@@ -29,6 +29,7 @@ import java.io.File
  *   ... --es mode circuit --ez track_from_replay true --ef replay_start 60
  *   ... --es mode circuit --ez tap_at_line true
  *   adb shell am start -n ... --ez stop true      (stop the running recording)
+ *   ... --es res 4k   (ask for 4K: heat testing with `adb shell cmd thermalservice override-status 3`)
  *   ... --es replay drive.csv --ef speed 20 --ez autostart false --ez hold true
  *       (only install the replay as the GPS, then record through the normal Record screen;
  *        the replay holds at its first fix until that recording starts)
@@ -79,6 +80,7 @@ class RecorderDebugActivity : ComponentActivity() {
             mode = mode, track = track,
             video = VideoConfig(
                 enabled = i.getBooleanExtra("video", true),
+                resolution = if (i.getStringExtra("res") == "4k") VideoResolution.P2160 else VideoResolution.P1080,
                 fps = i.getIntExtra("fps", 30),
                 audio = i.getBooleanExtra("audio", false),
                 stabilization = i.getBooleanExtra("stabilization", true),

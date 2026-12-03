@@ -10,6 +10,7 @@ class LapboardApp : Application() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_UPLOADS, "Uploads", NotificationManager.IMPORTANCE_LOW))
         AutoSyncWorker.schedule(this)
+        CleanupWorker.schedule(this)
     }
 
     companion object {

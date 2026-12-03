@@ -117,13 +117,12 @@ class Repo private constructor(context: Context) {
                 store.deleteVideo(s.id)
                 changed = true
             }
-            val days = prefs.cleanupDays
-            if (days > 0 && s.serverCsvComplete && (!s.hasVideo || s.serverVideoComplete || s.serverVideoStatus == "ready") &&
-                now - s.startedAt > days * 86_400_000L
-            ) {
-                store.delete(s.id)
-                changed = true
-            }
+        }
+        // Storage cleanup: only sessions the server confirmed (CleanupRules); never the one recording now.
+        val active = dev.nullsect0r.lapboard.recorder.RecorderHolder.engine?.state?.value?.sessionId
+        for (s in CleanupRules.select(db.sessions().list(), prefs.cleanupDays, prefs.server, now)) {
+            if (s.id == active) continue
+            if (store.delete(s.id)) changed = true
         }
         if (changed) rescan()
     }

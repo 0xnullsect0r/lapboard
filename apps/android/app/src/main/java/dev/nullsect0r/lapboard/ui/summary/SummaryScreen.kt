@@ -105,7 +105,8 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
             }
             if (warnings.isNotEmpty()) {
                 Column(Modifier.padding(horizontal = g, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    warnings.forEach { w -> Note(w, Tone.SLOW) }
+                    // "Stopped automatically" is a plain note, not a warning.
+                    warnings.forEach { w -> if (w == dev.nullsect0r.lapboard.recorder.AutoStopRule.NOTE) Note(w, Tone.MUTED, icon = LbIcons.Info) else Note(w, Tone.SLOW) }
                 }
             }
             Spacer(Modifier.height(24.dp))

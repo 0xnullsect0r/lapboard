@@ -64,6 +64,8 @@ internal class VideoCamera(private val context: Context, private val listener: L
     private var part = 0
     private var stopping = false
     private var sawFrame = false
+    private var switchTo1080 = false
+    private var heatStop: String? = null
 
     val recordingVideo get() = recording != null
 
@@ -105,28 +107,10 @@ internal class VideoCamera(private val context: Context, private val listener: L
 
     /** Binds preview + video and starts writing part 1 from [fileFor]. */
     fun start(config: VideoConfig, fileFor: (Int) -> File) { main.post {
-        cfg = config; nextFile = fileFor; part = 0; stopping = false
+        cfg = config; nextFile = fileFor; part = 0; stopping = false; switchTo1080 = false; heatStop = null
         withProvider { p ->
             runCatching {
-                val info = CameraSelector.DEFAULT_BACK_CAMERA.filter(p.availableCameraInfos).firstOrNull()
-                    ?: error("This phone has no back camera")
-                val q = if (config.resolution == VideoResolution.P2160) Quality.UHD else Quality.FHD
-                val rec = CxRecorder.Builder()
-                    .setQualitySelector(QualitySelector.from(q, FallbackStrategy.lowerQualityOrHigherThan(q)))
-                    .build()
-                val b = VideoCapture.Builder(rec)
-                val fps = info.supportedFrameRateRanges.firstOrNull { it.lower == config.fps && it.upper == config.fps }
-                    ?: info.supportedFrameRateRanges.filter { it.upper == config.fps }.maxByOrNull { it.lower }
-                if (fps != null) b.setTargetFrameRate(Range(fps.lower, fps.upper))
-                if (config.stabilization && CxRecorder.getVideoCapabilities(info).isStabilizationSupported) {
-                    b.setVideoStabilizationEnabled(true)
-                }
-                val vc = b.build()
-                p.unbindAll()
-                p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, vc)
-                owner.resume()
-                capture = vc
-                surface?.let { preview.surfaceProvider = it }
+                bindVideo(p, config)
                 startPart()
             }.onFailure {
                 Log.e(TAG, "video start", it)
@@ -134,6 +118,47 @@ internal class VideoCamera(private val context: Context, private val listener: L
                 listener.onVideoStopped("Video couldn't start: ${it.message ?: it.javaClass.simpleName}")
             }
         }
+    } }
+
+    private fun bindVideo(p: ProcessCameraProvider, config: VideoConfig) {
+        val info = CameraSelector.DEFAULT_BACK_CAMERA.filter(p.availableCameraInfos).firstOrNull()
+            ?: error("This phone has no back camera")
+        val q = if (config.resolution == VideoResolution.P2160) Quality.UHD else Quality.FHD
+        val rec = CxRecorder.Builder()
+            .setQualitySelector(QualitySelector.from(q, FallbackStrategy.lowerQualityOrHigherThan(q)))
+            .build()
+        val b = VideoCapture.Builder(rec)
+        val fps = info.supportedFrameRateRanges.firstOrNull { it.lower == config.fps && it.upper == config.fps }
+            ?: info.supportedFrameRateRanges.filter { it.upper == config.fps }.maxByOrNull { it.lower }
+        if (fps != null) b.setTargetFrameRate(Range(fps.lower, fps.upper))
+        if (config.stabilization && CxRecorder.getVideoCapabilities(info).isStabilizationSupported) {
+            b.setVideoStabilizationEnabled(true)
+        }
+        val vc = b.build()
+        p.unbindAll()
+        p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, vc)
+        owner.resume()
+        capture = vc
+        surface?.let { preview.surfaceProvider = it }
+    }
+
+    /**
+     * Heat (SEVERE during 4K): close the current part and continue in 1080p in the next part,
+     * the same way the 4 GB split continues in a new file. [onFirstFrame] reports the new part.
+     */
+    fun switchTo1080p() { main.post {
+        val r = recording ?: return@post
+        if (stopping || cfg?.resolution != VideoResolution.P2160) return@post
+        switchTo1080 = true
+        r.stop()
+    } }
+
+    /** Heat (CRITICAL): stop the video for good; [Listener.onVideoStopped] gets [reason]. Logging goes on. */
+    fun stopVideo(reason: String) { main.post {
+        if (stopping) return@post
+        val r = recording
+        heatStop = reason
+        if (r != null) r.stop() else if (capture != null) { release(); listener.onVideoStopped(reason) }
     } }
 
     @SuppressLint("MissingPermission")
@@ -165,6 +190,21 @@ internal class VideoCamera(private val context: Context, private val listener: L
                 when {
                     stopping -> finish()
                     err == VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED -> startPart()
+                    heatStop != null -> {
+                        listener.onVideoStopped(heatStop!!)
+                        release()
+                    }
+                    switchTo1080 -> {
+                        switchTo1080 = false
+                        val c = cfg!!.copy(resolution = VideoResolution.P1080)
+                        cfg = c
+                        val p = provider
+                        runCatching { bindVideo(p!!, c); startPart() }.onFailure {
+                            Log.e(TAG, "1080p switch", it)
+                            listener.onVideoStopped("Video couldn't switch to 1080p: ${it.message ?: it.javaClass.simpleName}")
+                            release()
+                        }
+                    }
                     else -> {
                         listener.onVideoStopped(reason(err, e.cause))
                         release()
