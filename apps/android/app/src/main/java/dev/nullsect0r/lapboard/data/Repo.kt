@@ -196,7 +196,11 @@ class Repo private constructor(context: Context) {
                 api.deleteSession(id)
                 null
             } catch (e: ApiError) {
-                if (e.code == 404 || e.code == 405) "The server can't delete from the phone yet. Delete it on the website." else "Server: ${e.message}"
+                when {
+                    e.code == 404 && e.message == "not found" -> null // the route's own 404: already gone from the server
+                    e.code == 404 || e.code == 405 -> "The server can't delete from the phone yet. Delete it on the website."
+                    else -> "Server: ${e.message}"
+                }
             } catch (e: IOException) {
                 "Server unreachable, so it's only deleted from the phone."
             }

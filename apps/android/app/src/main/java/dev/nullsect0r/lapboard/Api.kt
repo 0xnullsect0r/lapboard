@@ -144,7 +144,7 @@ class Api(private val server: String, private val token: String = "") {
         }
     }
 
-    /** Not in the device API spec yet: callers report 404/405 as "delete it on the website". */
+    /** DELETE /api/device/sessions/:id. Older servers answer 404/405: callers say "delete it on the website". */
     fun deleteSession(id: String) {
         call(req("/api/device/sessions/${enc(id)}").delete().build())
     }
