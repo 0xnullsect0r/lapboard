@@ -43,8 +43,7 @@ mkdir lapboard && cd lapboard
 curl -fsSLO https://github.com/0xnullsect0r/lapboard/releases/latest/download/docker-compose.yml
 curl -fsSL https://github.com/0xnullsect0r/lapboard/releases/latest/download/default.env.example -o .env
 # edit .env: JWT_SECRET and WORKER_TOKEN (openssl rand -hex 32 each), BIND_ADDR, APP_PORT
-mkdir -p data && chown 1000:1000 data     # web and worker run as uid 1000
-docker compose up -d
+docker compose up -d                      # data lives in the lapboard_data volume
 ```
 
 Point the reverse proxy at `http://<BIND_ADDR>:<APP_PORT>` and serve it over HTTPS (the session

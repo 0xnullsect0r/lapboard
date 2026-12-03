@@ -6,7 +6,7 @@ RUN apt-get update \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 COPY apps/worker/fonts/*.ttf /usr/share/fonts/truetype/fira/
 RUN fc-cache -f && fc-list | grep -q "Fira Sans Condensed"
-RUN useradd -u 1000 -m worker && mkdir -p /scratch && chown worker /scratch
+RUN useradd -u 1000 -m worker && mkdir -p /scratch /data && chown worker /scratch /data
 WORKDIR /app
 COPY apps/worker/lapboard_worker ./lapboard_worker
 ENV PYTHONUNBUFFERED=1 LAPBOARD_URL=http://web:3000 LAPBOARD_DATA=/data WORKER_SCRATCH=/scratch RENDER_ENCODER=libx264

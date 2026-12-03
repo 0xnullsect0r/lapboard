@@ -18,7 +18,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       TZ: ${TZ:-America/Los_Angeles}
     volumes:
-      - ${DATA_PATH:-./data}:/data
+      - data:/data
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${APP_PORT:-3080}:3000"
     networks: [lapboard]
@@ -34,7 +34,7 @@ services:
       RENDER_JOBS: ${RENDER_JOBS:-0}
     cpus: ${WORKER_CPUS:-0}
     volumes:
-      - ${DATA_PATH:-./data}:/data
+      - data:/data
     depends_on:
       web:
         condition: service_healthy
@@ -74,3 +74,9 @@ services:
 
 networks:
   lapboard: {}
+
+# A named volume, not a ./bind path: the updater re-runs compose from inside
+# its own container, where a relative path would resolve somewhere else on
+# the host and hand the new containers an empty folder.
+volumes:
+  data: {}
