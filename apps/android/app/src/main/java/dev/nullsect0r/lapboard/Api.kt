@@ -72,11 +72,19 @@ class Api(private val server: String, private val token: String = "") {
         return out
     }
 
-    data class Started(val session: String, val chunk: Int, val files: List<Triple<String, String, Long>>) // kind, name, received
-
-    fun start(base: String, files: List<Pair<String, Long>>, trackId: Long? = null): Started {
+    /** POST /api/device/uploads body. */
+    fun startBody(base: String, files: List<Pair<String, Long>>, trackId: Long?, mode: String?): JSONObject {
         val body = JSONObject().put("name", base).put("files", JSONArray(files.map { JSONObject().put("name", it.first).put("size", it.second) }))
         if (trackId != null) body.put("trackId", trackId)
+        if (mode != null) body.put("mode", mode)
+        return body
+    }
+
+    data class Started(val session: String, val chunk: Int, val files: List<Triple<String, String, Long>>) // kind, name, received
+
+    /** [mode]: the recording mode (`circuit`, `segment`, `drag`, `trail`, `raw`); null for TrackAddict imports. */
+    fun start(base: String, files: List<Pair<String, Long>>, trackId: Long? = null, mode: String? = null): Started {
+        val body = startBody(base, files, trackId, mode)
         val o = call(req("/api/device/uploads").post(body.toString().toRequestBody(json)).build())
         val fs = o.getJSONArray("files")
         return Started(o.getString("session"), o.getInt("chunkSize"), (0 until fs.length()).map { fs.getJSONObject(it).let { f -> Triple(f.getString("kind"), f.getString("name"), f.getLong("received")) } })

@@ -127,7 +127,7 @@ internal fun DragTimerBox(st: RecordingState, now: Long, modifier: Modifier) {
         else -> {
             val last = d?.lastRun
             val q = last?.splits?.get("quarter") ?: last?.splits?.get("eighth")
-            if (q != null) Triple(if (last.splits.containsKey("quarter")) "Last 1/4 mile" else "Last 1/8 mile", DragFmt.time(q.timeS), C.fg)
+            if (q != null) Triple(if (last!!.splits.containsKey("quarter")) "Last 1/4 mile" else "Last 1/8 mile", DragFmt.time(q.timeS), C.fg)
             else Triple("Launch timer", "—", C.dim)
         }
     }

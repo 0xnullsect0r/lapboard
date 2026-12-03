@@ -33,6 +33,10 @@ import androidx.compose.ui.unit.sp
 import dev.nullsect0r.lapboard.data.Fmt
 import dev.nullsect0r.lapboard.data.Repo
 import dev.nullsect0r.lapboard.ui.common.LapRow
+import dev.nullsect0r.lapboard.ui.common.DragRunsTable
+import dev.nullsect0r.lapboard.ui.common.TrailReadouts
+import dev.nullsect0r.lapboard.ui.common.modeOf
+import dev.nullsect0r.lapboard.recorder.RecordMode
 import dev.nullsect0r.lapboard.ui.common.Loaded
 import dev.nullsect0r.lapboard.ui.common.SectorLegend
 import dev.nullsect0r.lapboard.ui.common.rememberSessionData
@@ -71,7 +75,11 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
     LaunchedEffect(id) { repo.rescan() }
 
     val data = (loaded as? Loaded.Ready)?.data
-    val best = data?.bestLap?.timeS ?: s?.bestLapS
+    val mode = s?.let { modeOf(it) }
+    val segment = mode == RecordMode.SEGMENT
+    val untimed = mode == RecordMode.DRAG || mode == RecordMode.TRAIL
+    val noun = if (segment) "Run" else "Lap"
+    val best = if (untimed) null else data?.bestLap?.timeS ?: s?.bestLapS
     val units = repo.prefs.units
 
     val g = gutter()
@@ -86,15 +94,19 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
                 val land = isLandscape()
                 ReadoutStrip {
                     val rest: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-                        Readout("Timed laps", (data?.timedLaps?.size ?: s!!.laps).toString(), Modifier.weight(1f), size = 24)
+                        when (mode) {
+                            RecordMode.DRAG -> Readout("Runs", (data?.dragRuns?.size ?: s!!.laps).toString(), Modifier.weight(1f), size = 24)
+                            RecordMode.TRAIL -> Readout("Distance", data?.let { Fmt.distance(it.distanceM, units) } ?: "—", Modifier.weight(1f), size = 24)
+                            else -> Readout(if (segment) "Timed runs" else "Timed laps", (data?.timedLaps?.size ?: s!!.laps).toString(), Modifier.weight(1f), size = 24)
+                        }
                         Readout("On track", Fmt.clock(s!!.durationS.takeIf { it > 0 } ?: data?.t?.lastOrNull() ?: 0.0), Modifier.weight(1f), size = 24)
                         Readout("Top speed", data?.let { Fmt.speed(it.topSpeedMps, units) + " " + Fmt.speedUnit(units) } ?: "—", Modifier.weight(1f), size = 24)
                     }
                     if (land) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        if (best != null) Readout("Best lap", Fmt.lap(best), Modifier.weight(1.6f), valueColor = Lb.c.pb, size = 40, sub = data?.bestLap?.let { "Lap ${it.num}" })
+                        if (best != null) Readout("Best ${noun.lowercase()}", Fmt.lap(best), Modifier.weight(1.6f), valueColor = Lb.c.pb, size = 40, sub = data?.bestLap?.let { "$noun ${it.num}" })
                         rest()
                     } else {
-                        if (best != null) Readout("Best lap", Fmt.lap(best), valueColor = Lb.c.pb, size = 44, sub = data?.bestLap?.let { "Lap ${it.num}" })
+                        if (best != null) Readout("Best ${noun.lowercase()}", Fmt.lap(best), valueColor = Lb.c.pb, size = 44, sub = data?.bestLap?.let { "$noun ${it.num}" })
                         Row(Modifier.fillMaxWidth(), content = rest)
                     }
                 }
@@ -110,26 +122,36 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(24.dp))
-            Section("Laps") {
+            Section(when (mode) { RecordMode.TRAIL -> "Trail"; RecordMode.DRAG -> "Runs"; else -> "${noun}s" }) {
                 when (val l = loaded) {
                     Loaded.Loading -> Text("Reading the CSV…", color = Lb.c.muted, style = LbType.body)
                     is Loaded.Failed -> Text(l.message, color = Lb.c.crit, style = LbType.body)
                     is Loaded.Ready -> {
                         val d = l.data
                         if (d.error != null) Text(d.error, color = Lb.c.slow, style = LbType.body)
-                        if (d.laps.none { it.num > 0 }) {
-                            if (d.error == null) EmptyState(
-                                if (d.definition == null) "No lap timing for this drive. Pick a track in View session to time it."
-                                else "No laps: the start/finish line was never crossed.",
-                            )
-                        } else {
-                            SectorLegend(Modifier.padding(bottom = 16.dp))
-                            LapTableHeader()
-                            d.laps.forEachIndexed { i, lap ->
-                                if (i > 0) Divider()
-                                LapRow(lap, d.bestLap?.timeS)
+                        when {
+                            mode == RecordMode.DRAG -> {
+                                val runs = d.dragRuns.orEmpty()
+                                if (runs.isEmpty()) EmptyState("No runs. Stop for a second, then launch; a run that ends before 60 ft doesn't count.")
+                                else DragRunsTable(runs, units)
                             }
-                            Divider()
+                            mode == RecordMode.TRAIL -> TrailReadouts(d.trail, d.topSpeedMps, units, isLandscape())
+                            d.laps.none { it.num > 0 } -> if (d.error == null) EmptyState(
+                                when {
+                                    d.definition == null -> "No lap timing for this drive. Pick a track in View session to time it."
+                                    segment -> "No runs: a run starts when you pull away from a stop (or at the start point) and ends at the finish."
+                                    else -> "No laps: the start/finish line was never crossed."
+                                },
+                            )
+                            else -> {
+                                SectorLegend(Modifier.padding(bottom = 16.dp))
+                                LapTableHeader(noun = noun)
+                                d.laps.filter { !segment || it.num > 0 }.forEachIndexed { i, lap ->
+                                    if (i > 0) Divider()
+                                    LapRow(lap, d.bestLap?.timeS, noun = noun)
+                                }
+                                Divider()
+                            }
                         }
                     }
                 }
