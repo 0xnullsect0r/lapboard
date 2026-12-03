@@ -132,6 +132,36 @@ internal class LapSequencer(private val mode: TrackMode, private val nSplits: In
     }
 }
 
+/** Segment with no start point: a run starts on movement (docs/spec/modes.md). */
+internal const val MOVE_STILL_MPS = 1.0
+internal const val MOVE_STILL_S = 2.0
+internal const val MOVE_GO_MPS = 3.0
+
+/**
+ * Start-on-movement for segment definitions without a start point: the first fix with speed
+ * ≥ 3 m/s after at least 2 s at < 1 m/s (2 s from the first to the last slow fix of a stretch).
+ * Only arms while no run is being timed; the start is at that fix's time.
+ */
+internal class MovementStart {
+    private var slowFrom: Double? = null
+    private var armed = false
+
+    /** Feeds one fix (time t s, speed v); returns true when a run starts at t. */
+    fun onFix(t: Double, v: Double, timing: Boolean): Boolean {
+        if (timing) { slowFrom = null; armed = false; return false }
+        if (v < MOVE_STILL_MPS) {
+            val from = slowFrom ?: t.also { slowFrom = it }
+            if (t - from >= MOVE_STILL_S - 1e-9) armed = true
+            return false
+        }
+        slowFrom = null
+        if (armed && v >= MOVE_GO_MPS) { armed = false; return true }
+        return false
+    }
+}
+
+internal fun startsOnMovement(d: TrackDefinition) = d.mode == TrackMode.SEGMENT && d.start == null
+
 /**
  * Watches one timing point on the live fix stream. A visit is a run of straight fix-to-fix
  * segments that touch the point's circle; its pass is the closest approach over the visit,
@@ -191,6 +221,7 @@ private class PointWatcher(val point: TimingPoint, val kind: PointKind, val spli
 internal class LiveTimer(private val definition: TrackDefinition, initialReference: ReferenceLapData?) : Timer {
     private val watchers = timingPoints(definition).map { (p, k, i) -> PointWatcher(p, k, i) }
     private val seq = LapSequencer(definition.mode, definition.splits.size)
+    private val movement = if (startsOnMovement(definition)) MovementStart() else null
 
     private var t0Nanos = 0L
     private var prev: Fix? = null
@@ -215,14 +246,19 @@ internal class LiveTimer(private val definition: TrackDefinition, initialReferen
             prev = fix
             prevT = 0.0
             lapTrace += 0.0 to 0.0
+            movement?.onFix(0.0, fix.speedMps, seq.timing)
             state = snapshot(0.0)
             return emptyList()
         }
         val t = (fix.tNanos - t0Nanos) / 1e9
         if (t <= prevT) return emptyList() // duplicate or out-of-order fix
         val seg = haversine(a.lat, a.lon, fix.lat, fix.lon)
-        val passes = watchers.mapNotNull { it.onSegment(a, fix, prevT, t, odoM, seg) }.sortedWith(passOrder)
+        val found = watchers.mapNotNull { it.onSegment(a, fix, prevT, t, odoM, seg) }.toMutableList()
         odoM += seg
+        // a finish found on this segment closes the run before movement can open the next one
+        val timingAfterPasses = if (found.any { it.kind == PointKind.FINISH }) false else seq.timing
+        if (movement?.onFix(t, fix.speedMps, timingAfterPasses) == true) found += Pass(t, PointKind.START, 0, odoM)
+        val passes = found.sortedWith(passOrder)
         prev = fix
         prevT = t
 

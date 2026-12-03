@@ -34,6 +34,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         if (!prefs.paired) return@withContext Result.failure(workDataOf("error" to "not paired"))
         val base = inputData.getString(KEY_BASE)!!
         val trackId = inputData.getLong(KEY_TRACK, -1L).takeIf { it >= 0 }
+        val mode = inputData.getString(KEY_MODE)
         val arr = JSONArray(inputData.getString(KEY_FILES)!!)
         val files = (0 until arr.length()).map { arr.getJSONObject(it) }.map {
             RecFile(it.getString("name"), it.getLong("size"), 0, it.getString("source"), it.getString("ref"))
@@ -42,7 +43,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val total = files.sumOf { it.size }.coerceAtLeast(1)
         setForeground(foreground(base, 0, total))
         try {
-            val st = api.start(base, files.map { it.name to it.size }, trackId)
+            val st = api.start(base, files.map { it.name to it.size }, trackId, mode)
             var doneOther = 0L
             for ((kind, name, received) in st.files) {
                 val f = files.first { it.name == name }
@@ -113,6 +114,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         const val KEY_SESSION = "session"
         const val KEY_TRACK = "trackId"
         const val KEY_WIFI = "wifiOnly"
+        const val KEY_MODE = "mode"
         const val TAG = "upload"
 
         fun workName(r: Recording) = "upload:${r.id}"
@@ -130,7 +132,10 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             val files = listOfNotNull(s.csvName, s.videoName).map { java.io.File(dir, it) }.filter { it.isFile }
                 .map { RecFile(it.name, it.length(), it.lastModified(), "file", it.absolutePath) }
             if (files.none { it.name.endsWith(".csv", true) }) return
-            enqueue(context, Recording(s.base, files), prefs.includeVideo, wifiOnly, prefs.chargingOnly, s.trackId, replace)
+            // the recorder's mode goes to the server (modes.md); imports and unknown values send none
+            val mode = runCatching { dev.nullsect0r.lapboard.recorder.RecordMode.valueOf(s.mode) }.getOrNull()
+                ?.takeIf { s.appVersion != null }?.let { it.name.lowercase(java.util.Locale.ROOT) }
+            enqueue(context, Recording(s.base, files), prefs.includeVideo, wifiOnly, prefs.chargingOnly, s.trackId, replace, mode)
         }
 
         fun enqueue(
@@ -141,11 +146,12 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             chargingOnly: Boolean = false,
             trackId: Long? = null,
             replace: Boolean = false,
+            mode: String? = null,
         ) {
             val files = r.files.filter { includeVideo || !(it.name.endsWith(".mp4", true) || it.name.endsWith(".mov", true)) }
             val json = JSONArray(files.map { JSONObject().put("name", it.name).put("size", it.size).put("source", it.source).put("ref", it.ref) }).toString()
             val req = OneTimeWorkRequestBuilder<UploadWorker>()
-                .setInputData(workDataOf(KEY_BASE to r.base, KEY_FILES to json, KEY_TRACK to (trackId ?: -1L), KEY_WIFI to wifiOnly))
+                .setInputData(workDataOf(KEY_BASE to r.base, KEY_FILES to json, KEY_TRACK to (trackId ?: -1L), KEY_WIFI to wifiOnly, KEY_MODE to mode))
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)

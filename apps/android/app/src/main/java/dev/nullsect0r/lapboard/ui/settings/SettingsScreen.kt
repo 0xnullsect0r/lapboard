@@ -129,7 +129,7 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
             Group("Recording", "Defaults for the Record tab and the in-car screen.") {
                 ChoiceRow("Units", listOf("mph" to Units.MPH, "km/h" to Units.KMH), p.units) { set { p.units = it } }
                 Divider()
-                ChoiceRow("Default mode", MODES.filter { it.third == null }.map { it.second to it.first.name }, p.defaultMode) { set { p.defaultMode = it } }
+                ChoiceRow("Default mode", MODES.filter { it.third == null }.map { it.second to it.first.name }, p.defaultMode, fill = true) { set { p.defaultMode = it } }
                 Divider()
                 ToggleRow("Pick the nearest track", p.autoDetectTrack, { v -> set { p.autoDetectTrack = v } }, "Within 2 km of its start/finish when you start.")
                 Divider()

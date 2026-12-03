@@ -195,7 +195,24 @@ internal fun analyzeSession(fixes: List<Fix>, definition: TrackDefinition?): Ses
 
     val passes = timingPoints(definition).flatMap { (p, k, i) -> offlinePasses(path, p, k, i) }.sortedWith(passOrder)
     val seq = LapSequencer(definition.mode, definition.splits.size)
-    passes.forEach { seq.onPass(it) }
+    if (startsOnMovement(definition)) {
+        // runs open on movement: walk the fixes, letting the point passes before each fix land first
+        val movement = MovementStart()
+        val sorted = fixes.sortedBy { it.tNanos }
+        val t0 = sorted.first().tNanos
+        var i = 0
+        var lastT = Double.NEGATIVE_INFINITY
+        for (f in sorted) {
+            val t = (f.tNanos - t0) / 1e9
+            if (t <= lastT) continue
+            lastT = t
+            while (i < passes.size && passes[i].t <= t) seq.onPass(passes[i++])
+            if (movement.onFix(t, f.speedMps, seq.timing)) seq.onPass(Pass(t, PointKind.START, 0))
+        }
+        while (i < passes.size) seq.onPass(passes[i++])
+    } else {
+        passes.forEach { seq.onPass(it) }
+    }
 
     val nums = seq.lapStarts.keys.sorted()
     val laps = nums.mapIndexed { idx, num ->

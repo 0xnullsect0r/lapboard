@@ -97,11 +97,20 @@ import dev.nullsect0r.lapboard.ui.tracks.TrackPickerSheet
 /** Modes in picker order with the reason a mode is off in this release (null = available). */
 val MODES: List<Triple<RecordMode, String, String?>> = listOf(
     Triple(RecordMode.CIRCUIT, "Circuit", null),
-    Triple(RecordMode.SEGMENT, "Point to point", "Coming in a later update"),
-    Triple(RecordMode.DRAG, "Drag", "Coming in a later update"),
-    Triple(RecordMode.TRAIL, "Trail", "Coming in a later update"),
+    Triple(RecordMode.SEGMENT, "Point to point", null),
+    Triple(RecordMode.DRAG, "Drag", null),
+    Triple(RecordMode.TRAIL, "Trail", null),
     Triple(RecordMode.RAW, "Raw", null),
 )
+
+/** One line under the mode picker: what the mode times. */
+fun modeHint(mode: RecordMode): String = when (mode) {
+    RecordMode.CIRCUIT -> "Laps at the start/finish line, with splits and a live delta."
+    RecordMode.SEGMENT -> "Runs from a start to a finish. With no start point, a run starts when you pull away from a stop."
+    RecordMode.DRAG -> "Stop for a second, then launch: 60 ft to 1/4 mile times, trap speeds, 0-60."
+    RecordMode.TRAIL -> "Pitch and roll from the phone's mount, speed, altitude and climb. Keep still for 2 s at the start."
+    RecordMode.RAW -> "GPS, sensors and video with no timing."
+}
 
 @Composable
 fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () -> Unit) {
@@ -206,23 +215,26 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val modeName = MODES.first { it.first == mode }.second
     val available = MODES.filter { it.third == null }
-    val later = MODES.filter { it.third != null }
 
     val modeSection: @Composable () -> Unit = {
         Section("Mode") {
-            Segmented(available.map { it.second to it.first }, mode, { mode = it; modeNote = null }, Modifier.fillMaxWidth(), equalWidth = true)
+            Segmented(available.map { it.second to it.first }, mode, { mode = it; modeNote = null }, Modifier.fillMaxWidth(), compact = true, equalWidth = true, wrap = true)
             Spacer(Modifier.height(8.dp))
-            Text(
-                modeNote ?: (later.joinToString(", ") { it.second.lowercase() }.replaceFirstChar { it.uppercase() } + ": coming in a later update."),
-                color = Lb.c.muted, style = LbType.bodySmall,
-            )
+            Text(modeNote ?: modeHint(mode), color = Lb.c.muted, style = LbType.bodySmall)
         }
     }
 
     val trackSection: @Composable () -> Unit = {
         if (timed) TrackSection(picked, auto, nearest == null && auto, tapAtLine, prefs.units, onAuto = { auto = it }, onChange = { picker = true }, onOpenTracks = onOpenTracks)
-        else Section("Track", note = "Not timed") {
-            Text("Raw logs GPS, sensors and video with no lap timing. Pick a track later in the session to time it.", color = Lb.c.muted, style = LbType.body)
+        else Section("Track", note = "Not needed") {
+            Text(
+                when (mode) {
+                    RecordMode.DRAG -> "Drag timing needs no track: each run starts from a stop and is measured by distance. Any straight, legal place to launch works."
+                    RecordMode.TRAIL -> "Trail logs your path with no lap timing. Mount the phone, then keep the vehicle still for 2 s after Start so the level can be captured."
+                    else -> "Raw logs GPS, sensors and video with no lap timing. Pick a track later in the session to time it."
+                },
+                color = Lb.c.muted, style = LbType.body,
+            )
         }
     }
 

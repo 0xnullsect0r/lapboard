@@ -50,7 +50,12 @@ data class SessionEntity(
     val serverBestLapS: Double? = null,
     val serverCheckedAt: Long = 0,
 ) {
-    val displayTrack: String get() = trackName?.takeIf { it.isNotBlank() } ?: if (mode == "RAW") "Drive" else "No track"
+    val displayTrack: String get() = trackName?.takeIf { it.isNotBlank() } ?: when (mode) {
+        "RAW" -> "Drive"
+        "DRAG" -> "Drag runs"
+        "TRAIL" -> "Trail drive"
+        else -> "No track"
+    }
     val warningList: List<String> get() = warnings.lines().filter { it.isNotBlank() }
 }
 

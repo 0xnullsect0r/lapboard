@@ -4,6 +4,9 @@ import android.content.Context
 import dev.nullsect0r.lapboard.core.Core
 import dev.nullsect0r.lapboard.core.CsvHeader
 import dev.nullsect0r.lapboard.core.CsvWriter
+import dev.nullsect0r.lapboard.core.DragRun
+import dev.nullsect0r.lapboard.core.DragSplit
+import dev.nullsect0r.lapboard.core.TrailSummary
 import dev.nullsect0r.lapboard.core.TrackDefinition
 import org.json.JSONArray
 import org.json.JSONObject
@@ -56,6 +59,8 @@ object SessionStore {
         interrupted = o.optBoolean("interrupted", false),
         warnings = o.optJSONArray("warnings")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
         appVersion = o.optString("appVersion", ""),
+        dragRuns = o.optJSONObject("drag")?.optJSONArray("runs")?.let { ModeJson.runs(it) },
+        trail = o.optJSONObject("trail")?.let { ModeJson.trail(it) },
     )
 
     /**
@@ -77,6 +82,8 @@ object SessionStore {
         o.put("interrupted", meta.interrupted)
         o.put("warnings", JSONArray(meta.warnings))
         o.put("appVersion", meta.appVersion)
+        meta.dragRuns?.let { o.put("drag", JSONObject().put("runs", ModeJson.runsJson(it))) }
+        meta.trail?.let { o.put("trail", ModeJson.trailJson(it)) }
         for ((k, v) in extra) o.put(k, v ?: JSONObject.NULL)
         val tmp = File(dir, "$META_FILE.tmp")
         tmp.writeText(o.toString(1))
@@ -154,7 +161,10 @@ object SessionStore {
         tmp.bufferedWriter().use { w ->
             csv.bufferedReader().use { r ->
                 var i = 0
-                generateSequence { r.readLine() }.forEach { l -> w.write(l); w.write("\n"); if (i++ == 0) w.write(line) }
+                // after the RaceRender Data line and the "# Lapboard Mode:" line that follows it
+                val lines = generateSequence { r.readLine() }.toList()
+                val at = if (lines.getOrNull(1)?.startsWith("# Lapboard Mode:") == true) 2 else 1
+                lines.forEach { l -> if (i++ == at) w.write(line); w.write(l); w.write("\n") }
             }
         }
         if (!tmp.renameTo(csv)) tmp.delete()
@@ -206,4 +216,50 @@ internal fun csvHeaderText(header: CsvHeader): String {
 internal fun definitionJson(d: TrackDefinition?): JSONObject? = d?.let {
     JSONObject().put("lat", it.finish.lat).put("lon", it.finish.lon).put("radiusM", it.finish.radiusM)
         .put("headingDeg", it.finish.headingDeg ?: JSONObject.NULL)
+}
+
+/**
+ * Drag runs and the trail summary in the shape modes.md gives the server's `sessions.meta`:
+ * `drag: { runs: [{ run, t0S, splits: {key: {timeS, speedMps}}, speedSplits: {key: timeS}, vmaxMps, distanceM }] }`
+ * and `trail: { maxPitchDeg, minPitchDeg, maxRollDeg, minRollDeg, climbM, descentM }`.
+ */
+object ModeJson {
+    fun runsJson(runs: List<DragRun>): JSONArray = JSONArray().also { a ->
+        for (r in runs) {
+            val splits = JSONObject()
+            r.splits.forEach { (k, v) -> splits.put(k, JSONObject().put("timeS", v.timeS).put("speedMps", v.speedMps)) }
+            val speeds = JSONObject()
+            r.speedSplits.forEach { (k, v) -> speeds.put(k, v) }
+            a.put(
+                JSONObject().put("run", r.run).put("t0S", r.t0S).put("splits", splits).put("speedSplits", speeds)
+                    .put("vmaxMps", r.vmaxMps).put("distanceM", r.distanceM),
+            )
+        }
+    }
+
+    fun runs(a: JSONArray): List<DragRun> = (0 until a.length()).mapNotNull { i ->
+        runCatching {
+            val o = a.getJSONObject(i)
+            val sp = o.optJSONObject("splits") ?: JSONObject()
+            val ss = o.optJSONObject("speedSplits") ?: JSONObject()
+            DragRun(
+                run = o.getInt("run"),
+                t0S = o.optDouble("t0S", 0.0),
+                splits = sp.keys().asSequence().associateWith { k -> sp.getJSONObject(k).let { DragSplit(it.getDouble("timeS"), it.getDouble("speedMps")) } },
+                speedSplits = ss.keys().asSequence().associateWith { k -> ss.getDouble(k) },
+                vmaxMps = o.optDouble("vmaxMps", 0.0),
+                distanceM = o.optDouble("distanceM", 0.0),
+            )
+        }.getOrNull()
+    }
+
+    fun trailJson(t: TrailSummary): JSONObject = JSONObject()
+        .put("maxPitchDeg", t.maxPitchDeg ?: JSONObject.NULL).put("minPitchDeg", t.minPitchDeg ?: JSONObject.NULL)
+        .put("maxRollDeg", t.maxRollDeg ?: JSONObject.NULL).put("minRollDeg", t.minRollDeg ?: JSONObject.NULL)
+        .put("climbM", t.climbM).put("descentM", t.descentM)
+
+    fun trail(o: JSONObject): TrailSummary {
+        fun d(k: String) = if (!o.has(k) || o.isNull(k)) null else o.optDouble(k).takeUnless { it.isNaN() }
+        return TrailSummary(d("maxPitchDeg"), d("minPitchDeg"), d("maxRollDeg"), d("minRollDeg"), d("climbM") ?: 0.0, d("descentM") ?: 0.0)
+    }
 }

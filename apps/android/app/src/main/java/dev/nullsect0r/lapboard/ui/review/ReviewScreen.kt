@@ -51,6 +51,10 @@ import dev.nullsect0r.lapboard.data.SessionData
 import dev.nullsect0r.lapboard.data.SessionEntity
 import dev.nullsect0r.lapboard.data.Units
 import dev.nullsect0r.lapboard.ui.common.LapRow
+import dev.nullsect0r.lapboard.ui.common.DragRunsTable
+import dev.nullsect0r.lapboard.ui.common.TrailReadouts
+import dev.nullsect0r.lapboard.ui.common.modeOf
+import dev.nullsect0r.lapboard.recorder.RecordMode
 import dev.nullsect0r.lapboard.ui.common.LbMap
 import dev.nullsect0r.lapboard.ui.common.Loaded
 import dev.nullsect0r.lapboard.ui.common.MapPoint
@@ -132,6 +136,7 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
     val lapB = data?.laps?.firstOrNull { it.num == selB }
 
     val cur = s
+    val tabs = listOf(when (cur?.let { modeOf(it) }) { RecordMode.SEGMENT, RecordMode.DRAG -> "Runs"; RecordMode.TRAIL -> "Trail"; else -> "Laps" }) + TABS.drop(1)
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val chip = cur?.let { SessionsLogic.chip(it, jobs[it.id], repo.prefs.includeVideo) }
     val action: @Composable () -> Unit = {
@@ -165,7 +170,7 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
                     Text(cur?.title ?: cur?.displayTrack ?: "Session", color = Lb.c.fg, style = LbType.heading(18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (cur != null) Text("${Fmt.date(cur.startedAt)} · ${Fmt.time(cur.startedAt)}", color = Lb.c.muted, style = LbType.bodySmall, maxLines = 1)
                 }
-                Box(Modifier.weight(1.4f)) { LbTabs(TABS, tab, { tab = it }, rule = false) }
+                Box(Modifier.weight(1.4f)) { LbTabs(tabs, tab, { tab = it }, rule = false) }
                 if (chip != null) StateChip(chip.label, chip.tone, Modifier.padding(horizontal = 12.dp).widthIn(max = 160.dp))
                 action()
                 more()
@@ -178,7 +183,7 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
                 onBack = onBack,
                 actions = { more() },
             )
-            LbTabs(TABS, tab, { tab = it })
+            LbTabs(tabs, tab, { tab = it })
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val l = loaded) {
@@ -238,25 +243,32 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
 @Composable
 private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int) -> Unit, onB: (Int) -> Unit, onVideo: (LapView) -> Unit) {
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    if (data.mode == RecordMode.DRAG || data.mode == RecordMode.TRAIL) {
+        ModeTab(data, units, landscape)
+        return
+    }
+    val segment = data.mode == RecordMode.SEGMENT
+    val noun = if (segment) "Run" else "Lap"
+    val nounL = noun.lowercase()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp)) {
         ReadoutStrip(topRule = false) {
             val best = data.bestLap
             val theo = data.theoreticalS
             if (landscape) {
                 Row(Modifier.fillMaxWidth()) {
-                    Readout("Best lap", Fmt.lap(best?.timeS), Modifier.weight(1.3f), valueColor = if (best != null) Lb.c.pb else Lb.c.dim, size = 34, sub = best?.let { "Lap ${it.num}" })
+                    Readout("Best $nounL", Fmt.lap(best?.timeS), Modifier.weight(1.3f), valueColor = if (best != null) Lb.c.pb else Lb.c.dim, size = 34, sub = best?.let { "$noun ${it.num}" })
                     Readout("Theoretical best", Fmt.lap(theo), Modifier.weight(1.3f), size = 34, sub = if (theo != null && best?.timeS != null) "${Fmt.delta(theo - best.timeS!!, 3)} · best sectors summed" else "Needs every sector timed")
-                    Readout("Timed laps", data.timedLaps.size.toString(), Modifier.weight(0.8f), size = 24)
+                    Readout("Timed ${nounL}s", data.timedLaps.size.toString(), Modifier.weight(0.8f), size = 24)
                     Readout("Distance", Fmt.distance(data.distanceM, units), Modifier.weight(0.8f), size = 24)
                     Readout("Top speed", Fmt.speed(data.topSpeedMps, units) + " " + Fmt.speedUnit(units), Modifier.weight(1f), size = 24)
                 }
             } else {
                 Row(Modifier.fillMaxWidth()) {
-                    Readout("Best lap", Fmt.lap(best?.timeS), Modifier.weight(1f), valueColor = if (best != null) Lb.c.pb else Lb.c.dim, size = 34, sub = best?.let { "Lap ${it.num}" })
+                    Readout("Best $nounL", Fmt.lap(best?.timeS), Modifier.weight(1f), valueColor = if (best != null) Lb.c.pb else Lb.c.dim, size = 34, sub = best?.let { "$noun ${it.num}" })
                     Readout("Theoretical best", Fmt.lap(theo), Modifier.weight(1f), size = 34, sub = if (theo != null && best?.timeS != null) "${Fmt.delta(theo - best.timeS!!, 3)} · best sectors" else "Needs every sector")
                 }
                 Row(Modifier.fillMaxWidth()) {
-                    Readout("Timed laps", data.timedLaps.size.toString(), Modifier.weight(1f), size = 22)
+                    Readout("Timed ${nounL}s", data.timedLaps.size.toString(), Modifier.weight(1f), size = 22)
                     Readout("Distance", Fmt.distance(data.distanceM, units), Modifier.weight(1f), size = 22)
                     Readout("Top speed", Fmt.speed(data.topSpeedMps, units) + " " + Fmt.speedUnit(units), Modifier.weight(1f), size = 22)
                 }
@@ -264,22 +276,22 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
         }
         if (data.error != null) Note(data.error, Tone.SLOW, Modifier.padding(horizontal = gutter(), vertical = 12.dp))
         Spacer(Modifier.height(28.dp))
-        Section("Laps") {
+        Section("${noun}s") {
             SectorLegend()
             Spacer(Modifier.height(6.dp))
-            Text("Tap a lap to make it A, hold to make it B. A and B drive the map and graphs.", color = Lb.c.muted, style = LbType.bodySmall)
+            Text("Tap a $nounL to make it A, hold to make it B. A and B drive the map and graphs.", color = Lb.c.muted, style = LbType.bodySmall)
             Spacer(Modifier.height(16.dp))
-            if (data.laps.isEmpty()) {
+            if (data.laps.isEmpty() || (segment && data.laps.none { it.num > 0 })) {
                 EmptyState(
                     if (data.definition == null) "No timing points for this session: choose a track (⋮ → Change track) to time laps."
-                    else "No laps: the start/finish line was never crossed.",
+                    else if (segment) "No runs: a run starts when you pull away from a stop (or at the start point) and ends at the finish." else "No laps: the start/finish line was never crossed.",
                 )
             } else {
-                LapTableHeader(marks = true)
-                data.laps.forEachIndexed { i, lap ->
+                LapTableHeader(marks = true, noun = noun)
+                data.laps.filter { !segment || it.num > 0 }.forEachIndexed { i, lap ->
                     if (i > 0) Divider()
                     LapRow(
-                        lap, data.bestLap?.timeS,
+                        lap, data.bestLap?.timeS, noun = noun,
                         mark = when (lap.num) {
                             a -> "A"
                             b -> "B"
@@ -411,4 +423,39 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String
         confirmButton = { DialogAction("Save", { onSave(t) }) },
         dismissButton = { DialogAction("Cancel", onDismiss, color = Lb.c.muted) },
     )
+}
+
+/** First tab for drag and trail sessions: the runs table or the trail readouts, plus distance and top speed. */
+@Composable
+private fun ModeTab(data: SessionData, units: Units, landscape: Boolean) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp)) {
+        if (data.mode == RecordMode.DRAG) {
+            val runs = data.dragRuns.orEmpty()
+            ReadoutStrip(topRule = false) {
+                Row(Modifier.fillMaxWidth()) {
+                    val q = runs.mapNotNull { it.splits["quarter"]?.timeS }.minOrNull()
+                    val e = runs.mapNotNull { it.splits["eighth"]?.timeS }.minOrNull()
+                    Readout("Best 1/4 mile", dev.nullsect0r.lapboard.data.DragFmt.time(q), Modifier.weight(1.2f), valueColor = if (q != null) Lb.c.pb else Lb.c.dim, size = 30)
+                    Readout("Best 1/8 mile", dev.nullsect0r.lapboard.data.DragFmt.time(e), Modifier.weight(1.2f), valueColor = if (e != null) Lb.c.pb else Lb.c.dim, size = 30)
+                    Readout("Runs", runs.size.toString(), Modifier.weight(0.8f), size = 24)
+                    if (landscape) Readout("Top speed", Fmt.speed(data.topSpeedMps, units) + " " + Fmt.speedUnit(units), Modifier.weight(1f), size = 24)
+                }
+            }
+            if (data.error != null) Note(data.error, Tone.SLOW, Modifier.padding(horizontal = gutter(), vertical = 12.dp))
+            Spacer(Modifier.height(28.dp))
+            Section("Runs") {
+                if (runs.isEmpty()) EmptyState("No runs. A run starts from a stop of at least a second and counts once it passes 60 ft.")
+                else DragRunsTable(runs, units)
+            }
+        } else {
+            Spacer(Modifier.height(8.dp))
+            Section("Trail") {
+                if (data.trail == null) Text("This session has no attitude summary (recorded without the accelerometer, or by an older app).", color = Lb.c.muted, style = LbType.bodySmall)
+                TrailReadouts(data.trail, data.topSpeedMps, units, landscape)
+                Spacer(Modifier.height(12.dp))
+                Text("Angles are relative to the level captured while you stood still at the start. Distance " + Fmt.distance(data.distanceM, units) + ".",
+                    color = Lb.c.muted, style = LbType.bodySmall)
+            }
+        }
+    }
 }

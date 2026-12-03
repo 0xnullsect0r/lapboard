@@ -47,10 +47,10 @@ private val MARK_COL = 28.dp
 
 /** Column heads for the lap table: Lap · Time · Gap, over a strong rule. */
 @Composable
-fun LapTableHeader(modifier: Modifier = Modifier, marks: Boolean = false) {
+fun LapTableHeader(modifier: Modifier = Modifier, marks: Boolean = false, noun: String = "Lap") {
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LabelText("Lap", Modifier.width(LAP_COL))
+            LabelText(noun, Modifier.width(LAP_COL))
             LabelText("Time", Modifier.weight(1f))
             Text("Gap", color = Lb.c.muted, style = LbType.label, textAlign = TextAlign.End, modifier = Modifier.width(GAP_COL))
             if (marks) Spacer(Modifier.width(MARK_COL + 8.dp))
@@ -66,7 +66,7 @@ fun LapTableHeader(modifier: Modifier = Modifier, marks: Boolean = false) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun LapRow(lap: LapView, bestS: Double?, modifier: Modifier = Modifier, mark: String? = null, markColor: Color = Lb.c.accent, markColumn: Boolean = false, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
+fun LapRow(lap: LapView, bestS: Double?, modifier: Modifier = Modifier, noun: String = "Lap", mark: String? = null, markColor: Color = Lb.c.accent, markColumn: Boolean = false, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
     val c = Lb.c
     val out = lap.num == 0
     Column(
@@ -78,12 +78,12 @@ fun LapRow(lap: LapView, bestS: Double?, modifier: Modifier = Modifier, mark: St
             .padding(start = if (mark != null) 10.dp else 0.dp, top = 10.dp, bottom = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (out) "Out" else "Lap ${lap.num}", color = c.muted, style = LbType.bodySmall, modifier = Modifier.width(LAP_COL - if (mark != null) 10.dp else 0.dp))
+            Text(if (out) "Out" else "$noun ${lap.num}", color = c.muted, style = LbType.bodySmall, modifier = Modifier.width(LAP_COL - if (mark != null) 10.dp else 0.dp))
             Text(
                 when {
                     lap.timeS != null -> Fmt.lap(lap.timeS)
                     out -> "—"
-                    else -> "In lap"
+                    else -> if (noun == "Lap") "In lap" else "Not finished"
                 },
                 color = when {
                     lap.timeS == null -> c.muted

@@ -339,7 +339,11 @@ fun SessionRow(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val bits = listOfNotNull(
-                        if (s.laps > 0) "${s.laps} lap${if (s.laps == 1) "" else "s"}" else "No laps",
+                        when (s.mode) {
+                            "TRAIL" -> "Trail"
+                            "SEGMENT", "DRAG" -> if (s.laps > 0) "${s.laps} run${if (s.laps == 1) "" else "s"}" else "No runs"
+                            else -> if (s.laps > 0) "${s.laps} lap${if (s.laps == 1) "" else "s"}" else "No laps"
+                        },
                         if (s.durationS > 0) Fmt.duration(s.durationS) else null,
                         if (!s.hasVideo) "no video" else "video",
                     )

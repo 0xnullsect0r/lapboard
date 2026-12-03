@@ -31,6 +31,13 @@ internal class SensorHub(context: Context) : SensorEventListener {
 
     @Volatile var pressureHpa: Float? = null; private set
 
+    /**
+     * Every accelerometer sample, on the sensor handler's thread: time (elapsedRealtimeNanos), the
+     * raw reading (device axes, m/s², gravity included) and the unsmoothed linear acceleration in
+     * the car frame (lateral, longitudinal, vertical; m/s², gravity removed). For drag and trail.
+     */
+    var onSample: ((Long, Float, Float, Float, Float, Float, Float) -> Unit)? = null
+
     fun start(handler: Handler) {
         sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
         sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler) }
@@ -83,6 +90,7 @@ internal class SensorHub(context: Context) : SensorEventListener {
         val k = if (smoothT == 0L) 1f else 1f - exp(-((t - smoothT).coerceIn(0, 200_000_000) / 1e9 / 0.25)).toFloat()
         smoothT = t
         smooth[0] += (lat - smooth[0]) * k; smooth[1] += (lon - smooth[1]) * k; smooth[2] += (vert - smooth[2]) * k
+        onSample?.invoke(t, ax, ay, az, lat * g, lon * g, vert * g)
         hasAccel = true
     }
 

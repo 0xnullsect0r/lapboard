@@ -16,7 +16,11 @@ import dev.nullsect0r.lapboard.core.Core
 import dev.nullsect0r.lapboard.core.CsvHeader
 import dev.nullsect0r.lapboard.core.CsvRow
 import dev.nullsect0r.lapboard.core.CsvWriter
+import dev.nullsect0r.lapboard.core.DragEvent
+import dev.nullsect0r.lapboard.core.DragTimer
 import dev.nullsect0r.lapboard.core.Fix
+import dev.nullsect0r.lapboard.core.Imu
+import dev.nullsect0r.lapboard.core.TrailTracker
 import dev.nullsect0r.lapboard.core.LiveState
 import dev.nullsect0r.lapboard.core.Timer
 import dev.nullsect0r.lapboard.core.TimingEvent
@@ -86,9 +90,14 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
     ) {
         var t0: Long? = null
         var timer: Timer? = null
-        var definition: TrackDefinition? = config.track?.definition
+        var definition: TrackDefinition? = timingDefinition(config.mode, config.track?.definition)
         var markedFinish: TimingPoint? = null
         val recentFixes = ArrayDeque<Fix>()
+        /** Every fix of the session (capped), so a tap-at-line segment can replay from its start. */
+        val allFixes = ArrayList<Fix>()
+        var drag: DragTimer? = null
+        var trail: TrailTracker? = null
+        val dragEvents = ArrayList<Pair<Long, DragEvent>>()
         val pending = ArrayList<PendingRow>()
         var lastWrittenT = -1.0
         var lastWrittenFix: Fix? = null
@@ -167,17 +176,22 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             val dir = SessionStore.dir(app, id).apply { mkdirs() }
             val trackName = config.track?.name
             val base = SessionStore.baseName(startUtc, trackName, null)
-            val header = CsvHeader(BuildConfig.VERSION_NAME, Build.VERSION.RELEASE, deviceName(), config.track?.definition)
+            val header = CsvHeader(BuildConfig.VERSION_NAME, Build.VERSION.RELEASE, deviceName(),
+                timingDefinition(config.mode, config.track?.definition), mode = config.mode.wire)
             val out = OutputStreamWriter(FileOutputStream(File(dir, "$base.csv")), Charsets.UTF_8).buffered(64 * 1024)
             val ss = Session(config, id, dir, base, startUtc, startNanos, header, openCsvWriter(out, header))
             s = ss
             ss.definition?.let { d ->
-                if (config.mode == RecordMode.CIRCUIT || config.mode == RecordMode.SEGMENT) {
-                    ss.timer = runCatching { Core.liveTimer(d, null) }.getOrElse {
-                        ss.warnings += "Live lap timing isn't available in this build"; null
-                    }
+                ss.timer = runCatching { Core.liveTimer(d, null) }.getOrElse {
+                    ss.warnings += "Live lap timing isn't available in this build"; null
                 }
             }
+            when (config.mode) {
+                RecordMode.DRAG -> ss.drag = Core.dragTimer(startNanos)
+                RecordMode.TRAIL -> ss.trail = Core.trailTracker()
+                else -> Unit
+            }
+            sensors.onSample = if (ss.drag != null || ss.trail != null) { t, ax, ay, az, lx, ly, lz -> onSample(t, ax, ay, az, lx, ly, lz) } else null
             writeMeta(ss, recording = true)
             openPhase5(ss)
 
@@ -212,6 +226,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         s = null
         h.removeCallbacks(tick)
         sensors.stop()
+        sensors.onSample = null
         ss?.alerts?.shutdown()
         if (ss != null) {
             runCatching { ss.writer.close() }
@@ -231,6 +246,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         val ss = s ?: return
         h.removeCallbacks(tick)
         sensors.stop()
+        sensors.onSample = null
         ss.alerts?.shutdown()
         drain(Long.MAX_VALUE, ss)
         runCatching { ss.writer.flush(); ss.writer.close() }
@@ -280,11 +296,15 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
     private fun writeMeta(ss: Session, recording: Boolean, durationS: Double? = null) {
         val dur = durationS ?: ss.t0?.let { (SystemClock.elapsedRealtimeNanos() - it) / 1e9 } ?: 0.0
         val hasVideo = ss.videoFiles.any { File(ss.dir, it.first).length() > 0 }
+        // drag runs are timed from the recording start; the CSV counts from t0 (first video frame)
+        val shift = (ss.startNanos - (ss.t0 ?: ss.startNanos)) / 1e9
+        val runs = ss.drag?.runs?.map { it.copy(t0S = it.t0S + shift) }
         val meta = SessionMeta(
             id = ss.id, base = ss.base, startedAtUtcMillis = ss.startUtcMillis, durationS = dur,
             mode = ss.config.mode, trackId = ss.config.track?.id, trackName = ss.config.track?.name,
-            laps = ss.laps, bestLapS = ss.best, hasVideo = hasVideo, interrupted = false,
+            laps = runs?.size ?: ss.laps, bestLapS = ss.best, hasVideo = hasVideo, interrupted = false,
             warnings = ss.warnings.toList(), appVersion = BuildConfig.VERSION_NAME,
+            dragRuns = runs, trail = ss.trail?.summary(),
         )
         val files = JSONArray()
         ss.videoFiles.forEach { (f, t) -> files.put(JSONObject().put("file", f).put("startS", t)) }
@@ -328,21 +348,52 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
 
         ss.recentFixes.addLast(fix)
         while (ss.recentFixes.size > 4) ss.recentFixes.removeFirst()
+        if (ss.config.mode == RecordMode.SEGMENT && ss.allFixes.size < MAX_REPLAY_FIXES) ss.allFixes += fix
         ss.timer?.let { t ->
             val evs = runCatching { t.onFix(fix) }.getOrElse { Log.w(TAG, "timer", it); emptyList() }
             onEvents(ss, evs, now)
             ss.live = t.state
         }
+        ss.drag?.let { d ->
+            val evs = runCatching { d.onFix(fix) }.getOrElse { Log.w(TAG, "drag", it); emptyList() }
+            evs.forEach { e ->
+                ss.dragEvents += now to e
+                // Phase 5 alerts: a beep (and the time, if spoken) per distance split and at 0-60
+                when (e) {
+                    is DragEvent.Split -> Alerts.dragSplit(e.key, e.timeS, e.speedMps)
+                    is DragEvent.SpeedSplit -> if (e.key == "0-60mph") Alerts.dragSplit(e.key, e.timeS, null)
+                    else -> Unit
+                }
+            }
+            while (ss.dragEvents.size > 20) ss.dragEvents.removeAt(0)
+        }
+        ss.trail?.let { runCatching { it.onFix(fix) } }
         queueRow(ss, fix.tNanos, fix)
-        _state.update { it.copy(gps = gps, live = ss.live, recentEvents = ss.events.toList()) }
+        _state.update {
+            it.copy(gps = gps, live = ss.live, recentEvents = ss.events.toList(),
+                drag = ss.drag?.let { d -> DragLive(d.state, d.runs, ss.dragEvents.toList()) },
+                trail = ss.trail?.let { tr -> TrailLive(tr.state) } ?: it.trail)
+        }
         if (ss.autoStop?.onFix(fix, ss.definition?.finish) == true) autoStopNow(ss)
+    }
+
+    /** Accelerometer samples (data thread) for the drag and trail engines. */
+    private fun onSample(t: Long, ax: Float, ay: Float, az: Float, lx: Float, ly: Float, lz: Float) {
+        val ss = s ?: return
+        ss.drag?.let { d -> runCatching { d.onImu(Imu(t, lx, ly, lz)) } }
+        ss.trail?.let { tr -> runCatching { tr.onImu(Imu(t, ax, ay, az)) } }
     }
 
     private fun onEvents(ss: Session, evs: List<TimingEvent>, now: Long) {
         for (e in evs) {
-            if (e is TimingEvent.LapCompleted) {
+            val done = when (e) {
+                is TimingEvent.LapCompleted -> e.timeS
+                is TimingEvent.RunFinished -> e.timeS
+                else -> null
+            }
+            if (done != null) {
                 ss.laps++
-                if (ss.best == null || e.timeS < ss.best!!) ss.best = e.timeS
+                if (ss.best == null || done < ss.best!!) ss.best = done
             }
             ss.events += now to e
             ss.alerts?.onEvent(e)
@@ -359,14 +410,17 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             return
         }
         val tp = TimingPoint(fix.lat, fix.lon, 20.0, fix.headingDeg?.takeIf { fix.speedMps >= 3.0 })
-        val def = TrackDefinition(TrackMode.CIRCUIT, null, tp, emptyList())
+        val segment = ss.config.mode == RecordMode.SEGMENT
+        // Point to point: the mark is the finish and runs start on movement, so replay the whole
+        // session (the run being driven started long before the line). Circuit: replay the
+        // approach so the timer sees this pass as the start of lap 1.
+        val def = TrackDefinition(if (segment) TrackMode.SEGMENT else TrackMode.CIRCUIT, null, tp, emptyList())
         ss.markedFinish = tp
         ss.definition = def
         ss.timer = runCatching { Core.liveTimer(def, null) }.getOrNull()
-        // Replay the approach so the timer sees this pass as the start of lap 1.
         ss.timer?.let { t ->
             val now = SystemClock.elapsedRealtimeNanos()
-            ss.recentFixes.forEach { f -> onEvents(ss, runCatching { t.onFix(f) }.getOrDefault(emptyList()), now) }
+            (if (segment) ss.allFixes else ss.recentFixes).forEach { f -> onEvents(ss, runCatching { t.onFix(f) }.getOrDefault(emptyList()), now) }
             ss.live = t.state
         }
         _state.update { st ->
@@ -382,8 +436,11 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
     private fun queueRow(ss: Session, tNanos: Long, fix: Fix?) {
         val live = ss.live
         val pred = live.predictedLapS
+        // Trail: the accel columns carry the phone-frame reading with gravity (TrailTracker.csvAccelG),
+        // which the worker's trail.py levels itself; the other modes write the car-frame G-forces.
+        val accel = ss.trail?.csvAccelG() ?: sensors.accelG()
         ss.pending += PendingRow(
-            tNanos, fix, sensors.accelG(), sensors.braking(), sensors.pressurePsi(), sensors.pressureAltFt(),
+            tNanos, fix, accel, sensors.braking(), sensors.pressurePsi(), sensors.pressureAltFt(),
             live.lap, live.sector, pred, if (pred != null && live.bestLapS != null) pred - live.bestLapS!! else null,
         )
     }
@@ -449,7 +506,11 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             }
             // UI at 10 Hz is plenty; values change in place.
             if (ss.rows % 2 == 0L || t0 == null) {
-                _state.update { it.copy(elapsedS = elapsed, videoActive = ss.videoOn && t0 != null && ss.videoFiles.isNotEmpty()) }
+                val trail = ss.trail?.let { TrailLive(it.state) }
+                _state.update {
+                    it.copy(elapsedS = elapsed, videoActive = ss.videoOn && t0 != null && ss.videoFiles.isNotEmpty(),
+                        trail = trail ?: it.trail)
+                }
             }
             ss.nextTick += TICK_MS
             val up = SystemClock.uptimeMillis()
@@ -528,6 +589,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         private const val TAG = "LapboardRecorder"
         private const val TICK_MS = 50L
         private const val BUFFER_NANOS = 1_500_000_000L
+        /** ~3 h at 1 Hz / 1 h at 5 Hz: enough to replay a point-to-point session after a tap-at-line mark. */
+        private const val MAX_REPLAY_FIXES = 20_000
         fun videoName(base: String, part: Int) = if (part <= 1) "$base.mp4" else "$base-$part.mp4"
     }
 }

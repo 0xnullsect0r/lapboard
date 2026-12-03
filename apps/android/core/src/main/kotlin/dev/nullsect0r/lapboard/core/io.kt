@@ -40,6 +40,7 @@ internal class RaceRenderCsvWriter(private val out: Writer, header: CsvHeader) :
 
     init {
         out.write("# RaceRender Data: Lapboard ${header.appVersion} on Android ${header.androidVersion} [${header.device}] (Mode: 0)\n")
+        header.mode?.let { out.write("$MODE_PREFIX $it\n") }
         header.definition?.let { d ->
             if (d.mode == TrackMode.SEGMENT && d.start != null) out.write("# Start Point: ${point(d.start)}\n")
             out.write("# End Point: ${point(d.finish)}\n")
@@ -154,7 +155,30 @@ internal fun readRaceRenderFixes(input: Reader): List<Fix> {
     return fixes
 }
 
-private val POINT_LINE = Regex("""#\s*(End Point|Start Point|Split Point (\d+)):\s*([-\d.]+),\s*([-\d.]+)(?:\s*@\s*([-\d.]+)\s*deg)?""")
+internal const val MODE_PREFIX = "# Lapboard Mode:"
+internal val CSV_MODES = setOf("circuit", "segment", "drag", "trail", "raw")
+
+/**
+ * The session's recording mode: the `# Lapboard Mode:` header line when present (and known),
+ * else `circuit` when the header has timing points (TrackAddict's files, older Lapboard builds),
+ * else `raw`.
+ */
+internal fun readRaceRenderMode(input: Reader): String {
+    var points = false
+    BufferedReader(input).useLines { lines ->
+        for (line in lines) {
+            if (!line.startsWith("#")) break
+            if (line.startsWith(MODE_PREFIX)) {
+                val m = line.substring(MODE_PREFIX.length).trim().lowercase(Locale.ROOT)
+                if (m in CSV_MODES) return m
+            }
+            if (POINT_LINE.containsMatchIn(line)) points = true
+        }
+    }
+    return if (points) "circuit" else "raw"
+}
+
+private val POINT_LINE =Regex("""#\s*(End Point|Start Point|Split Point (\d+)):\s*([-\d.]+),\s*([-\d.]+)(?:\s*@\s*([-\d.]+)\s*deg)?""")
 
 /**
  * The timing points in a RaceRender CSV header as a definition (null without an End Point).

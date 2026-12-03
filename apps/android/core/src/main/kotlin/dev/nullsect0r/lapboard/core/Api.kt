@@ -70,7 +70,14 @@ data class SessionAnalysis(
     val vmaxMps: Double,
 )
 
-data class CsvHeader(val appVersion: String, val androidVersion: String, val device: String, val definition: TrackDefinition?)
+/** [mode]: `circuit` / `segment` / `drag` / `trail` / `raw`, written as `# Lapboard Mode:` (null = no line). */
+data class CsvHeader(
+    val appVersion: String,
+    val androidVersion: String,
+    val device: String,
+    val definition: TrackDefinition?,
+    val mode: String? = null,
+)
 
 data class CsvRow(
     val timeS: Double,
@@ -110,6 +117,107 @@ data class ReferenceLapData(val distancesM: DoubleArray, val timesS: DoubleArray
     val lapTimeS: Double get() = timesS.lastOrNull() ?: 0.0
 }
 
+// ---------------------------------------------------------------- drag (drag.kt)
+
+/** A distance split: time from launch and the speed at that moment (trap speed). */
+data class DragSplit(val timeS: Double, val speedMps: Double)
+
+/**
+ * One drag run. [t0S] = launch time in the timer's seconds (see [Core.dragTimer]); [splits] keys
+ * `60ft`, `330ft`, `eighth`, `1000ft`, `quarter`; [speedSplits] keys `0-30mph`, `0-60mph`,
+ * `0-100kmh`, `0-100mph` (time from launch) and `60-130mph` (time from 60 to 130 mph). Splits
+ * that weren't reached are absent.
+ */
+data class DragRun(
+    val run: Int,
+    val t0S: Double,
+    val splits: Map<String, DragSplit>,
+    val speedSplits: Map<String, Double>,
+    val vmaxMps: Double,
+    val distanceM: Double,
+)
+
+/** WAITING: moving or not yet stopped for 1 s. STAGED: ready to launch. RUNNING: a run is timed. */
+enum class DragPhase { WAITING, STAGED, RUNNING }
+
+data class DragLiveState(
+    val phase: DragPhase,
+    /** Number the current (or next) run will get. */
+    val run: Int,
+    val t0S: Double?,
+    /** Seconds from launch to the latest fix (RUNNING only). */
+    val elapsedS: Double?,
+    val distanceM: Double,
+    val speedMps: Double,
+    /** The run being timed, splits so far (RUNNING only). */
+    val current: DragRun?,
+    val lastRun: DragRun?,
+)
+
+sealed interface DragEvent {
+    data class Staged(val tS: Double) : DragEvent
+    data class Launched(val run: Int, val t0S: Double) : DragEvent
+    data class Split(val run: Int, val key: String, val timeS: Double, val speedMps: Double) : DragEvent
+    data class SpeedSplit(val run: Int, val key: String, val timeS: Double) : DragEvent
+    data class RunFinished(val result: DragRun) : DragEvent
+    /** Ended before 60 ft: not a run. */
+    data class RunDiscarded(val run: Int, val distanceM: Double) : DragEvent
+}
+
+/**
+ * Live drag timing (rules in docs/spec/modes.md). Feed fixes and, optionally, IMU samples in time
+ * order. IMU samples for drag are **linear** acceleration (gravity removed) in m/s² with `az`
+ * vertical, so `ax`/`ay` span the horizontal plane (the recorder's car frame: lateral,
+ * longitudinal, vertical).
+ */
+interface DragTimer {
+    fun onFix(fix: Fix): List<DragEvent>
+    fun onImu(imu: Imu): List<DragEvent>
+    val state: DragLiveState
+    /** Finished runs (60 ft or more), oldest first. */
+    val runs: List<DragRun>
+}
+
+// ---------------------------------------------------------------- trail (trail.kt)
+
+/** Session summary of a trail drive. Angles in degrees; null until the level is captured. */
+data class TrailSummary(
+    val maxPitchDeg: Double?,
+    val minPitchDeg: Double?,
+    val maxRollDeg: Double?,
+    val minRollDeg: Double?,
+    val climbM: Double,
+    val descentM: Double,
+)
+
+/** Pitch + = nose up, roll + = right side down, both relative to the captured level mount. */
+data class TrailState(
+    val levelCaptured: Boolean,
+    val pitchDeg: Double?,
+    val rollDeg: Double?,
+    val speedMps: Double,
+    val altM: Double?,
+    val summary: TrailSummary,
+)
+
+/**
+ * Trail attitude. IMU samples here are the **raw** accelerometer (gravity included), device axes,
+ * m/s². Fixes give speed (for the stationary test) and altitude (climb / descent).
+ */
+interface TrailTracker {
+    fun onImu(imu: Imu)
+    fun onFix(fix: Fix)
+    val state: TrailState
+    fun summary(): TrailSummary
+    /**
+     * What a trail CSV carries in Accel X / Y / Z: the accelerometer reading in g, device axes,
+     * gravity included (+1 g on the axis pointing up at rest), smoothed with τ = 0.1 s against
+     * aliasing at the 20 Hz row rate. The worker's trail.py levels and orients it itself. Null
+     * before the first sample.
+     */
+    fun csvAccelG(): Triple<Float, Float, Float>?
+}
+
 interface CsvWriter : Closeable {
     fun row(r: CsvRow)
     fun flush()
@@ -129,4 +237,12 @@ object Core {
     fun sessionBaseName(startUtcMillis: Long, zone: ZoneId, track: String?, bestLapS: Double?): String =
         baseName(startUtcMillis, zone, track, bestLapS)
     fun distanceM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double = haversine(lat1, lon1, lat2, lon2)
+
+    /** Live drag timer; times are seconds since [originNanos] (the first sample when null). */
+    fun dragTimer(originNanos: Long? = null): DragTimer = newDragTimer(originNanos)
+    /** Drag runs of a session (times since the first fix); same rules as [dragTimer]. */
+    fun analyzeDrag(fixes: List<Fix>, imu: List<Imu> = emptyList()): List<DragRun> = analyzeDragSession(fixes, imu)
+    fun trailTracker(): TrailTracker = newTrailTracker()
+    /** The CSV's `# Lapboard Mode:`, else `circuit` when the header has timing points, else `raw`. */
+    fun readMode(input: Reader): String = readRaceRenderMode(input)
 }
