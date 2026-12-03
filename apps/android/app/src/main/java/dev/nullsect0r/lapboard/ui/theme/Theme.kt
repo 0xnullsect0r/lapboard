@@ -80,11 +80,12 @@ val LightColors = LapboardColors(
 )
 
 val FiraCondensed = FontFamily(
-    Font(R.font.fira_condensed_semibold, FontWeight.SemiBold),
-    Font(R.font.fira_condensed_bold, FontWeight.Bold),
-    Font(R.font.fira_condensed_bold_italic, FontWeight.Bold, FontStyle.Italic),
-    Font(R.font.fira_condensed_extrabold, FontWeight.ExtraBold),
-    Font(R.font.fira_condensed_extrabold_italic, FontWeight.ExtraBold, FontStyle.Italic),
+    Font(R.font.fira_sans_condensed_regular, FontWeight.Normal),
+    Font(R.font.fira_sans_condensed_semibold, FontWeight.SemiBold),
+    Font(R.font.fira_sans_condensed_bold, FontWeight.Bold),
+    Font(R.font.fira_sans_condensed_bold_italic, FontWeight.Bold, FontStyle.Italic),
+    Font(R.font.fira_sans_condensed_extrabold, FontWeight.ExtraBold),
+    Font(R.font.fira_sans_condensed_extrabold_italic, FontWeight.ExtraBold, FontStyle.Italic),
 )
 
 val PlexSans = FontFamily(

@@ -57,7 +57,7 @@ import dev.nullsect0r.lapboard.ui.theme.GhostButton
 /** Recording-screen box channels (android.md §3). */
 val DASH_CHANNELS = linkedMapOf(
     "SPEED" to "Speed", "LAP_TIME" to "Lap time", "LAST_LAP" to "Last lap", "BEST_LAP" to "Best lap",
-    "PREDICTED" to "Predicted lap", "SECTOR" to "Sector time", "GFORCE" to "G-force", "HEADING" to "Heading",
+    "PREDICTED" to "Predicted lap", "SECTOR" to "Sector time", "HEADING" to "Heading",
     "ALTITUDE" to "Altitude", "ACCURACY" to "Accuracy", "CLOCK" to "Clock", "DISTANCE" to "Distance",
 )
 

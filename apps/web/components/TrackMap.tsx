@@ -14,6 +14,7 @@ export function TrackMap({
   h = 360,
   className = "",
   animate = true,
+  zones = [],
 }: {
   trace: Trace;
   range?: [number, number];
@@ -23,6 +24,8 @@ export function TrackMap({
   h?: number;
   className?: string;
   animate?: boolean;
+  /** Lapboard timing points: each trigger radius (metres) and heading arrow. */
+  zones?: { lat: number; lon: number; radius: number; heading: number | null }[];
 }) {
   const [a, b] = range ? sliceIdx(trace, range[0], range[1]) : [0, trace.t.length - 1];
   const lat = trace.lat.slice(a, b + 1);
@@ -47,6 +50,21 @@ export function TrackMap({
   }
   const alpha = [0.25, 0.4, 0.6, 0.8, 1];
   const fin = finish ? p(finish[0], finish[1]) : null;
+  const zoneEls = zones.map((z, i) => {
+    const [x, y] = p(z.lat, z.lon);
+    const r = Math.max(2, Math.abs(p(z.lat + z.radius / 111320, z.lon)[1] - y));
+    return (
+      <g key={`z${i}`}>
+        <circle cx={x} cy={y} r={r} fill="var(--accent)" fillOpacity={0.1} stroke="var(--accent)" strokeOpacity={0.6} strokeWidth={1} />
+        {z.heading != null && (
+          <g transform={`translate(${x},${y}) rotate(${z.heading})`}>
+            <path d={`M0 ${-r - 2}L0 ${-r - 12}`} stroke="var(--accent)" strokeWidth={1.5} />
+            <path d={`M-3.5 ${-r - 9}L0 ${-r - 15}L3.5 ${-r - 9}Z`} fill="var(--accent)" />
+          </g>
+        )}
+      </g>
+    );
+  });
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className={className} role="img" aria-label="Track map">
       <path d={line} fill="none" stroke="var(--line-strong)" strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" />
@@ -54,6 +72,7 @@ export function TrackMap({
       {buckets.map((segs, k) => (
         <path key={k} d={segs.join("")} fill="none" stroke="var(--accent)" strokeOpacity={alpha[k]} strokeWidth={2.2} strokeLinecap="round" />
       ))}
+      {zoneEls}
       {splits.map(([la, lo], i) => {
         const [x, y] = p(la, lo);
         return (

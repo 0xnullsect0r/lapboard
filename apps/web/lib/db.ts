@@ -130,6 +130,19 @@ const MIGRATIONS: string[] = [
   );
   CREATE TABLE channels (col TEXT PRIMARY KEY, config TEXT NOT NULL);
   `,
+  // 2: Lapboard's own timing points. A track's definition (JSON, see
+  // docs/spec/server-api.md) and its save counter; the layout a definition
+  // produced keeps a copy so maps can draw radii and headings; jobs carry
+  // options (re-render or not after a re-time); track_set marks a track the
+  // owner or the app chose, which analysis must not re-derive from the name.
+  `
+  ALTER TABLE tracks ADD COLUMN definition TEXT;
+  ALTER TABLE tracks ADD COLUMN def_version INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE layouts ADD COLUMN definition TEXT;
+  ALTER TABLE jobs ADD COLUMN opts TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE sessions ADD COLUMN track_set INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX sessions_created ON sessions(created_at);
+  `,
 ];
 
 declare global {

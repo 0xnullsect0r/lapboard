@@ -1,4 +1,5 @@
 import { PageHead, Panel } from "@/components/ui";
+import { listTracks } from "@/lib/data";
 import { Uploader } from "./Uploader";
 
 export default function UploadPage() {
@@ -7,7 +8,7 @@ export default function UploadPage() {
       <PageHead eyebrow="ADD SESSIONS" title="Upload" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Panel title="From this computer">
-          <Uploader />
+          <Uploader tracks={listTracks().map((t) => ({ id: t.id, name: t.name }))} />
         </Panel>
         <Panel title="From your phone">
           <ol className="grid list-decimal gap-3 pl-4 text-xs leading-relaxed text-muted">

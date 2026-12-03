@@ -1,9 +1,11 @@
 import "server-only";
 import { z } from "zod";
 import { all, getSettings, now, one, run, tx } from "@/lib/db";
-import { enqueue } from "@/lib/jobs";
+import { enqueue, type JobOpts } from "@/lib/jobs";
 import { kindOf, parseName, type FileKind } from "@/lib/names";
 import { fileSize, rawPath, removeTree, renderPath, sessionDir } from "@/lib/storage";
+import { definitionKey } from "@/lib/trackdef";
+import { getTrackFull, proximityTrack } from "@/lib/tracks";
 
 /* ---------------------------------------------------------------- uploads */
 
@@ -21,6 +23,8 @@ export const StartBody = z.object({
     .array(z.object({ name: z.string().min(1).max(260), size: z.number().int().nonnegative() }))
     .min(1)
     .max(8),
+  // The track the phone app timed against; null or absent = work it out.
+  trackId: z.number().int().positive().nullable().optional(),
 });
 
 export interface FileRow {
@@ -76,6 +80,10 @@ export function startUpload(body: z.infer<typeof StartBody>, source: string) {
       }
     }
     if (!files.some((f) => f.kind === "csv")) throw new UploadError("A TrackAddict .csv file is required.");
+    if (body.trackId != null) {
+      if (!one("SELECT 1 FROM tracks WHERE id = ?", body.trackId)) throw new UploadError("That track no longer exists.");
+      run("UPDATE sessions SET track_id = ?, track_set = 1 WHERE id = ?", body.trackId, id);
+    }
     run("UPDATE sessions SET status = 'uploading', updated_at = ? WHERE id = ? AND status IN ('uploading','failed')", t, id);
   });
   return { session: id, title, files, chunkSize: 8 * 1024 * 1024 };
@@ -150,28 +158,57 @@ export function trackIdFor(name: string): number {
   return id;
 }
 
+/**
+ * Which track an analysis belongs to. A track already on the session (chosen
+ * by the owner, the app's trackId, or an earlier analysis) is kept. Otherwise:
+ * the existing track TrackAddict's name points at; else a defined track whose
+ * finish the driven line passes within 150 m of (which then needs one more
+ * analysis with its points); else a new track from the name.
+ */
+function resolveTrack(id: string, a: AnalysisT, opts: JobOpts): { trackId: number | null; requeue: boolean } {
+  const cur = one<{ track_id: number | null; track_set: number }>("SELECT track_id, track_set FROM sessions WHERE id = ?", id);
+  if (cur?.track_id != null && one("SELECT 1 FROM tracks WHERE id = ?", cur.track_id)) return { trackId: cur.track_id, requeue: false };
+  if (cur?.track_set) return { trackId: null, requeue: false };
+  const named = one<{ id: number }>("SELECT id FROM tracks WHERE name = ?", a.track);
+  if (named) return { trackId: named.id, requeue: false };
+  if (!opts.matched) {
+    const near = proximityTrack(a.trace);
+    if (near) return { trackId: near.id, requeue: a.layout.key !== definitionKey(near.definition) };
+  }
+  return { trackId: trackIdFor(a.track), requeue: false };
+}
+
+function layoutFor(trackId: number, a: AnalysisT): number {
+  const have = one<{ id: number }>("SELECT id FROM layouts WHERE key = ?", a.layout.key);
+  if (have) return have.id;
+  // A key from Lapboard's own points: keep the definition with the layout, so
+  // maps can draw each point's radius and heading.
+  const def = a.layout.key.startsWith("def:") ? getTrackFull(trackId)?.definition : null;
+  const own = def && definitionKey(def) === a.layout.key ? def : null;
+  const finish = own ? [own.finish.lat, own.finish.lon] : a.layout.finish;
+  const splits = own ? own.splits.map((p) => [p.lat, p.lon]) : a.layout.splits;
+  const n = one<{ n: number }>("SELECT COUNT(*) AS n FROM layouts WHERE track_id = ?", trackId)!.n;
+  const label = own ? `Lapboard v${own.version}` : n ? `Layout ${n + 1}` : "Main";
+  return Number(
+    run(
+      "INSERT INTO layouts (track_id, key, label, finish, splits, definition, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      trackId,
+      a.layout.key,
+      label,
+      finish ? JSON.stringify(finish) : null,
+      JSON.stringify(splits),
+      own ? JSON.stringify(own) : null,
+      now(),
+    ).lastInsertRowid,
+  );
+}
+
 /** Stores an analysis and decides what happens to the video next. */
-export function storeAnalysis(id: string, a: AnalysisT): { render: "queued" | "held" | "none" } {
+export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { render: "queued" | "held" | "none"; requeued?: boolean } {
   const s = getSettings();
   return tx(() => {
-    const trackId = trackIdFor(a.track);
-    let layout = one<{ id: number }>("SELECT id FROM layouts WHERE key = ?", a.layout.key);
-    if (!layout) {
-      const n = one<{ n: number }>("SELECT COUNT(*) AS n FROM layouts WHERE track_id = ?", trackId)!.n;
-      layout = {
-        id: Number(
-          run(
-            "INSERT INTO layouts (track_id, key, label, finish, splits, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            trackId,
-            a.layout.key,
-            n ? `Layout ${n + 1}` : "Main",
-            a.layout.finish ? JSON.stringify(a.layout.finish) : null,
-            JSON.stringify(a.layout.splits),
-            now(),
-          ).lastInsertRowid,
-        ),
-      };
-    }
+    const { trackId, requeue } = resolveTrack(id, a, opts);
+    const layout = trackId != null ? { id: layoutFor(trackId, a) } : { id: null };
     const timed = a.laps.filter((l) => l.num >= 1 && l.time_s != null);
     const best = timed.length ? Math.min(...timed.map((l) => l.time_s!)) : null;
     const car = one<{ car_id: number | null }>("SELECT car_id FROM sessions WHERE id = ?", id)?.car_id ?? s.defaultCarId;
@@ -211,9 +248,21 @@ export function storeAnalysis(id: string, a: AnalysisT): { render: "queued" | "h
     }
     run("INSERT OR REPLACE INTO traces (session_id, data) VALUES (?, ?)", id, JSON.stringify(a.trace));
 
-    const hasVideo = !!one("SELECT 1 FROM files WHERE session_id = ? AND kind = 'video' AND received = size", id);
+    if (requeue) {
+      // Matched a defined track by position: time it once more with that
+      // track's points before anything is rendered. `matched` stops a loop.
+      run("UPDATE sessions SET status = 'analyzing', status_note = 'Matched by position; re-timing with its points.' WHERE id = ?", id);
+      enqueue("analyze", id, "queued", { ...opts, matched: true }, true);
+      return { render: "none" as const, requeued: true };
+    }
+
+    const hasVideo = !!one("SELECT 1 FROM files WHERE session_id = ? AND kind = 'video' AND received = size AND size > 0", id);
     if (!hasVideo) {
       run("UPDATE sessions SET video_status = CASE WHEN video_status = 'ready' THEN 'ready' ELSE 'none' END WHERE id = ?", id);
+      return { render: "none" as const };
+    }
+    if (opts.render === false) {
+      // A re-time without re-rendering: the video (and its status) stays as it is.
       return { render: "none" as const };
     }
     if (unconfiguredChannels(a.extra.map((e) => e.col)).length) {
@@ -221,7 +270,7 @@ export function storeAnalysis(id: string, a: AnalysisT): { render: "queued" | "h
       enqueue("render", id, "held");
       return { render: "held" as const };
     }
-    if (!s.autoRender) {
+    if (!s.autoRender && opts.render !== true) {
       run("UPDATE sessions SET video_status = 'waiting' WHERE id = ?", id);
       return { render: "none" as const };
     }

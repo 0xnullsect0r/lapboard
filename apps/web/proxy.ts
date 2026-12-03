@@ -23,7 +23,8 @@ function csp(nonce: string): string {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     // React style={{}} attributes need inline styles; no script can run from them.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    // Map tiles for the track editor: Esri World Imagery and OpenStreetMap only.
+    "img-src 'self' data: blob: https://server.arcgisonline.com https://*.tile.openstreetmap.org",
     "media-src 'self' blob:",
     "font-src 'self'",
     "connect-src 'self'",

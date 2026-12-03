@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { ChannelSetup } from "@/components/ChannelSetup";
-import { ActionButton, btnDanger, btnGhost } from "@/components/forms";
+import { ActionButton } from "@/components/forms";
+import { btnDanger, btnGhost } from "@/components/styles";
 import { LapCompare } from "@/components/LapCompare";
 import { SectorLegend, SectorStrip } from "@/components/SectorStrip";
 import { TrackMap } from "@/components/TrackMap";
@@ -8,13 +9,14 @@ import { Empty, PageHead, Panel, Readout, STATUS_LABEL } from "@/components/ui";
 import { VideoPanel } from "@/components/VideoPanel";
 import { guessWidget } from "@/lib/channels";
 import { getSettings, one } from "@/lib/db";
-import { getSessionRow, leaderboard, listCars, sessionFiles, sessionLaps, sessionSectors, sessionTrace } from "@/lib/data";
+import { getSessionRow, leaderboard, listCars, listTracks, sessionFiles, sessionLaps, sessionSectors, sessionTrace } from "@/lib/data";
 import { fmtBytes, fmtDateTime, fmtDistance, fmtDuration, fmtSpeed } from "@/lib/format";
 import { lapSeries } from "@/lib/geo";
 import { channelConfigs } from "@/lib/ingest";
 import { sessionJobs } from "@/lib/jobs";
 import { isSafeId } from "@/lib/names";
 import { fmtDelta, fmtLap } from "@/lib/sectors";
+import { parseStoredDefinition } from "@/lib/trackdef";
 import { SessionMeta } from "./SessionMeta";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -28,7 +30,13 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const trace = sessionTrace(id);
   const files = sessionFiles(id);
   const jobs = sessionJobs(id);
-  const layout = x.layout_id ? one<{ finish: string | null; splits: string; label: string }>("SELECT finish, splits, label FROM layouts WHERE id = ?", x.layout_id) : undefined;
+  const layout = x.layout_id
+    ? one<{ finish: string | null; splits: string; label: string; definition: string | null }>("SELECT finish, splits, label, definition FROM layouts WHERE id = ?", x.layout_id)
+    : undefined;
+  const ldef = parseStoredDefinition(layout?.definition);
+  const zones = ldef ? [...(ldef.start ? [ldef.start] : []), ...ldef.splits, ldef.finish] : [];
+  const segment = ldef?.mode === "segment";
+  const lapWord = segment ? "RUN" : "LAP";
   const finish = layout?.finish ? (JSON.parse(layout.finish) as [number, number]) : null;
   const splits = layout ? (JSON.parse(layout.splits) as [number, number][]) : [];
   const timed = laps.filter((l) => l.num >= 1 && l.time_s != null);
@@ -82,12 +90,12 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               value={fmtLap(x.best_lap_s)}
               sub={pb && x.best_lap_s != null ? (pb.session_id === id ? "personal best" : `${fmtDelta(x.best_lap_s - pb.time_s)} vs PB`) : undefined}
             />
-            <Readout label="Laps" value={timed.length} sub={`${fmtDuration(x.duration_s)} total`} />
+            <Readout label={segment ? "Runs" : "Laps"} value={timed.length} sub={`${fmtDuration(x.duration_s)} total`} />
             <Readout label="Distance" value={<span className="text-xl sm:text-2xl">{fmtDistance(x.distance_m, s.units)}</span>} />
             <Readout label="Top speed" value={<span className="text-xl sm:text-2xl">{fmtSpeed(x.vmax, x.unit, s.units)}</span>} />
           </div>
           <Panel title="Map" right={splits.length ? `${splits.length + 1} sectors` : undefined}>
-            {trace ? <TrackMap trace={trace} finish={finish} splits={splits} className="aspect-[13/9] w-full" /> : <Empty>No trace yet.</Empty>}
+            {trace ? <TrackMap trace={trace} finish={finish} splits={splits} zones={zones} className="aspect-[13/9] w-full" /> : <Empty>No trace yet.</Empty>}
           </Panel>
         </div>
       </div>
@@ -102,7 +110,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         </Panel>
       )}
 
-      <Panel title="Laps" right={<SectorLegend />} className="mt-6">
+      <Panel title={segment ? "Runs" : "Laps"} right={<SectorLegend />} className="mt-6">
         {laps.length ? (
           <div className="grid gap-2">
             {laps.map((l) => {
@@ -110,7 +118,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               const isBest = l.time_s != null && l.time_s === x.best_lap_s;
               return (
                 <div id={`lap-${l.num}`} key={l.num} className="grid grid-cols-[3rem_6.5rem_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[3rem_7rem_6rem_minmax(0,1fr)_5rem]">
-                  <span className="label">{l.num === 0 ? "OUT" : `LAP ${l.num}`}</span>
+                  <span className="label">{l.num === 0 ? "OUT" : `${lapWord} ${l.num}`}</span>
                   <span className={`timing text-xl ${isBest ? (pb?.session_id === id ? "text-pb" : "text-accent") : ""}`}>{l.time_s != null ? fmtLap(l.time_s) : l.num === 0 ? "—" : "IN"}</span>
                   <span className="hidden text-xs text-muted sm:block">{l.time_s != null && x.best_lap_s != null && !isBest ? fmtDelta(l.time_s - x.best_lap_s) : ""}</span>
                   {l.num >= 1 ? <SectorStrip sectors={sx} total={l.time_s ?? sx.reduce((a, b) => a + b.time_s, 0) ?? 1} /> : <span className="text-[11px] text-dim">to the start line</span>}
@@ -132,7 +140,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Panel title="Details">
-          <SessionMeta id={id} title={x.title} notes={x.notes} carId={x.car_id} cars={listCars()} />
+          <SessionMeta id={id} title={x.title} notes={x.notes} carId={x.car_id} cars={listCars()} trackId={x.track_id} tracks={listTracks().map((t) => ({ id: t.id, name: t.name }))} />
         </Panel>
         <Panel title="Files">
           <ul className="grid gap-2 text-xs">

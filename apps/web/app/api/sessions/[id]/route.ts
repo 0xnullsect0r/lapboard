@@ -6,6 +6,7 @@ import { enqueue, sessionJobs } from "@/lib/jobs";
 import { isSafeId } from "@/lib/names";
 import { requireSession } from "@/lib/session";
 import { fileSize, rawPath } from "@/lib/storage";
+import { setSessionTrack } from "@/lib/tracks";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string }> };
@@ -29,6 +30,7 @@ const Patch = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   notes: z.string().max(20000).optional(),
   car_id: z.number().int().nullable().optional(),
+  track_id: z.number().int().positive().nullable().optional(),
 });
 
 export async function PATCH(req: Request, ctx: Ctx) {
@@ -42,6 +44,12 @@ export async function PATCH(req: Request, ctx: Ctx) {
   if (d.title !== undefined) run("UPDATE sessions SET title = ? WHERE id = ?", d.title, id);
   if (d.notes !== undefined) run("UPDATE sessions SET notes = ? WHERE id = ?", d.notes, id);
   if (d.car_id !== undefined) run("UPDATE sessions SET car_id = ? WHERE id = ?", d.car_id, id);
+  if (d.track_id !== undefined) {
+    if (d.track_id != null && !one("SELECT 1 FROM tracks WHERE id = ?", d.track_id)) return NextResponse.json({ error: "No such track." }, { status: 400 });
+    const cur = one<{ track_id: number | null }>("SELECT track_id FROM sessions WHERE id = ?", id)!;
+    // A different track means different timing points: re-time the session.
+    if (cur.track_id !== d.track_id) setSessionTrack(id, d.track_id);
+  }
   run("UPDATE sessions SET updated_at = ? WHERE id = ?", now(), id);
   return NextResponse.json({ ok: true });
 }
@@ -62,7 +70,7 @@ export async function POST(req: Request, ctx: Ctx) {
       run("UPDATE sessions SET video_status = 'queued', updated_at = ? WHERE id = ?", now(), id);
       break;
     case "reanalyze":
-      enqueue("analyze", id);
+      enqueue("analyze", id, "queued", undefined, true);
       run("UPDATE sessions SET status = 'analyzing', updated_at = ? WHERE id = ?", now(), id);
       break;
     case "drop-raw":

@@ -77,8 +77,8 @@ import kotlinx.coroutines.launch
 /** App-wide UI signals (volume key, current route, pair links, shared files). */
 object AppEvents {
     val route = MutableStateFlow<String?>(null)
-    /** Volume-up on the setup screen: start if ready. */
-    val volumeStart = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** The Record screen's current config when it could start now (volume-up start), else null. */
+    @Volatile var setupConfig: () -> dev.nullsect0r.lapboard.recorder.RecordingConfig? = { null }
     /** lapboard://pair?server=…&code=… */
     val pairLink = MutableStateFlow<Pair<String, String>?>(null)
     /** Files shared to the app (TrackAddict's share menu). */
@@ -139,6 +139,9 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
     LaunchedEffect(pairLink) { if (pairLink != null && route != Routes.PAIR) nav.navigate(Routes.PAIR) }
     LaunchedEffect(shared) { if (shared.isNotEmpty() && route != Routes.IMPORT) nav.navigate(Routes.IMPORT) }
     LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { dev.nullsect0r.lapboard.recorder.SessionStore.recoverInterrupted(ctx) }
+        }
         repo.rescan()
         repo.refreshServer()
     }
@@ -165,7 +168,7 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
                 )
             }
             composable(Routes.RECORD) {
-                SetupScreen(onStart = { nav.navigate(Routes.RECORDING) }, onNewTrack = { nav.navigate(Routes.track(0)) }, onOpenTracks = { go(Routes.TRACKS) })
+                SetupScreen(onStart = { nav.navigate(Routes.RECORDING) { launchSingleTop = true } }, onNewTrack = { nav.navigate(Routes.track(0)) }, onOpenTracks = { go(Routes.TRACKS) })
             }
             composable(Routes.RECORDING) { RecordingRoute(nav) }
             composable(Routes.SUMMARY, arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
@@ -233,14 +236,18 @@ private fun RecordingRoute(nav: NavHostController) {
         LaunchedEffect(Unit) { nav.popBackStack() }
         return
     }
+    val boxes = remember {
+        repo.prefs.dashboard.mapNotNull { k -> runCatching { dev.nullsect0r.lapboard.ui.record.DashChannel.valueOf(k) }.getOrNull() }.takeIf { it.size == 3 }
+    }
     RecordingScreen(
         controller = controller,
-        onStopped = {
-            val id = controller.state.value.sessionId
-            scope.launch { repo.onRecordingStopped(id) }
-            if (id != null) nav.navigate(Routes.summary(id)) { popUpTo(Routes.RECORD) }
-            else nav.popBackStack(Routes.RECORD, inclusive = false)
+        onStopped = { id ->
+            val st = controller.state.value
+            scope.launch { repo.onRecordingStopped(id, st) }
+            nav.navigate(Routes.summary(id)) { popUpTo(Routes.RECORD) }
         },
+        metric = repo.prefs.units == dev.nullsect0r.lapboard.data.Units.KMH,
+        boxes = boxes,
     )
 }
 

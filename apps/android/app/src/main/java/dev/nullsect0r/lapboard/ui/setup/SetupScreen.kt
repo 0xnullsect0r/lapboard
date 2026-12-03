@@ -167,25 +167,30 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
         if (p.isNotEmpty()) perms.launch(p)
     }
 
-    fun start() {
-        val c = controller ?: return
-        if (blocker != null) return
-        prefs.videoOn = videoOn
+    fun config(): RecordingConfig? {
+        if (controller == null || blocker != null) return null
         val track = if (timed) picked?.track else null
-        c.start(
-            RecordingConfig(
-                mode = mode,
-                track = track?.toCore(),
-                video = VideoConfig(videoOn, if (is4k && can4k) VideoResolution.P2160 else VideoResolution.P1080, fps, stab, audio),
-                tapAtLine = tapAtLine,
-                referenceLapS = picked?.bestLapS,
-            ),
+        return RecordingConfig(
+            mode = mode,
+            track = track?.toCore(),
+            video = VideoConfig(videoOn, if (is4k && can4k) VideoResolution.P2160 else VideoResolution.P1080, fps, stab, audio),
+            tapAtLine = tapAtLine,
+            referenceLapS = picked?.bestLapS,
         )
+    }
+
+    fun start() {
+        val cfg = config() ?: return
+        prefs.videoOn = videoOn
+        controller!!.start(cfg)
         onStart()
     }
 
-    LaunchedEffect(blocker, mode, picked, videoOn) {
-        AppEvents.volumeStart.collect { if (blocker == null) start() }
+    // Volume-up starts through the recorder; follow it to the recording screen.
+    AppEvents.setupConfig = ::config
+    DisposableEffect(Unit) { onDispose { AppEvents.setupConfig = { null } } }
+    LaunchedEffect(recState.phase) {
+        if (recState.phase == dev.nullsect0r.lapboard.recorder.RecordingPhase.STARTING || recState.phase == dev.nullsect0r.lapboard.recorder.RecordingPhase.RECORDING) onStart()
     }
 
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp

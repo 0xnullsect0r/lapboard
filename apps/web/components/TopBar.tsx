@@ -9,7 +9,7 @@ function NavLink({ href, label }: { href: string; label: string }) {
   return (
     <a
       href={href}
-      className={`rounded-full px-3.5 py-1.5 font-display text-[13px] font-bold italic uppercase tracking-[0.1em] transition-colors ${
+      className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 font-display text-[13px] font-bold italic uppercase tracking-[0.1em] transition-colors ${
         active ? "bg-accent text-accent-ink" : "text-muted hover:bg-panel-2 hover:text-fg"
       }`}
     >
@@ -75,7 +75,7 @@ export function TopBar({ tracks, current }: { tracks: { id: number; name: string
           LAP<span className="text-accent">BOARD</span>
         </span>
       </a>
-      <nav className="flex flex-wrap gap-1">
+      <nav aria-label="Main" className="order-last -mx-4 flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-0.5 sm:order-none sm:mx-0 sm:w-auto sm:px-0">
         <NavLink href="/" label="BOARD" />
         <NavLink href="/tracks" label="TRACKS" />
         <NavLink href="/sessions" label="SESSIONS" />
