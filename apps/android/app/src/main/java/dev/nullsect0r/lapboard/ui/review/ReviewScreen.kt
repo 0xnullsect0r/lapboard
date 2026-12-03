@@ -53,6 +53,7 @@ import dev.nullsect0r.lapboard.data.Units
 import dev.nullsect0r.lapboard.ui.common.LapRow
 import dev.nullsect0r.lapboard.ui.common.DragRunsTable
 import dev.nullsect0r.lapboard.ui.common.TrailReadouts
+import dev.nullsect0r.lapboard.ui.common.AttitudeReadouts
 import dev.nullsect0r.lapboard.ui.common.modeOf
 import dev.nullsect0r.lapboard.recorder.RecordMode
 import dev.nullsect0r.lapboard.ui.common.LbMap
@@ -275,6 +276,10 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
             }
         }
         if (data.error != null) Note(data.error, Tone.SLOW, Modifier.padding(horizontal = gutter(), vertical = 12.dp))
+        data.attitude?.let { att ->
+            Spacer(Modifier.height(28.dp))
+            Section("Lean and pitch") { AttitudeReadouts(att, landscape) }
+        }
         Spacer(Modifier.height(28.dp))
         Section("${noun}s") {
             SectorLegend()
@@ -442,6 +447,10 @@ private fun ModeTab(data: SessionData, units: Units, landscape: Boolean) {
                 }
             }
             if (data.error != null) Note(data.error, Tone.SLOW, Modifier.padding(horizontal = gutter(), vertical = 12.dp))
+            data.attitude?.let { att ->
+                Spacer(Modifier.height(28.dp))
+                Section("Lean and pitch") { AttitudeReadouts(att, landscape) }
+            }
             Spacer(Modifier.height(28.dp))
             Section("Runs") {
                 if (runs.isEmpty()) EmptyState("No runs. A run starts from a stop of at least a second and counts once it passes 60 ft.")

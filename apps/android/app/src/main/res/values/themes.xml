@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window colour matches design.md's bg token so there's no flash before Compose draws. -->
-    <style name="Theme.Lapboard" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F5F6F8</item>
+    <!-- Dark only (docs/spec/recording-screen.md). Window colour = design.md's bg token, so there's no flash before Compose draws. -->
+    <style name="Theme.Lapboard" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0C0E11</item>
     </style>
 </resources>

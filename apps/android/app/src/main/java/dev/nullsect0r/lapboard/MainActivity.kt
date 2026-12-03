@@ -6,10 +6,8 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.core.content.IntentCompat
 import dev.nullsect0r.lapboard.recorder.RecorderKeys
 import dev.nullsect0r.lapboard.ui.AppEvents
@@ -20,15 +18,14 @@ import dev.nullsect0r.lapboard.ui.theme.LapboardTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // Dark only: dark system bars whatever the phone's own theme is.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         handle(intent)
-        val prefs = Prefs(this)
-        setContent {
-            val changes by remember { prefs.changes() }.collectAsState(0)
-            val theme = remember(changes) { prefs.theme }
-            LapboardTheme(theme) { LapboardRoot() }
-        }
+        setContent { LapboardTheme { LapboardRoot() } }
     }
 
     override fun onNewIntent(intent: Intent) {

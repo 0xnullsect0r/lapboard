@@ -76,6 +76,22 @@ fun DragRunsTable(runs: List<DragRun>, units: Units, modifier: Modifier = Modifi
     }
 }
 
+/** Lean and pitch extremes of a session (fused attitude, every mode): lean left / right, pitch up / down. */
+@Composable
+fun AttitudeReadouts(a: dev.nullsect0r.lapboard.core.AttitudeSummary, landscape: Boolean) {
+    fun deg(d: Double?) = d?.let { String.format(Locale.ROOT, "%.0f°", abs(it)) } ?: "—"
+    val items = listOf(
+        "Max lean left" to deg(a.minRollDeg?.takeIf { it < 0 }),
+        "Max lean right" to deg(a.maxRollDeg?.takeIf { it > 0 }),
+        "Max pitch up" to deg(a.maxPitchDeg?.takeIf { it > 0 }),
+        "Max pitch down" to deg(a.minPitchDeg?.takeIf { it < 0 }),
+    )
+    val perRow = if (landscape) 4 else 2
+    items.chunked(perRow).forEach { row ->
+        Row(Modifier.fillMaxWidth()) { row.forEach { (label, value) -> Readout(label, value, Modifier.weight(1f), size = 24) } }
+    }
+}
+
 /** Trail readouts: max pitch up/down, max roll left/right, climb, descent, top speed. */
 @Composable
 fun TrailReadouts(t: TrailSummary?, topSpeedMps: Double?, units: Units, landscape: Boolean) {

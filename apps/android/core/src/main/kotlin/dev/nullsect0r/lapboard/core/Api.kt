@@ -43,7 +43,19 @@ data class Baro(val tNanos: Long, val hPa: Float)
 sealed interface TimingEvent {
     data class LapStarted(val lap: Int, val tNanos: Long) : TimingEvent
     data class LapCompleted(val lap: Int, val timeS: Double, val isSessionBest: Boolean) : TimingEvent
-    data class SectorCompleted(val lap: Int, val sector: Int, val timeS: Double, val complete: Boolean) : TimingEvent
+    /**
+     * [deltaS]: this sector's time minus its reference (this session's best for the sector, else
+     * the initial reference lap's); null for an incomplete sector or with no reference.
+     * [refS]: that reference time.
+     */
+    data class SectorCompleted(
+        val lap: Int,
+        val sector: Int,
+        val timeS: Double,
+        val complete: Boolean,
+        val deltaS: Double? = null,
+        val refS: Double? = null,
+    ) : TimingEvent
     data class RunFinished(val run: Int, val timeS: Double) : TimingEvent
 }
 
@@ -56,6 +68,13 @@ data class LiveState(
     val predictedLapS: Double?,
     val deltaS: Double?,
     val lapDistanceM: Double,
+    /** Live delta of the current sector by distance against its reference (+ = behind); null without one. */
+    val sectorDeltaS: Double? = null,
+    /** Reference time of the current sector (this session's best, else the initial reference's). */
+    val sectorRefS: Double? = null,
+    /** Time and distance since the current sector started (null / 0 when no lap is being timed). */
+    val sectorElapsedS: Double? = null,
+    val sectorDistanceM: Double = 0.0,
 ) {
     companion object { val IDLE = LiveState(0, 0, null, null, null, null, null, 0.0) }
 }
@@ -92,6 +111,9 @@ data class CsvRow(
     val brake: Boolean,
     val pressurePsi: Float?,
     val pressureAltFt: Float?,
+    /** Fused attitude for the "Roll (deg)" / "Pitch (deg)" columns (written as 0.0 when null). */
+    val rollDeg: Double? = null,
+    val pitchDeg: Double? = null,
 )
 
 /** Stable id for a set of timing points; matches the Python worker's definition_key. */
@@ -112,9 +134,62 @@ interface Timer {
     fun bestLapReference(): ReferenceLapData?
 }
 
-/** Distance→time profile of one lap (predicted lap and delta). */
-data class ReferenceLapData(val distancesM: DoubleArray, val timesS: DoubleArray) {
+/**
+ * Distance→time profile of one lap (predicted lap and delta). [splitDistancesM]: lap distance at
+ * each split, in order (one per split of the definition), for per-sector references; empty when
+ * unknown (then sector deltas wait for the session's own sector times).
+ */
+data class ReferenceLapData(
+    val distancesM: DoubleArray,
+    val timesS: DoubleArray,
+    val splitDistancesM: DoubleArray = DoubleArray(0),
+) {
     val lapTimeS: Double get() = timesS.lastOrNull() ?: 0.0
+    /** Time at each split (same order as [splitDistancesM]). */
+    val splitTimesS: DoubleArray get() = DoubleArray(splitDistancesM.size) { refTimeAt(this, splitDistancesM[it]) }
+    /** Sector times (splits + 1 values) when the split distances are known, else empty. */
+    val sectorTimesS: DoubleArray get() {
+        if (splitDistancesM.isEmpty()) return DoubleArray(0)
+        val ends = splitTimesS + lapTimeS
+        return DoubleArray(ends.size) { ends[it] - if (it == 0) 0.0 else ends[it - 1] }
+    }
+}
+
+// ---------------------------------------------------------------- attitude (attitude.kt)
+
+/**
+ * Max / min fused attitude of a session, degrees, null until the level is captured.
+ * Roll + = right side down (lean right), pitch + = nose up. [levelWhileMoving]: the car was
+ * moving when the level was captured (the first 2 s were used anyway), so angles may be offset.
+ */
+data class AttitudeSummary(
+    val maxRollDeg: Double?,
+    val minRollDeg: Double?,
+    val maxPitchDeg: Double?,
+    val minPitchDeg: Double?,
+    val levelWhileMoving: Boolean = false,
+)
+
+data class AttitudeState(
+    val levelCaptured: Boolean,
+    val rollDeg: Double?,
+    val pitchDeg: Double?,
+    val summary: AttitudeSummary,
+)
+
+/**
+ * Roll (bank / lean) and pitch from the accelerometer and gyroscope: a complementary filter
+ * (gyro for short-term changes, the low-passed accelerometer's gravity direction as the long-term
+ * reference, only trusted when |a| is within 0.1 g of 1 g and the car is slow or not turning),
+ * relative to the mount captured while stationary at the start. Feed samples in time order.
+ * Accelerometer: raw m/s², device axes, gravity included. Gyroscope: rad/s, device axes.
+ */
+interface AttitudeFilter {
+    fun onAccel(tNanos: Long, ax: Float, ay: Float, az: Float)
+    fun onGyro(tNanos: Long, gx: Float, gy: Float, gz: Float)
+    /** GPS speed gates the accelerometer and the stationary level capture. */
+    fun onFix(fix: Fix)
+    val state: AttitudeState
 }
 
 // ---------------------------------------------------------------- drag (drag.kt)
@@ -228,6 +303,15 @@ object Core {
     fun liveTimer(definition: TrackDefinition, reference: ReferenceLapData? = null): Timer = newLiveTimer(definition, reference)
     fun analyze(fixes: List<Fix>, definition: TrackDefinition?): SessionAnalysis = analyzeSession(fixes, definition)
     fun referenceFrom(fixes: List<Fix>, startNanos: Long, endNanos: Long): ReferenceLapData = buildReference(fixes, startNanos, endNanos)
+    /** As [referenceFrom], with the lap distance at each split time ([splitNanos], in order) for sector references. */
+    fun referenceFrom(fixes: List<Fix>, startNanos: Long, endNanos: Long, splitNanos: List<Long>): ReferenceLapData =
+        buildReference(fixes, startNanos, endNanos, splitNanos)
+    /** Reference from a line with a time per point and the sector each point is in (the server's track line). */
+    fun referenceFromLine(lat: DoubleArray, lon: DoubleArray, timesS: DoubleArray, sectors: IntArray, sectorCount: Int): ReferenceLapData? =
+        lineReference(lat, lon, timesS, sectors, sectorCount)
+    fun attitudeFilter(): AttitudeFilter = newAttitudeFilter()
+    /** Max / min of a CSV's "Roll (deg)" / "Pitch (deg)" columns; null for files without them. */
+    fun readAttitude(input: Reader): AttitudeSummary? = readRaceRenderAttitude(input)
     fun referenceTimeAt(ref: ReferenceLapData, distanceM: Double): Double = refTimeAt(ref, distanceM)
     fun csvWriter(out: Writer, header: CsvHeader): CsvWriter = newCsvWriter(out, header)
     fun readFixes(input: Reader): List<Fix> = readRaceRenderFixes(input)

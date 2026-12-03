@@ -78,4 +78,27 @@ describe("upload → analysis → render flow", () => {
     saveChannels({ "Engine Speed (RPM)": { widget: "rpm", max: 7000, redline: 6500 } });
     expect(one<{ video_status: string }>("SELECT video_status FROM sessions")!.video_status).toBe("queued");
   });
+
+  it("never holds a render for the app's own Roll / Pitch columns", async () => {
+    const { startUpload, completeUpload, setReceived, storeAnalysis, channelConfigs, saveChannels } = await import("@/lib/ingest");
+    const { rawPath } = await import("@/lib/storage");
+    const name = "Log-20261203-110000 Track - 1.00.000";
+    const s = startUpload({ name, files: [{ name: `${name}.csv`, size: 1 }, { name: `${name}.mp4`, size: 1 }] }, "web");
+    for (const kind of ["csv", "video"] as const) {
+      mkdirSync(path.dirname(rawPath(s.session, kind)), { recursive: true });
+      writeFileSync(rawPath(s.session, kind), "x");
+      setReceived(s.session, kind, 1);
+    }
+    completeUpload(s.session);
+    const r = storeAnalysis(s.session, {
+      track: "Track", started_at: null, duration_s: 1, distance_m: 0, vmax: 0, unit: "MPH",
+      layout: { key: "k3", finish: null, splits: [] }, laps: [], sectors: [],
+      extra: [{ col: "Roll (deg)", min: -12, max: 9 }, { col: "Pitch (deg)", min: -4, max: 6 }], trace: {}, meta: {},
+    });
+    expect(r.render).not.toBe("held");
+    expect(channelConfigs()["Roll (deg)"].widget).toBe("hide");
+    // the owner's choice wins over the built-in default
+    saveChannels({ "Roll (deg)": { widget: "number", label: "LEAN", decimals: 0 } });
+    expect(channelConfigs()["Roll (deg)"].widget).toBe("number");
+  });
 });

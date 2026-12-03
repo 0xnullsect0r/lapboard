@@ -4,7 +4,7 @@ import { all, getSettings, now, one, run, setSettings, tx } from "@/lib/db";
 import { enqueue } from "@/lib/jobs";
 import { parseName } from "@/lib/names";
 import { fileSize, rawPath } from "@/lib/storage";
-import { distanceM, parseStoredDefinition, type Definition, type RefLine, type TimingPointT } from "@/lib/trackdef";
+import { definitionKey, distanceM, parseStoredDefinition, type Definition, type RefLine, type TimingPointT } from "@/lib/trackdef";
 
 export interface TrackFull {
   id: number;
@@ -166,6 +166,156 @@ export function referenceLines(trackId: number, n = 5): RefLine[] {
     }
     return newest ? { sessionId: r.id, startedAt: r.started_at, points, t, mps } : { sessionId: r.id, startedAt: r.started_at, points };
   });
+}
+
+/* ---------------------------------------------------------------- the app's track line */
+
+export const LINE_MIN_STEP_M = 5;
+export const LINE_MAX_POINTS = 2000;
+export const SECTOR_HISTORY_MAX = 100;
+
+export interface TrackLine {
+  trackId: number;
+  sessionId: string | null;
+  lap: number | null;
+  lapTimeS: number | null;
+  layoutKey: string | null;
+  /** [lat, lon, sector (1-based)] */
+  points: [number, number, number][];
+  /** seconds from the lap's start, one per point */
+  t: number[];
+  /** complete sector times by sector number, oldest first */
+  sectorHistory: Record<string, number[]>;
+}
+
+/**
+ * Indexes of the points to keep: drops points closer than `minStep` metres to
+ * the previous kept one, always keeps the first and last, then thins evenly to
+ * at most `max`.
+ */
+export function decimateLine(lat: number[], lon: number[], minStep = LINE_MIN_STEP_M, max = LINE_MAX_POINTS): number[] {
+  const n = Math.min(lat.length, lon.length);
+  if (n === 0) return [];
+  let keep = [0];
+  for (let i = 1; i < n - 1; i++) {
+    const k = keep[keep.length - 1];
+    if (distanceM(lat[k], lon[k], lat[i], lon[i]) >= minStep) keep.push(i);
+  }
+  if (n > 1) keep.push(n - 1);
+  if (keep.length > max) {
+    const src = keep;
+    keep = Array.from({ length: max }, (_, j) => src[Math.round((j * (src.length - 1)) / (max - 1))]);
+  }
+  return keep;
+}
+
+/** Sector of each time from the lap's sector rows: the last sector started at or before it (1 before the first). */
+export function sectorsFromRows(times: number[], rows: { sector: number; start_t: number }[]): number[] {
+  const sorted = [...rows].sort((a, b) => a.start_t - b.start_t);
+  return times.map((t) => {
+    let s = 1;
+    for (const r of sorted) {
+      if (r.start_t <= t) s = r.sector;
+      else break;
+    }
+    return s;
+  });
+}
+
+/** Sector of each point from split points: walking the line, sector k+1 starts at the point nearest split k (searching forward only). */
+export function sectorsFromSplits(pts: [number, number][], splits: { lat: number; lon: number }[]): number[] {
+  const out = new Array<number>(pts.length).fill(1);
+  let from = 0;
+  splits.forEach((sp, k) => {
+    if (from >= pts.length) return;
+    let best = from;
+    let bd = Infinity;
+    for (let i = from; i < pts.length; i++) {
+      const d = distanceM(pts[i][0], pts[i][1], sp.lat, sp.lon);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    for (let i = best; i < pts.length; i++) out[i] = k + 2;
+    from = best + 1;
+  });
+  return out;
+}
+
+/**
+ * The driven line of the track's best timed lap (preferring the track's
+ * current definition's layout), decimated, with the sector of each point, plus
+ * the history of complete sector times on the layout the app times against.
+ * null when the track doesn't exist.
+ */
+export function trackLine(trackId: number): TrackLine | null {
+  const track = getTrackFull(trackId);
+  if (!track) return null;
+  const curKey = track.definition ? definitionKey(track.definition) : null;
+  type Best = { session_id: string; num: number; time_s: number; start_t: number; end_t: number; layout_key: string | null };
+  const bestOn = (key: string | null) =>
+    one<Best>(
+      `SELECT l.session_id, l.num, l.time_s, l.start_t, l.end_t, ly.key AS layout_key
+       FROM laps l JOIN sessions s ON s.id = l.session_id LEFT JOIN layouts ly ON ly.id = s.layout_id
+       WHERE s.track_id = ? AND l.num >= 1 AND l.time_s IS NOT NULL AND l.end_t IS NOT NULL
+         AND EXISTS (SELECT 1 FROM traces tr WHERE tr.session_id = s.id) ${key != null ? "AND ly.key = ?" : ""}
+       ORDER BY l.time_s, COALESCE(s.started_at, s.created_at), l.session_id, l.num LIMIT 1`,
+      ...(key != null ? [trackId, key] : [trackId]),
+    );
+  const best = (curKey != null ? bestOn(curKey) : undefined) ?? bestOn(null);
+  if (!best) return { trackId, sessionId: null, lap: null, lapTimeS: null, layoutKey: null, points: [], t: [], sectorHistory: {} };
+
+  // Trace t is session seconds, the same base as laps.start_t/end_t and sectors (the CSV's Time column).
+  const raw = one<{ data: string }>("SELECT data FROM traces WHERE session_id = ?", best.session_id);
+  const tr = (raw ? JSON.parse(raw.data) : {}) as Partial<TraceData>;
+  const tt = tr.t ?? [];
+  const lat: number[] = [];
+  const lon: number[] = [];
+  const t: number[] = [];
+  for (let i = 0; i < tt.length; i++) {
+    if (tt[i] < best.start_t || tt[i] > best.end_t) continue;
+    const a = tr.lat?.[i];
+    const b = tr.lon?.[i];
+    if (typeof a !== "number" || typeof b !== "number" || !Number.isFinite(a) || !Number.isFinite(b)) continue;
+    lat.push(a);
+    lon.push(b);
+    t.push(tt[i]);
+  }
+  const keep = decimateLine(lat, lon);
+  const pts = keep.map((i): [number, number] => [lat[i], lon[i]]);
+  const times = keep.map((i) => t[i]);
+
+  const onCurrent = curKey == null || best.layout_key === curKey;
+  const rows = onCurrent
+    ? all<{ sector: number; start_t: number }>("SELECT sector, start_t FROM sectors WHERE session_id = ? AND lap = ?", best.session_id, best.num)
+    : [];
+  const sectors = rows.length ? sectorsFromRows(times, rows) : track.definition ? sectorsFromSplits(pts, track.definition.splits) : pts.map(() => 1);
+
+  const histKey = curKey ?? best.layout_key;
+  const sectorHistory: Record<string, number[]> = {};
+  if (histKey != null) {
+    const hist = all<{ sector: number; time_s: number }>(
+      `SELECT x.sector, x.time_s FROM sectors x JOIN sessions s ON s.id = x.session_id JOIN layouts ly ON ly.id = s.layout_id
+       WHERE s.track_id = ? AND ly.key = ? AND x.complete = 1
+       ORDER BY COALESCE(s.started_at, s.created_at), s.id, x.lap`,
+      trackId,
+      histKey,
+    );
+    for (const h of hist) (sectorHistory[String(h.sector)] ??= []).push(+h.time_s.toFixed(3));
+    for (const k of Object.keys(sectorHistory)) sectorHistory[k] = sectorHistory[k].slice(-SECTOR_HISTORY_MAX);
+  }
+
+  return {
+    trackId,
+    sessionId: best.session_id,
+    lap: best.num,
+    lapTimeS: best.time_s,
+    layoutKey: best.layout_key,
+    points: pts.map(([a, b], i) => [+a.toFixed(6), +b.toFixed(6), sectors[i]]),
+    t: times.map((x) => +(x - best.start_t).toFixed(2)),
+    sectorHistory,
+  };
 }
 
 /** Reads the comment header of a TrackAddict CSV (End Point / Split Point lines). */

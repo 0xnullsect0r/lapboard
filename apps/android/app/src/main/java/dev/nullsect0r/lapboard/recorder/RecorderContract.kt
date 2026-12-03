@@ -32,7 +32,59 @@ data class RecordingConfig(
     val tapAtLine: Boolean = false,
     /** Best lap from the server for this track, for the delta bar before the session has its own. */
     val referenceLapS: Double? = null,
+    /** The track's best previous lap (map line, prediction / delta, sector colours); null = new track. */
+    val reference: TrackReference? = null,
 )
+
+/** One point of a track line; [sector] is 1-based. */
+data class LinePoint(val lat: Double, val lon: Double, val sector: Int)
+
+/**
+ * The best previous lap on a track, for the recording screen (docs/spec/recording-screen.md):
+ * from a local session when the phone has one, else the server's `GET /api/device/tracks/:id/line`.
+ */
+data class TrackReference(
+    /** The lap's driven line, split by sector. */
+    val line: List<LinePoint>,
+    /** Distance→time profile (with split distances when known) for prediction and deltas. */
+    val lap: dev.nullsect0r.lapboard.core.ReferenceLapData?,
+    /** Earlier complete sector times by sector, for purple / green / yellow. */
+    val sectorHistory: Map<Int, List<Double>>,
+    /** "phone" or "server". */
+    val source: String,
+    val lapTimeS: Double?,
+)
+
+/** A driven point while recording, with the lap and sector it was in (0 = out lap / not timed). */
+data class DrivenPoint(val lat: Double, val lon: Double, val lap: Int, val sector: Int)
+
+/** The driven line of the running session; the recorder appends, screens read [snapshot]. */
+class DrivenLine {
+    private val pts = ArrayList<DrivenPoint>()
+    @Synchronized fun add(p: DrivenPoint) { pts += p; if (pts.size > 20_000) pts.subList(0, 2_000).clear() }
+    @Synchronized fun snapshot(): List<DrivenPoint> = pts.toList()
+    @Synchronized fun last(): DrivenPoint? = pts.lastOrNull()
+}
+
+/**
+ * A completed sector with its colour against history (website rule: purple beats every earlier
+ * time, green within 3 % of the median, yellow slower, muted with nothing to compare or a missed
+ * split) and its delta against the timer's reference for that sector.
+ */
+data class SectorMark(val lap: Int, val sector: Int, val timeS: Double, val tone: dev.nullsect0r.lapboard.data.Tone,
+                      val complete: Boolean, val deltaS: Double?, val atNanos: Long)
+
+/** Sector colours of the current lap and the one before (for the 1 s fade on a new lap). */
+data class SectorBoard(
+    val lap: Int = 0,
+    val done: Map<Int, SectorMark> = emptyMap(),
+    val previous: Map<Int, SectorMark> = emptyMap(),
+    val lapStartedAtNanos: Long = 0L,
+    val last: SectorMark? = null,
+)
+
+/** Fused attitude (all modes): roll + = right side down, pitch + = nose up, degrees. */
+data class AttitudeLive(val levelCaptured: Boolean, val rollDeg: Double?, val pitchDeg: Double?)
 
 data class GpsStatus(val hasFix: Boolean, val accuracyM: Double?, val rateHz: Double?, val lastFix: Fix?)
 
@@ -59,6 +111,14 @@ data class RecordingState(
     // Additive (Phase 3 modes): live drag and trail state; null in the other modes.
     val drag: DragLive? = null,
     val trail: TrailLive? = null,
+    // Additive (recording screen v2): attitude, smoothed G (lateral, longitudinal), session
+    // distance, sector colours, and the driven line (drivenCount changes when it grows).
+    val attitude: AttitudeLive? = null,
+    val gForce: Pair<Float, Float>? = null,
+    val distanceM: Double = 0.0,
+    val sectors: SectorBoard = SectorBoard(),
+    val driven: DrivenLine? = null,
+    val drivenCount: Int = 0,
 )
 
 /** Drag mode: the timer's state, finished runs, and recent events (elapsedRealtimeNanos of arrival, newest last, max 20). */
@@ -117,6 +177,8 @@ data class SessionMeta(
     // Additive (Phase 3 modes): drag runs (t0S in CSV seconds) and the trail summary.
     val dragRuns: List<dev.nullsect0r.lapboard.core.DragRun>? = null,
     val trail: dev.nullsect0r.lapboard.core.TrailSummary? = null,
+    // Additive (all modes): max lean / pitch from the fused attitude.
+    val attitude: dev.nullsect0r.lapboard.core.AttitudeSummary? = null,
 )
 
 /** Implemented by the recorder side. */

@@ -119,10 +119,20 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         var autoStop: AutoStopRule? = null
         var video4k = config.video.resolution == VideoResolution.P2160
         var heatStopped = false
+        // Recording screen v2: the track's best previous lap (when it fits this mode's timing),
+        // sector colours, the driven line and the distance so far.
+        val reference: TrackReference? = config.reference?.takeIf { timingDefinition(config.mode, config.track?.definition) == config.track?.definition }
+        var board = SectorBoard()
+        val sectorTimes = HashMap<Int, MutableList<Double>>()
+        val driven = DrivenLine()
+        var drivenCount = 0
+        var distanceM = 0.0
+        var distFix: Fix? = null
     }
 
     private class PendingRow(val tNanos: Long, val fix: Fix?, val accel: Triple<Float, Float, Float>?, val brake: Boolean,
-                             val psi: Float?, val altFt: Float?, val lap: Int, val sector: Int, val pred: Double?, val predVsBest: Double?)
+                             val psi: Float?, val altFt: Float?, val lap: Int, val sector: Int, val pred: Double?, val predVsBest: Double?,
+                             val roll: Double?, val pitch: Double?)
 
     // ---------------------------------------------------------------- controller API
 
@@ -182,7 +192,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             val ss = Session(config, id, dir, base, startUtc, startNanos, header, openCsvWriter(out, header))
             s = ss
             ss.definition?.let { d ->
-                ss.timer = runCatching { Core.liveTimer(d, null) }.getOrElse {
+                ss.timer = runCatching { Core.liveTimer(d, ss.reference?.lap) }.getOrElse {
                     ss.warnings += "Live lap timing isn't available in this build"; null
                 }
             }
@@ -249,6 +259,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         sensors.onSample = null
         ss.alerts?.shutdown()
         drain(Long.MAX_VALUE, ss)
+        if (sensors.attitude().summary.levelWhileMoving) ss.warnings += LEVEL_WHILE_MOVING
         runCatching { ss.writer.flush(); ss.writer.close() }
         val end = SystemClock.elapsedRealtimeNanos()
         s = null
@@ -305,6 +316,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             laps = runs?.size ?: ss.laps, bestLapS = ss.best, hasVideo = hasVideo, interrupted = false,
             warnings = ss.warnings.toList(), appVersion = BuildConfig.VERSION_NAME,
             dragRuns = runs, trail = ss.trail?.summary(),
+            attitude = sensors.attitude().summary.takeIf { it.maxRollDeg != null || it.maxPitchDeg != null },
         )
         val files = JSONArray()
         ss.videoFiles.forEach { (f, t) -> files.put(JSONObject().put("file", f).put("startS", t)) }
@@ -346,6 +358,9 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         val ss = s
         if (ss == null) { _state.update { it.copy(gps = gps) }; return }
 
+        sensors.onFix(fix)
+        ss.distFix?.let { a -> ss.distanceM += Core.distanceM(a.lat, a.lon, fix.lat, fix.lon) }
+        ss.distFix = fix
         ss.recentFixes.addLast(fix)
         while (ss.recentFixes.size > 4) ss.recentFixes.removeFirst()
         if (ss.config.mode == RecordMode.SEGMENT && ss.allFixes.size < MAX_REPLAY_FIXES) ss.allFixes += fix
@@ -369,10 +384,17 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         }
         ss.trail?.let { runCatching { it.onFix(fix) } }
         queueRow(ss, fix.tNanos, fix)
+        // the driven line for the map: a point every 3 m, tagged with the lap and sector
+        val lastPt = ss.driven.last()
+        if (lastPt == null || Core.distanceM(lastPt.lat, lastPt.lon, fix.lat, fix.lon) >= 3.0) {
+            ss.driven.add(DrivenPoint(fix.lat, fix.lon, ss.live.lap, ss.live.sector))
+            ss.drivenCount++
+        }
         _state.update {
             it.copy(gps = gps, live = ss.live, recentEvents = ss.events.toList(),
                 drag = ss.drag?.let { d -> DragLive(d.state, d.runs, ss.dragEvents.toList()) },
-                trail = ss.trail?.let { tr -> TrailLive(tr.state) } ?: it.trail)
+                trail = ss.trail?.let { tr -> TrailLive(tr.state) } ?: it.trail,
+                distanceM = ss.distanceM, sectors = ss.board, driven = ss.driven, drivenCount = ss.drivenCount)
         }
         if (ss.autoStop?.onFix(fix, ss.definition?.finish) == true) autoStopNow(ss)
     }
@@ -395,6 +417,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                 ss.laps++
                 if (ss.best == null || done < ss.best!!) ss.best = done
             }
+            ss.board = SectorRules.onEvent(ss.board, e, now, ss.reference?.sectorHistory.orEmpty(), ss.sectorTimes)
             ss.events += now to e
             ss.alerts?.onEvent(e)
             ss.autoStop?.onEvent(e)
@@ -439,9 +462,11 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         // Trail: the accel columns carry the phone-frame reading with gravity (TrailTracker.csvAccelG),
         // which the worker's trail.py levels itself; the other modes write the car-frame G-forces.
         val accel = ss.trail?.csvAccelG() ?: sensors.accelG()
+        val att = sensors.attitude()
         ss.pending += PendingRow(
             tNanos, fix, accel, sensors.braking(), sensors.pressurePsi(), sensors.pressureAltFt(),
             live.lap, live.sector, pred, if (pred != null && live.bestLapS != null) pred - live.bestLapS!! else null,
+            att.rollDeg, att.pitchDeg,
         )
     }
 
@@ -470,6 +495,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                 predictedS = ss.rowPred, predictedVsBestS = ss.rowPredVsBest,
                 gpsUpdate = fix != null && (r.fix != null || first),
                 fix = fix, accelG = r.accel, brake = r.brake, pressurePsi = r.psi, pressureAltFt = r.altFt,
+                rollDeg = r.roll, pitchDeg = r.pitch,
             ))
             ss.lastWrittenT = tt
             ss.rows++
@@ -507,9 +533,13 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             // UI at 10 Hz is plenty; values change in place.
             if (ss.rows % 2 == 0L || t0 == null) {
                 val trail = ss.trail?.let { TrailLive(it.state) }
+                val att = sensors.attitude()
+                val g = sensors.accelG()
                 _state.update {
                     it.copy(elapsedS = elapsed, videoActive = ss.videoOn && t0 != null && ss.videoFiles.isNotEmpty(),
-                        trail = trail ?: it.trail)
+                        trail = trail ?: it.trail,
+                        attitude = AttitudeLive(att.levelCaptured, att.rollDeg, att.pitchDeg),
+                        gForce = g?.let { (lat, lon, _) -> lat to lon })
                 }
             }
             ss.nextTick += TICK_MS
@@ -591,6 +621,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         private const val BUFFER_NANOS = 1_500_000_000L
         /** ~3 h at 1 Hz / 1 h at 5 Hz: enough to replay a point-to-point session after a tap-at-line mark. */
         private const val MAX_REPLAY_FIXES = 20_000
+        /** Session note when the car was already moving as the lean / pitch level was captured. */
+        const val LEVEL_WHILE_MOVING = "Lean and pitch were levelled while moving, so they may be off by a few degrees"
         fun videoName(base: String, part: Int) = if (part <= 1) "$base.mp4" else "$base-$part.mp4"
     }
 }

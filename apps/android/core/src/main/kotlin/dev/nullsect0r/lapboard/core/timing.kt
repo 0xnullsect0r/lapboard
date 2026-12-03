@@ -222,6 +222,7 @@ internal class LiveTimer(private val definition: TrackDefinition, initialReferen
     private val watchers = timingPoints(definition).map { (p, k, i) -> PointWatcher(p, k, i) }
     private val seq = LapSequencer(definition.mode, definition.splits.size)
     private val movement = if (startsOnMovement(definition)) MovementStart() else null
+    private val nSectors = definition.sectorCount
 
     private var t0Nanos = 0L
     private var prev: Fix? = null
@@ -231,13 +232,25 @@ internal class LiveTimer(private val definition: TrackDefinition, initialReferen
     private var lapStartOdo = 0.0
     /** (time, odometer) of the fixes since the current lap started, for its reference profile. */
     private val lapTrace = ArrayList<Pair<Double, Double>>()
+    /** Lap distance at each split passed in order on the current lap. */
+    private val lapSplitOdo = ArrayList<Double>()
     private var sessionBestRef: ReferenceLapData? = null
     private var reference: ReferenceLapData? = initialReference?.takeIf { it.timesS.size >= 2 }
+
+    // Per-sector references (distance from the sector's start → time from its start), index = sector − 1:
+    // this session's best for the sector, else the initial reference lap's.
+    private val initialSectorRefs: Array<ReferenceLapData?> = sectorProfiles(reference, nSectors)
+    private val sessionSectorRefs = arrayOfNulls<ReferenceLapData>(nSectors)
+    private var sectorStartT = 0.0
+    private var sectorStartOdo = 0.0
 
     override var state: LiveState = LiveState.IDLE
         private set
 
     override fun bestLapReference(): ReferenceLapData? = sessionBestRef
+
+    private fun sectorRef(sector: Int): ReferenceLapData? =
+        if (sector in 1..nSectors) sessionSectorRefs[sector - 1] ?: initialSectorRefs[sector - 1] else null
 
     override fun onFix(fix: Fix): List<TimingEvent> {
         val a = prev
@@ -265,24 +278,53 @@ internal class LiveTimer(private val definition: TrackDefinition, initialReferen
         val events = mutableListOf<TimingEvent>()
         for (p in passes) {
             val wasLap = seq.lap
-            val ev = seq.onPass(p) { t0Nanos + (it * 1e9).roundToLong() }
-            if (ev.isEmpty()) continue
+            val wasSector = seq.sector
+            val raw = seq.onPass(p) { t0Nanos + (it * 1e9).roundToLong() }
+            if (raw.isEmpty()) continue
+            val ev = raw.map { e -> if (e is TimingEvent.SectorCompleted) onSectorDone(e, p) else e }
             ev.filterIsInstance<TimingEvent.LapCompleted>().forEach { onLapDone(p, it.timeS) }
             ev.filterIsInstance<TimingEvent.RunFinished>().forEach { onLapDone(p, it.timeS) }
             if (seq.lap != wasLap) {
                 // a new lap / run started at this pass
                 // fixes already past the crossing (the pass is reported on leaving the circle) belong to it
                 lapStartOdo = p.odoM
+                lapSplitOdo.clear()
                 val carried = lapTrace.filter { it.first > p.t }
                 lapTrace.clear()
                 lapTrace += p.t to p.odoM
                 lapTrace += carried
+            } else if (seq.sector == wasSector + 1 && lapSplitOdo.size == wasSector - 1) {
+                lapSplitOdo += p.odoM - lapStartOdo
+            }
+            if (seq.lap != wasLap || seq.sector != wasSector) {
+                sectorStartT = p.t
+                sectorStartOdo = p.odoM
             }
             events += ev
         }
         lapTrace += t to odoM
         state = snapshot(t)
         return events
+    }
+
+    /** Adds the delta against the sector's reference, then keeps the sector as this session's best when it is. */
+    private fun onSectorDone(e: TimingEvent.SectorCompleted, end: Pass): TimingEvent.SectorCompleted {
+        if (!e.complete || e.sector !in 1..nSectors) return e
+        val ref = sectorRef(e.sector)
+        val out = e.copy(deltaS = ref?.let { e.timeS - it.lapTimeS }, refS = ref?.lapTimeS)
+        val startT = end.t - e.timeS
+        val pts = buildList {
+            add(startT to sectorStartOdo)
+            lapTrace.filter { it.first > startT && it.first < end.t }.forEach { add(it) }
+            add(end.t to end.odoM)
+        }
+        val profile = ReferenceLapData(
+            DoubleArray(pts.size) { (pts[it].second - sectorStartOdo).coerceAtLeast(0.0) },
+            DoubleArray(pts.size) { pts[it].first - startT },
+        )
+        val best = sessionSectorRefs[e.sector - 1]
+        if (best == null || e.timeS < best.lapTimeS) sessionSectorRefs[e.sector - 1] = profile
+        return out
     }
 
     /** Records the finished lap's profile and promotes it to the reference when it's the fastest. */
@@ -296,6 +338,7 @@ internal class LiveTimer(private val definition: TrackDefinition, initialReferen
         val ref = ReferenceLapData(
             DoubleArray(pts.size) { pts[it].second - lapStartOdo },
             DoubleArray(pts.size) { pts[it].first - startT },
+            if (lapSplitOdo.size == definition.splits.size) lapSplitOdo.toDoubleArray() else DoubleArray(0),
         )
         if (sessionBestRef == null || timeS < sessionBestRef!!.lapTimeS) sessionBestRef = ref
         val cur = reference
@@ -309,6 +352,9 @@ internal class LiveTimer(private val definition: TrackDefinition, initialReferen
         val dist = odoM - lapStartOdo
         val ref = reference
         val delta = ref?.let { elapsed - refTimeAt(it, dist) }
+        val secRef = sectorRef(seq.sector)
+        val secElapsed = t - sectorStartT
+        val secDist = odoM - sectorStartOdo
         return LiveState(
             lap = seq.lap,
             sector = seq.sector,
@@ -318,14 +364,41 @@ internal class LiveTimer(private val definition: TrackDefinition, initialReferen
             predictedLapS = delta?.let { ref.lapTimeS + it },
             deltaS = delta,
             lapDistanceM = dist,
+            sectorDeltaS = secRef?.let { secElapsed - refTimeAt(it, secDist) },
+            sectorRefS = secRef?.lapTimeS,
+            sectorElapsedS = secElapsed,
+            sectorDistanceM = secDist,
         )
     }
+}
+
+/**
+ * Splits a lap reference into per-sector profiles (distance and time from each sector's start).
+ * All slots empty when the reference doesn't carry one split distance per split.
+ */
+internal fun sectorProfiles(ref: ReferenceLapData?, nSectors: Int): Array<ReferenceLapData?> {
+    val out = arrayOfNulls<ReferenceLapData>(nSectors)
+    if (ref == null || ref.timesS.size < 2 || ref.splitDistancesM.size != nSectors - 1) return out
+    val d = ref.distancesM
+    val bounds = doubleArrayOf(0.0) + ref.splitDistancesM + d.last()
+    for (k in 0 until nSectors) {
+        val a = bounds[k]
+        val b = bounds[k + 1]
+        if (b <= a) continue
+        val ta = refTimeAt(ref, a)
+        val dist = arrayListOf(0.0)
+        val time = arrayListOf(0.0)
+        for (i in d.indices) if (d[i] > a && d[i] < b) { dist += d[i] - a; time += ref.timesS[i] - ta }
+        dist += b - a; time += refTimeAt(ref, b) - ta
+        out[k] = ReferenceLapData(dist.toDoubleArray(), time.toDoubleArray())
+    }
+    return out
 }
 
 internal fun newLiveTimer(definition: TrackDefinition, reference: ReferenceLapData?): Timer = LiveTimer(definition, reference)
 
 /** Distance→time profile of the fixes between two instants (positions interpolated at both ends). */
-internal fun buildReference(fixes: List<Fix>, startNanos: Long, endNanos: Long): ReferenceLapData {
+internal fun buildReference(fixes: List<Fix>, startNanos: Long, endNanos: Long, splitNanos: List<Long> = emptyList()): ReferenceLapData {
     require(endNanos > startNanos) { "reference end must be after its start" }
     val sorted = fixes.sortedBy { it.tNanos }
     fun at(tn: Long): Pair<Double, Double> {
@@ -349,7 +422,52 @@ internal fun buildReference(fixes: List<Fix>, startNanos: Long, endNanos: Long):
     for (k in 1 until pts.size) {
         dist[k] = dist[k - 1] + haversine(pts[k - 1].second, pts[k - 1].third, pts[k].second, pts[k].third)
     }
-    return ReferenceLapData(dist, DoubleArray(pts.size) { (pts[it].first - startNanos) / 1e9 })
+    val times = DoubleArray(pts.size) { (pts[it].first - startNanos) / 1e9 }
+    // lap distance at each split time: the time→distance profile read the other way
+    val splits = DoubleArray(splitNanos.size) { k ->
+        val ts = (splitNanos[k] - startNanos) / 1e9
+        when {
+            ts <= 0 -> 0.0
+            ts >= times.last() -> dist.last()
+            else -> {
+                var i = 1
+                while (i < times.size - 1 && times[i] < ts) i++
+                val span = times[i] - times[i - 1]
+                if (span <= 0) dist[i] else dist[i - 1] + (ts - times[i - 1]) / span * (dist[i] - dist[i - 1])
+            }
+        }
+    }
+    return ReferenceLapData(dist, times, splits)
+}
+
+/**
+ * Reference from a line with a time per point (from the lap's start) and the sector of each point
+ * (the server's track line): distance is summed along the points; a split sits between the two
+ * points where the sector number steps up. Split distances are left empty unless the sectors step
+ * through 1..[sectorCount] in order. Null when there's no usable line.
+ */
+internal fun lineReference(lat: DoubleArray, lon: DoubleArray, timesS: DoubleArray, sectors: IntArray, sectorCount: Int): ReferenceLapData? {
+    val n = minOf(lat.size, lon.size, timesS.size)
+    if (n < 2) return null
+    val dist = DoubleArray(n)
+    for (i in 1 until n) dist[i] = dist[i - 1] + haversine(lat[i - 1], lon[i - 1], lat[i], lon[i])
+    val times = DoubleArray(n) { timesS[it] - timesS[0] }
+    for (i in 1 until n) if (times[i] < times[i - 1]) return null
+    if (times.last() <= 0) return null
+    val splits = ArrayList<Double>()
+    var ok = sectors.size >= n && sectors[0] == 1
+    if (ok) {
+        var cur = 1
+        for (i in 1 until n) {
+            val s = sectors[i]
+            if (s == cur) continue
+            if (s != cur + 1) { ok = false; break }
+            splits += (dist[i - 1] + dist[i]) / 2
+            cur = s
+        }
+        ok = ok && splits.size == sectorCount - 1
+    }
+    return ReferenceLapData(dist, times, if (ok) splits.toDoubleArray() else DoubleArray(0))
 }
 
 /** Reference time at a lap distance: linear between profile points, clamped to the lap's ends. */

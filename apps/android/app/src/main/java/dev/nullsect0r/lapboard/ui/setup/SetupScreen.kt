@@ -45,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -163,6 +164,12 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     val timed = mode == RecordMode.CIRCUIT || mode == RecordMode.SEGMENT
     val tapAtLine = timed && picked != null && !picked.hasDefinition
 
+    // The track's best previous lap (map line, delta, sector colours), loaded in the background.
+    val refTrack = if (timed && picked != null && picked.hasDefinition) picked.track else null
+    val reference by produceState<dev.nullsect0r.lapboard.recorder.TrackReference?>(null, refTrack?.localId, refTrack?.definition, sessions.size) {
+        value = refTrack?.let { repo.trackReference(it) }
+    }
+
     val rows = ReadinessRules.rows(readiness, videoOn, audio)
     val blocker = ReadinessRules.blocker(readiness, videoOn, audio)
 
@@ -190,6 +197,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
             video = VideoConfig(videoOn, if (is4k && can4k) VideoResolution.P2160 else VideoResolution.P1080, fps, stab, audio),
             tapAtLine = tapAtLine,
             referenceLapS = picked?.bestLapS,
+            reference = if (track != null && !tapAtLine) reference else null,
         )
     }
 

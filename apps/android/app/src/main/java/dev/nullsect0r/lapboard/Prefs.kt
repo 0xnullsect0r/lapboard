@@ -3,14 +3,15 @@ package dev.nullsect0r.lapboard
 import android.content.Context
 import android.content.SharedPreferences
 import dev.nullsect0r.lapboard.data.Units
-import dev.nullsect0r.lapboard.ui.theme.ThemeChoice
+import dev.nullsect0r.lapboard.ui.record.RecLayout
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
 /** Server, device token and every Settings choice. allowBackup is off, so the token stays on this phone. */
 class Prefs(context: Context) {
-    private val p: SharedPreferences = context.applicationContext.getSharedPreferences("lapboard", Context.MODE_PRIVATE)
+    private val ctx = context.applicationContext
+    private val p: SharedPreferences = ctx.getSharedPreferences("lapboard", Context.MODE_PRIVATE)
 
     private fun bool(k: String, d: Boolean) = p.getBoolean(k, d)
     private fun setBool(k: String, v: Boolean) = p.edit().putBoolean(k, v).apply()
@@ -74,19 +75,20 @@ class Prefs(context: Context) {
     var autoStop: Boolean
         get() = bool("autoStop", false)
         set(v) = setBool("autoStop", v)
-    var theme: ThemeChoice
-        get() = runCatching { ThemeChoice.valueOf(str("theme", ThemeChoice.SYSTEM.name)) }.getOrDefault(ThemeChoice.SYSTEM)
-        set(v) = setStr("theme", v.name)
 
     /** Setup screen: chosen track (local id), or -1 for none. */
     var selectedTrack: Long
         get() = p.getLong("selectedTrack", -1)
         set(v) = p.edit().putLong("selectedTrack", v).apply()
 
-    // Dashboard: three channels for the recording screen's boxes
-    var dashboard: List<String>
-        get() = str("dashboard", "SPEED,LAP_TIME,LAST_LAP").split(',').filter { it.isNotBlank() }.let { if (it.size == 3) it else listOf("SPEED", "LAP_TIME", "LAST_LAP") }
-        set(v) = setStr("dashboard", v.joinToString(","))
+    // Recording screen (Settings → Recording screen, or a long-press while recording). The app is
+    // dark only, so the old "theme" key is ignored.
+    var recLayout: RecLayout
+        get() = RecLayout.decode { k -> p.getString(k, null) }
+        set(v) { p.edit().apply { v.encode().forEach { (k, x) -> putString(k, x) } }.apply() }
+
+    /** Track lines from the server (GET /api/device/tracks/:id/line), cached for offline recording. */
+    val trackLineDir get() = java.io.File(ctx.filesDir, "track-lines")
 
     // Video defaults
     var video4k: Boolean

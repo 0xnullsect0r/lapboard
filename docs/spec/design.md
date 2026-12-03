@@ -131,6 +131,9 @@ overlay video's face; the site now uses it for numbers only.
 
 ## Android app
 
+The app is **dark only** (owner request, [recording-screen.md](recording-screen.md)): one palette
+(the Dark column above), dark system bars, no Theme setting. The website keeps both themes.
+
 The app uses the same tokens (`ui/theme/Theme.kt`), the same two voices (Fira Sans Regular /
 Medium / SemiBold and upright Fira Sans Condensed, both bundled under the OFL) and the website's
 Lucide icon shapes (`ui/theme/Icons.kt`). Phones get a four-item bottom tab bar (icon + label,
