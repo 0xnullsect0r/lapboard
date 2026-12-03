@@ -1,7 +1,6 @@
 import { TrackBoard } from "@/components/TrackBoard";
 
-export default async function TrackPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ layout?: string }> }) {
+export default async function TrackPage({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
-  const { layout } = await searchParams;
-  return <TrackBoard trackId={id} layoutParam={layout} isDefault={false} />;
+  return <TrackBoard trackId={id} isDefault={false} />;
 }

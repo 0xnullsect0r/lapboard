@@ -99,6 +99,7 @@ export const getTrack = (id: number) => one<{ id: number; name: string; notes: s
 
 export interface LeaderLap {
   session_id: string;
+  layout_id: number | null;
   title: string;
   num: number;
   time_s: number;
@@ -109,7 +110,7 @@ export interface LeaderLap {
 /** Fastest complete laps on a layout. */
 export const leaderboard = (layoutId: number, limit = 15) =>
   all<LeaderLap>(
-    `SELECT l.session_id, s.title, l.num, l.time_s, s.started_at, c.name AS car FROM laps l
+    `SELECT l.session_id, s.layout_id, s.title, l.num, l.time_s, s.started_at, c.name AS car FROM laps l
      JOIN sessions s ON s.id = l.session_id LEFT JOIN cars c ON c.id = s.car_id
      WHERE s.layout_id = ? AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
     layoutId,
@@ -123,6 +124,25 @@ export interface SectorStat {
   count: number;
   best_session: string;
 }
+
+/** Fastest complete laps on a track, across every timing layout it has had. */
+export const trackLeaderboard = (trackId: number, limit = 15) =>
+  all<LeaderLap>(
+    `SELECT l.session_id, s.layout_id, s.title, l.num, l.time_s, s.started_at, c.name AS car FROM laps l
+     JOIN sessions s ON s.id = l.session_id LEFT JOIN cars c ON c.id = s.car_id
+     WHERE s.track_id = ? AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
+    trackId,
+    limit,
+  );
+
+/** Best lap of each session on a track, oldest first. */
+export const trackLapTrend = (trackId: number) =>
+  all<{ session_id: string; started_at: number; best: number; laps: number }>(
+    `SELECT s.id AS session_id, s.started_at, MIN(l.time_s) AS best, COUNT(l.num) AS laps FROM sessions s
+     JOIN laps l ON l.session_id = s.id AND l.num >= 1 AND l.time_s IS NOT NULL
+     WHERE s.track_id = ? AND s.started_at IS NOT NULL GROUP BY s.id ORDER BY s.started_at`,
+    trackId,
+  );
 
 /** Best and usual time per sector, and the theoretical best lap (sum of best sectors). */
 export function sectorStats(layoutId: number): { stats: SectorStat[]; theoretical: number | null; sectors: number } {

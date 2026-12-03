@@ -1,46 +1,48 @@
 @import "tailwindcss";
 
 /*
- * Fleetboard's instrument-panel palette (warm grays, one phosphor-amber
- * signal colour), plus the timing-screen sector colours the overlay video
- * uses: purple = personal best, green = usual, yellow = slower.
+ * Lapboard: a motorsport timing screen. Cool graphite, with the overlay
+ * video's cyan as the one signal colour. The sector colours are data only:
+ * purple = personal best, green = usual, yellow = slower.
  */
 :root {
-  --bg: #0b0c0e;
-  --panel: #111214;
-  --panel-2: #16171a;
-  --fg: #e8e6df;
-  --muted: #8b877c;
-  --dim: #5c5950;
-  --line: #24231f;
-  --line-strong: #3a3832;
-  --zebra: rgba(232, 230, 223, 0.022);
-  --accent: #ffb000;
-  --accent-soft: rgba(255, 176, 0, 0.14);
-  --crit: #c8503a;
+  --bg: #080b0f;
+  --panel: #0e1319;
+  --panel-2: #131a22;
+  --fg: #e6eef5;
+  --muted: #7d8c9b;
+  --dim: #4b5866;
+  --line: #1a232d;
+  --line-strong: #2a3744;
+  --zebra: rgba(33, 212, 237, 0.035);
+  --accent: #21d4ed;
+  --accent-ink: #04161a;
+  --accent-soft: rgba(33, 212, 237, 0.12);
+  --crit: #ff4d5e;
   --pb: #b56cff;
-  --ok: #33d67a;
-  --slow: #f2c230;
+  --ok: #33e07a;
+  --slow: #ffd23a;
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f3f0e8;
-    --panel: #ebe7dc;
-    --panel-2: #e4dfd2;
-    --fg: #1b1a17;
-    --muted: #6b675d;
-    --dim: #9a958a;
-    --line: #d9d4c7;
-    --line-strong: #bdb7a8;
-    --zebra: rgba(27, 26, 23, 0.03);
-    --accent: #a86f00;
-    --accent-soft: rgba(168, 111, 0, 0.14);
-    --crit: #b0412c;
+    --bg: #eef3f7;
+    --panel: #ffffff;
+    --panel-2: #f3f7fa;
+    --fg: #0c141c;
+    --muted: #5a6876;
+    --dim: #93a1ae;
+    --line: #dbe3ea;
+    --line-strong: #c3cfd9;
+    --zebra: rgba(0, 140, 165, 0.05);
+    --accent: #0093a8;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(0, 147, 168, 0.1);
+    --crit: #d42c3e;
     --pb: #7d32c8;
-    --ok: #1a8a4a;
-    --slow: #9a7600;
+    --ok: #138a47;
+    --slow: #9a7400;
     color-scheme: light;
   }
 }
@@ -56,12 +58,14 @@
   --color-line-strong: var(--line-strong);
   --color-zebra: var(--zebra);
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
   --color-crit: var(--crit);
   --color-pb: var(--pb);
   --color-ok: var(--ok);
   --color-slow: var(--slow);
-  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fira-condensed), "Fira Sans Condensed", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, "SFMono-Regular", monospace;
 }
 
@@ -72,28 +76,105 @@ body {
 }
 
 body {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+  /* faint track-grid behind everything */
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(33, 212, 237, 0.06) 1px, transparent 0);
+  background-size: 28px 28px;
 }
 
 ::selection {
   background: var(--accent);
-  color: var(--bg);
+  color: var(--accent-ink);
 }
 
 :focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Live tick: a phosphor dot that decays like a CRT trace. */
-@keyframes phosphor {
-  0% { opacity: 1; }
-  70% { opacity: 0.35; }
-  100% { opacity: 1; }
+/* Lap times and readouts: heavy italic condensed, like a timing tower. */
+.timing {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
-.tick-live { animation: phosphor 1.6s ease-in-out infinite; }
+
+/* Slanted broadcast-style tag used for panel titles and labels. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-style: italic;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+.tag::before {
+  content: "";
+  width: 10px;
+  height: 14px;
+  background: var(--accent);
+  transform: skewX(-18deg);
+}
+
+.label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+/* Checkered strip under the header. */
+.checker {
+  height: 6px;
+  background-image:
+    linear-gradient(45deg, var(--fg) 25%, transparent 25%, transparent 75%, var(--fg) 75%),
+    linear-gradient(45deg, var(--fg) 25%, transparent 25%, transparent 75%, var(--fg) 75%);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+  opacity: 0.12;
+}
+
+/* Panels: rounded, with a cyan edge on the active side. */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset;
+}
+
+/* Skewed buttons. */
+.btn-skew {
+  position: relative;
+  isolation: isolate;
+}
+.btn-skew::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 6px;
+  transform: skewX(-12deg);
+  background: inherit;
+}
+
+/* Live tick. */
+@keyframes pulse-dot {
+  0% { box-shadow: 0 0 0 0 rgba(33, 212, 237, 0.6); }
+  70% { box-shadow: 0 0 0 7px rgba(33, 212, 237, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(33, 212, 237, 0); }
+}
+.tick-live { border-radius: 999px; animation: pulse-dot 1.8s ease-out infinite; }
 
 /* Map trace drawing in on first paint. */
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
@@ -102,5 +183,3 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .tick-live, .trace-draw { animation: none; }
 }
-
-.label { font-size: 10px; letter-spacing: 0.2em; color: var(--muted); text-transform: uppercase; }

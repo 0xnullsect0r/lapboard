@@ -14,11 +14,11 @@ export default async function Sessions({ searchParams }: { searchParams: Promise
         title="Sessions"
         right={
           <nav className="flex flex-wrap gap-2 text-[11px] tracking-widest">
-            <a href="/sessions" className={`border px-2 py-1 ${!tid ? "border-accent text-accent" : "border-line-strong text-muted"}`}>
+            <a href="/sessions" className={`rounded-full border px-3 py-1 font-display font-semibold ${!tid ? "border-accent bg-accent-soft text-accent" : "border-line-strong text-muted"}`}>
               ALL
             </a>
             {tracks.map((t) => (
-              <a key={t.id} href={`/sessions?track=${t.id}`} className={`border px-2 py-1 ${tid === t.id ? "border-accent text-accent" : "border-line-strong text-muted"}`}>
+              <a key={t.id} href={`/sessions?track=${t.id}`} className={`rounded-full border px-3 py-1 font-display font-semibold ${tid === t.id ? "border-accent bg-accent-soft text-accent" : "border-line-strong text-muted"}`}>
                 {t.name.toUpperCase()}
               </a>
             ))}

@@ -13,17 +13,17 @@ export default async function Tracks() {
       {tracks.length === 0 ? (
         <Empty>Tracks are created from the track name TrackAddict puts in each recording.</Empty>
       ) : (
-        <div className="grid gap-px border border-line bg-line sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {tracks.map((t) => (
-            <a key={t.id} href={`/tracks/${t.id}`} className="group bg-panel p-5 hover:bg-panel-2">
+            <a key={t.id} href={`/tracks/${t.id}`} className="group panel p-5 transition-colors hover:border-accent">
               <div className="flex items-start justify-between gap-3">
-                <h2 className="font-display text-xl font-medium">{t.name}</h2>
-                {t.id === s.defaultTrackId && <span className="border border-accent px-1.5 py-0.5 text-[9px] tracking-widest text-accent">DEFAULT</span>}
+                <h2 className="font-display text-2xl font-extrabold italic uppercase">{t.name}</h2>
+                {t.id === s.defaultTrackId && <span className="rounded-full bg-accent px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-widest text-accent-ink">Default</span>}
               </div>
               <div className="mt-6 grid grid-cols-3 gap-3">
                 <div>
                   <div className="label">BEST</div>
-                  <div className="mt-1 text-lg font-bold text-pb">{fmtLap(t.best_lap_s)}</div>
+                  <div className="timing mt-1 text-2xl text-pb">{fmtLap(t.best_lap_s)}</div>
                 </div>
                 <div>
                   <div className="label">SESSIONS</div>

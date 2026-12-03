@@ -75,7 +75,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <VideoPanel id={id} hasRaw={hasRaw} initial={{ status: x.status, video_status: x.video_status, jobs: jobs.map((j) => ({ kind: j.kind, status: j.status, progress: j.progress, error: j.error, worker: j.worker })) }} />
         </Panel>
         <div className="grid content-start gap-6">
-          <div className="grid grid-cols-2 gap-5 border border-line bg-panel p-4">
+          <div className="grid grid-cols-2 gap-5 panel p-4">
             <Readout
               label="Best lap"
               tone={pb && x.best_lap_s != null && pb.session_id === id ? "pb" : "fg"}
@@ -86,7 +86,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             <Readout label="Distance" value={<span className="text-xl sm:text-2xl">{fmtDistance(x.distance_m, s.units)}</span>} />
             <Readout label="Top speed" value={<span className="text-xl sm:text-2xl">{fmtSpeed(x.vmax, x.unit, s.units)}</span>} />
           </div>
-          <Panel title="Map" right={layout?.label}>
+          <Panel title="Map" right={splits.length ? `${splits.length + 1} sectors` : undefined}>
             {trace ? <TrackMap trace={trace} finish={finish} splits={splits} className="aspect-[13/9] w-full" /> : <Empty>No trace yet.</Empty>}
           </Panel>
         </div>
@@ -110,8 +110,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               const isBest = l.time_s != null && l.time_s === x.best_lap_s;
               return (
                 <div id={`lap-${l.num}`} key={l.num} className="grid grid-cols-[3rem_6.5rem_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[3rem_7rem_6rem_minmax(0,1fr)_5rem]">
-                  <span className="text-[11px] tracking-widest text-muted">{l.num === 0 ? "OUT" : `L${l.num}`}</span>
-                  <span className={`text-sm font-bold ${isBest ? (pb?.session_id === id ? "text-pb" : "text-accent") : ""}`}>{l.time_s != null ? fmtLap(l.time_s) : l.num === 0 ? "—" : "IN"}</span>
+                  <span className="label">{l.num === 0 ? "OUT" : `LAP ${l.num}`}</span>
+                  <span className={`timing text-xl ${isBest ? (pb?.session_id === id ? "text-pb" : "text-accent") : ""}`}>{l.time_s != null ? fmtLap(l.time_s) : l.num === 0 ? "—" : "IN"}</span>
                   <span className="hidden text-xs text-muted sm:block">{l.time_s != null && x.best_lap_s != null && !isBest ? fmtDelta(l.time_s - x.best_lap_s) : ""}</span>
                   {l.num >= 1 ? <SectorStrip sectors={sx} total={l.time_s ?? sx.reduce((a, b) => a + b.time_s, 0) ?? 1} /> : <span className="text-[11px] text-dim">to the start line</span>}
                   <span className="hidden text-right text-xs text-muted sm:block">{fmtSpeed(l.vmax, x.unit, s.units)}</span>
