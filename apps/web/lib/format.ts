@@ -27,6 +27,15 @@ export function fmtSpeed(v: number | null | undefined, unit: string, units: "imp
   return `${Math.round(x)} ${units === "metric" ? "km/h" : "mph"}`;
 }
 
+/** An angle to a tenth of a degree (negative maxima read as 0: it never tilted that way). */
+export const fmtDeg = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? "—" : `${Math.max(0, v).toFixed(1)}°`);
+
+/** A height difference (metres) in feet or metres. */
+export function fmtHeight(m: number | null | undefined, units: "imperial" | "metric"): string {
+  if (m == null || !Number.isFinite(m)) return "—";
+  return units === "metric" ? `${Math.round(m)} m` : `${Math.round(m * 3.28084)} ft`;
+}
+
 export function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   const u = ["KB", "MB", "GB", "TB"];

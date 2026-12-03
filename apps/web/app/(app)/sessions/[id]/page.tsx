@@ -1,5 +1,9 @@
 import { notFound } from "next/navigation";
 import { ChannelSetup } from "@/components/ChannelSetup";
+import { DragChart } from "@/components/DragChart";
+import { bestRun, DragRuns, fmtDrag, fmtMps } from "@/components/DragRuns";
+import { ElevationChart } from "@/components/ElevationChart";
+import { ModeTag } from "@/components/ModeTag";
 import { ActionButton } from "@/components/forms";
 import { btnDanger, btnGhost } from "@/components/styles";
 import { LapCompare } from "@/components/LapCompare";
@@ -10,8 +14,9 @@ import { VideoPanel } from "@/components/VideoPanel";
 import { guessWidget } from "@/lib/channels";
 import { getSettings, one } from "@/lib/db";
 import { getSessionRow, leaderboard, listCars, listTracks, sessionFiles, sessionLaps, sessionSectors, sessionTrace } from "@/lib/data";
-import { fmtBytes, fmtDateTime, fmtDistance, fmtDuration, fmtSpeed } from "@/lib/format";
-import { lapSeries } from "@/lib/geo";
+import { fmtBytes, fmtDateTime, fmtDeg, fmtDistance, fmtDuration, fmtHeight, fmtSpeed } from "@/lib/format";
+import { dragSeries, elevationSeries, lapSeries } from "@/lib/geo";
+import { asMode, isTimed, MODE_LABEL, sessionModeData } from "@/lib/modes";
 import { channelConfigs } from "@/lib/ingest";
 import { sessionJobs } from "@/lib/jobs";
 import { isSafeId } from "@/lib/names";
@@ -35,18 +40,24 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     : undefined;
   const ldef = parseStoredDefinition(layout?.definition);
   const zones = ldef ? [...(ldef.start ? [ldef.start] : []), ...ldef.splits, ldef.finish] : [];
-  const segment = ldef?.mode === "segment";
+  const mode = asMode(x.mode);
+  const timedMode = isTimed(mode);
+  const segment = mode === "segment" || (mode === "circuit" && ldef?.mode === "segment");
   const lapWord = segment ? "Run" : "Lap";
+  const { drag, trail } = sessionModeData(x.meta);
+  const dragRuns = mode === "drag" ? (drag ?? []) : [];
+  const bestDrag = bestRun(dragRuns);
+  const elevation = mode === "trail" && trace ? elevationSeries(trace) : null;
   const finish = layout?.finish ? (JSON.parse(layout.finish) as [number, number]) : null;
   const splits = layout ? (JSON.parse(layout.splits) as [number, number][]) : [];
   const timed = laps.filter((l) => l.num >= 1 && l.time_s != null);
   const pb = x.layout_id ? leaderboard(x.layout_id, 1)[0] : undefined;
   const hasRaw = files.some((f) => f.kind === "video" && f.received === f.size && f.size > 0);
-  const series = trace ? lapSeries(trace, laps) : [];
+  const series = trace && timedMode ? lapSeries(trace, laps) : [];
 
   // Personal-best lap from another session, as the default comparison reference.
   let reference: (ReturnType<typeof lapSeries>[number] & { label: string }) | undefined;
-  if (pb && pb.session_id !== id) {
+  if (timedMode && pb && pb.session_id !== id) {
     const t = sessionTrace(pb.session_id);
     const l = sessionLaps(pb.session_id).filter((q) => q.num === pb.num);
     const ser = t ? lapSeries(t, l)[0] : undefined;
@@ -70,6 +81,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         title={x.title}
         meta={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {mode !== "circuit" && <ModeTag mode={mode} />}
             <Status tone={statusTone(x.status)}>{STATUS_LABEL[x.status] ?? x.status}</Status>
             <Status tone={videoTone(x.video_status)}>{VIDEO_LABEL[x.video_status] ?? x.video_status}</Status>
             <span className="font-mono text-xs">{x.id}</span>
@@ -92,18 +104,50 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <VideoPanel id={id} hasRaw={hasRaw} initial={{ status: x.status, video_status: x.video_status, jobs: jobs.map((j) => ({ kind: j.kind, status: j.status, progress: j.progress, error: j.error, worker: j.worker })) }} />
         <div className="grid content-start gap-8">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5">
-            <Readout
-              size="lg"
-              label="Best lap"
-              tone={pb && x.best_lap_s != null && pb.session_id === id ? "pb" : "fg"}
-              value={fmtLap(x.best_lap_s)}
-              sub={pb && x.best_lap_s != null ? (pb.session_id === id ? "Personal best" : `${fmtDelta(x.best_lap_s - pb.time_s)} to your best`) : undefined}
-            />
-            <Readout size="lg" label={segment ? "Runs" : "Timed laps"} value={timed.length} sub={`${fmtDuration(x.duration_s)} on track`} />
-            <Readout size="sm" label="Distance" value={fmtDistance(x.distance_m, s.units)} />
-            <Readout size="sm" label="Top speed" value={fmtSpeed(x.vmax, x.unit, s.units)} />
-          </dl>
+          {timedMode ? (
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5">
+              <Readout
+                size="lg"
+                label={segment ? "Best run" : "Best lap"}
+                tone={pb && x.best_lap_s != null && pb.session_id === id ? "pb" : "fg"}
+                value={fmtLap(x.best_lap_s)}
+                sub={pb && x.best_lap_s != null ? (pb.session_id === id ? "Personal best" : `${fmtDelta(x.best_lap_s - pb.time_s)} to your best`) : undefined}
+              />
+              <Readout size="lg" label={segment ? "Runs" : "Timed laps"} value={timed.length} sub={`${fmtDuration(x.duration_s)} on track`} />
+              <Readout size="sm" label="Distance" value={fmtDistance(x.distance_m, s.units)} />
+              <Readout size="sm" label="Top speed" value={fmtSpeed(x.vmax, x.unit, s.units)} />
+            </dl>
+          ) : mode === "drag" ? (
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5">
+              <Readout
+                size="lg"
+                label={bestDrag?.splits.quarter ? "Best 1/4 mile" : bestDrag?.splits.eighth ? "Best 1/8 mile" : "Best 60 ft"}
+                value={fmtDrag((bestDrag?.splits.quarter ?? bestDrag?.splits.eighth ?? bestDrag?.splits["60ft"])?.timeS)}
+                sub={bestDrag ? `Run ${bestDrag.run}${(bestDrag.splits.quarter ?? bestDrag.splits.eighth) ? ` · ${fmtMps((bestDrag.splits.quarter ?? bestDrag.splits.eighth)!.speedMps, s.units)} trap` : ""}` : "No runs past 60 ft"}
+              />
+              <Readout size="lg" label="Runs" value={dragRuns.length} sub={`${fmtDuration(x.duration_s)} recorded`} />
+              <Readout size="sm" label="Best 60 ft" value={fmtDrag(dragRuns.length ? Math.min(...dragRuns.map((r) => r.splits["60ft"]?.timeS ?? Infinity)) : null)} />
+              <Readout size="sm" label="Top speed" value={fmtSpeed(x.vmax, x.unit, s.units)} />
+            </dl>
+          ) : mode === "trail" ? (
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5">
+              <Readout size="md" label="Max pitch up" value={fmtDeg(trail?.maxPitchDeg)} sub="Nose up" />
+              <Readout size="md" label="Max pitch down" value={fmtDeg(trail?.minPitchDeg != null ? -trail.minPitchDeg : null)} sub="Nose down" />
+              <Readout size="md" label="Max roll left" value={fmtDeg(trail?.minRollDeg != null ? -trail.minRollDeg : null)} sub="Left side down" />
+              <Readout size="md" label="Max roll right" value={fmtDeg(trail?.maxRollDeg)} sub="Right side down" />
+              <Readout size="sm" label="Climb" value={fmtHeight(trail?.climbM, s.units)} />
+              <Readout size="sm" label="Descent" value={fmtHeight(trail?.descentM, s.units)} />
+              <Readout size="sm" label="Top speed" value={fmtSpeed(x.vmax, x.unit, s.units)} />
+              <Readout size="sm" label="Distance" value={fmtDistance(x.distance_m, s.units)} sub={`${fmtDuration(x.duration_s)} recorded`} />
+            </dl>
+          ) : (
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5">
+              <Readout size="md" label="Distance" value={fmtDistance(x.distance_m, s.units)} />
+              <Readout size="md" label="Duration" value={fmtDuration(x.duration_s)} />
+              <Readout size="sm" label="Top speed" value={fmtSpeed(x.vmax, x.unit, s.units)} />
+              <Readout size="sm" label="Mode" value={<span className="font-sans font-medium">{MODE_LABEL[mode]}</span>} sub="Recorded without timing" />
+            </dl>
+          )}
           <Panel title="Driven line" right={splits.length ? `${splits.length + 1} sectors` : undefined}>
             {trace ? (
               <div className="panel p-3">
@@ -126,6 +170,38 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         </Panel>
       )}
 
+      {mode === "drag" && (
+        <>
+          <Panel title="Runs" right={dragRuns.length > 1 ? "Purple: best in each column · trap speed after @" : "Trap speed after @"} className="mt-12">
+            {dragRuns.length ? (
+              <DragRuns runs={dragRuns} units={s.units} />
+            ) : (
+              <Empty>
+                {x.status === "ready"
+                  ? "No runs: a run starts after a second or more stopped and counts once it reaches 60 ft."
+                  : "Runs appear once the telemetry is analysed."}
+              </Empty>
+            )}
+          </Panel>
+          {trace && dragRuns.length > 0 && (
+            <Panel title="Speed by distance" right="From launch · dashed: other runs" className="mt-12">
+              <DragChart runs={dragSeries(trace, dragRuns)} best={bestDrag?.run} unit={x.unit} units={s.units} />
+            </Panel>
+          )}
+        </>
+      )}
+
+      {mode === "trail" && (
+        <Panel title="Elevation" right={trail ? `${fmtHeight(trail.climbM, s.units)} up · ${fmtHeight(trail.descentM, s.units)} down` : undefined} className="mt-12">
+          {elevation ? (
+            <ElevationChart d={elevation.d} altFt={elevation.alt} units={s.units} />
+          ) : (
+            <Empty>{x.status === "ready" ? "No altitude in this recording." : "The elevation profile appears once the telemetry is analysed."}</Empty>
+          )}
+        </Panel>
+      )}
+
+      {timedMode && (
       <Panel title={segment ? "Runs" : "Laps"} right={<SectorLegend />} className="mt-12">
         {laps.length ? (
           <ol className="border-t border-line-strong">
@@ -167,8 +243,9 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <Empty>{x.status === "ready" ? "No laps: this recording never crossed the start/finish line." : "Laps appear once the telemetry is analysed."}</Empty>
         )}
       </Panel>
+      )}
 
-      {(series.length > 0 || reference) && (
+      {timedMode && (series.length > 0 || reference) && (
         <Panel title="Compare laps" right="Speed and time gained, by distance" className="mt-12">
           <LapCompare laps={series} unit={x.unit} reference={reference} />
         </Panel>

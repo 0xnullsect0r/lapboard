@@ -10,6 +10,7 @@ import { fmtDate } from "@/lib/format";
 import { fmtDelta, fmtLap } from "@/lib/sectors";
 import { definitionKey, parseStoredDefinition } from "@/lib/trackdef";
 import { getTrackFull } from "@/lib/tracks";
+import { isTimed } from "@/lib/modes";
 
 /** Everything about one track: the board on "/" (default track) and /tracks/[id]. */
 export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault: boolean }) {
@@ -24,7 +25,7 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
   const full = getTrackFull(trackId);
   const defKey = full?.definition ? definitionKey(full.definition) : null;
   const layout =
-    layouts.find((l) => l.key === defKey) ?? layouts.find((l) => l.id === sessions.find((x) => x.layout_id)?.layout_id) ?? layouts[layouts.length - 1];
+    layouts.find((l) => l.key === defKey) ?? layouts.find((l) => l.id === sessions.find((x) => x.layout_id && isTimed(x.mode))?.layout_id) ?? layouts[layouts.length - 1];
 
   const head = (
     <PageHead
