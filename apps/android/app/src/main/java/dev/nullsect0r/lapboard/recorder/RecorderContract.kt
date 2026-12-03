@@ -50,6 +50,12 @@ data class RecordingState(
     val sessionId: String? = null,
     val warnings: List<String> = emptyList(),
     val error: String? = null,
+    // Additive (recorder): free bytes where the session is written, PowerManager thermal status
+    // (THERMAL_STATUS_*; >= SEVERE = warn), and the finish point set by MARK START/FINISH in
+    // tap-at-line mode, for the app to save to the track (config.track.definition is updated too).
+    val storageFreeBytes: Long? = null,
+    val thermalStatus: Int = 0,
+    val markedFinish: dev.nullsect0r.lapboard.core.TimingPoint? = null,
 )
 
 interface RecorderController {
