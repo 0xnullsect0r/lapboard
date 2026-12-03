@@ -24,6 +24,57 @@ export function sliceIdx(tr: Trace, t0: number, t1: number): [number, number] {
   return [a, Math.max(a, b - 1)];
 }
 
+/** Linear interpolation of ys at x over increasing xs (clamped at the ends). */
+function interp(xs: number[], ys: number[], x: number): number {
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[xs.length - 1]) return ys[ys.length - 1];
+  let lo = 0;
+  let hi = xs.length - 1;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (xs[m] <= x) lo = m;
+    else hi = m;
+  }
+  const f = (x - xs[lo]) / (xs[hi] - xs[lo] || 1);
+  return ys[lo] + f * (ys[hi] - ys[lo]);
+}
+
+/**
+ * Speed against distance from launch for each drag run, from the session trace: from t0
+ * (speed 0) until the run's distance. Speeds stay in the session unit.
+ */
+export function dragSeries(tr: Trace, runs: { run: number; t0S: number; distanceM: number }[], maxM = 450): { run: number; d: number[]; v: number[] }[] {
+  const dist = cumulativeDistance(tr);
+  return runs.map((r) => {
+    const d0 = interp(tr.t, dist, r.t0S);
+    const end = Math.min(r.distanceM, maxM);
+    const d = [0];
+    const v = [0];
+    for (let i = 0; i < tr.t.length; i++) {
+      if (tr.t[i] <= r.t0S) continue;
+      const x = dist[i] - d0;
+      if (x > end) break;
+      d.push(+x.toFixed(1));
+      v.push(tr.spd[i]);
+    }
+    return { run: r.run, d, v };
+  });
+}
+
+/** Altitude against distance for the elevation chart, decimated to about n points. */
+export function elevationSeries(tr: Trace, n = 600): { d: number[]; alt: number[] } | null {
+  if (!tr.alt || tr.alt.length !== tr.t.length || tr.t.length < 2) return null;
+  const dist = cumulativeDistance(tr);
+  const step = Math.max(1, Math.floor(tr.t.length / n));
+  const d: number[] = [];
+  const alt: number[] = [];
+  for (let i = 0; i < tr.t.length; i += step) {
+    d.push(Math.round(dist[i]));
+    alt.push(tr.alt[i]);
+  }
+  return { d, alt };
+}
+
 /** Distance in metres along the trace (computed if the worker didn't send it). */
 export function cumulativeDistance(tr: Trace): number[] {
   if (tr.dist && tr.dist.length === tr.t.length) return tr.dist;

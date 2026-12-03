@@ -1,3 +1,4 @@
+import { DragBoard } from "@/components/DragBoard";
 import { TrackBoard } from "@/components/TrackBoard";
 import { Empty, PageHead } from "@/components/ui";
 import { getSettings } from "@/lib/db";
@@ -17,8 +18,14 @@ export default async function Board() {
             <a href="/upload">upload page</a>. Tracks, laps and the overlay video appear here once it is analysed.
           </Empty>
         </div>
+        <DragBoard className="mt-12" />
       </>
     );
   }
-  return <TrackBoard trackId={id} isDefault />;
+  return (
+    <>
+      <TrackBoard trackId={id} isDefault />
+      <DragBoard className="mt-12" />
+    </>
+  );
 }

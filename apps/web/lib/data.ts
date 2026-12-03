@@ -1,5 +1,6 @@
 import "server-only";
 import { all, getSettings, one } from "@/lib/db";
+import { sessionModeData } from "@/lib/modes";
 import { colorSession, type SectorColor, type SectorRow } from "@/lib/sectors";
 
 export interface Track {
@@ -33,14 +34,18 @@ export interface SessionRow {
   meta: string;
   notes: string;
   source: string;
+  mode: string;
   created_at: number;
 }
+
+/** Leaderboards, sector stats and lap trends use timed sessions only (no drag, trail or raw). */
+const TIMED = "s.mode IN ('circuit','segment')";
 
 const SESSION_SELECT = `SELECT s.*, t.name AS track, c.name AS car FROM sessions s
   LEFT JOIN tracks t ON t.id = s.track_id LEFT JOIN cars c ON c.id = s.car_id`;
 
 export const listTracks = () =>
-  all<Track>(`SELECT t.id, t.name, t.notes, COUNT(s.id) AS sessions, MIN(s.best_lap_s) AS best_lap_s, MAX(s.started_at) AS last_at
+  all<Track>(`SELECT t.id, t.name, t.notes, COUNT(s.id) AS sessions, MIN(CASE WHEN ${TIMED} THEN s.best_lap_s END) AS best_lap_s, MAX(s.started_at) AS last_at
               FROM tracks t LEFT JOIN sessions s ON s.track_id = t.id GROUP BY t.id ORDER BY last_at DESC NULLS LAST, t.name`);
 
 export function listSessions(trackId?: number, limit = 200) {
@@ -95,7 +100,7 @@ export function sessionLaps(id: string) {
 export function layoutSectorRows(layoutId: number) {
   return all<SectorRow>(
     `SELECT x.session_id, s.started_at, x.lap, x.sector, x.time_s, x.complete FROM sectors x
-     JOIN sessions s ON s.id = x.session_id WHERE s.layout_id = ?`,
+     JOIN sessions s ON s.id = x.session_id WHERE s.layout_id = ? AND ${TIMED}`,
     layoutId,
   );
 }
@@ -133,7 +138,7 @@ export const leaderboard = (layoutId: number, limit = 15) =>
   all<LeaderLap>(
     `SELECT l.session_id, s.layout_id, s.title, l.num, l.time_s, s.started_at, c.name AS car FROM laps l
      JOIN sessions s ON s.id = l.session_id LEFT JOIN cars c ON c.id = s.car_id
-     WHERE s.layout_id = ? AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
+     WHERE s.layout_id = ? AND ${TIMED} AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
     layoutId,
     limit,
   );
@@ -151,7 +156,7 @@ export const trackLeaderboard = (trackId: number, limit = 15) =>
   all<LeaderLap>(
     `SELECT l.session_id, s.layout_id, s.title, l.num, l.time_s, s.started_at, c.name AS car FROM laps l
      JOIN sessions s ON s.id = l.session_id LEFT JOIN cars c ON c.id = s.car_id
-     WHERE s.track_id = ? AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
+     WHERE s.track_id = ? AND ${TIMED} AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
     trackId,
     limit,
   );
@@ -161,7 +166,7 @@ export const trackLapTrend = (trackId: number) =>
   all<{ session_id: string; started_at: number; best: number; laps: number }>(
     `SELECT s.id AS session_id, s.started_at, MIN(l.time_s) AS best, COUNT(l.num) AS laps FROM sessions s
      JOIN laps l ON l.session_id = s.id AND l.num >= 1 AND l.time_s IS NOT NULL
-     WHERE s.track_id = ? AND s.started_at IS NOT NULL GROUP BY s.id ORDER BY s.started_at`,
+     WHERE s.track_id = ? AND ${TIMED} AND s.started_at IS NOT NULL GROUP BY s.id ORDER BY s.started_at`,
     trackId,
   );
 
@@ -169,7 +174,7 @@ export const trackLapTrend = (trackId: number) =>
 export function sectorStats(layoutId: number): { stats: SectorStat[]; theoretical: number | null; sectors: number } {
   const rows = all<{ sector: number; time_s: number; session_id: string }>(
     `SELECT x.sector, x.time_s, x.session_id FROM sectors x JOIN sessions s ON s.id = x.session_id
-     WHERE s.layout_id = ? AND x.complete = 1 AND x.lap >= 1`,
+     WHERE s.layout_id = ? AND ${TIMED} AND x.complete = 1 AND x.lap >= 1`,
     layoutId,
   );
   const layout = one<{ splits: string }>("SELECT splits FROM layouts WHERE id = ?", layoutId);
@@ -197,7 +202,7 @@ export const lapTrend = (layoutId: number) =>
   all<{ session_id: string; started_at: number; best: number; laps: number }>(
     `SELECT s.id AS session_id, s.started_at, MIN(l.time_s) AS best, COUNT(l.num) AS laps FROM sessions s
      JOIN laps l ON l.session_id = s.id AND l.num >= 1 AND l.time_s IS NOT NULL
-     WHERE s.layout_id = ? AND s.started_at IS NOT NULL GROUP BY s.id ORDER BY s.started_at`,
+     WHERE s.layout_id = ? AND ${TIMED} AND s.started_at IS NOT NULL GROUP BY s.id ORDER BY s.started_at`,
     layoutId,
   );
 
@@ -233,3 +238,43 @@ export function sessionFiles(id: string) {
 }
 
 export const listCars = () => all<{ id: number; name: string; notes: string }>("SELECT id, name, notes FROM cars ORDER BY name");
+
+/* ---------------------------------------------------------------- drag */
+
+export type DragBestKey = "60ft" | "eighth" | "quarter" | "0-60mph";
+export interface DragBest {
+  timeS: number;
+  speedMps?: number;
+  session_id: string;
+  run: number;
+  started_at: number | null;
+  car: string | null;
+}
+
+/** Best 60 ft, 1/8, 1/4 and 0-60 mph of all time, over every analysed drag session. */
+export function dragBests(): { sessions: number; runs: number; best: Partial<Record<DragBestKey, DragBest>> } {
+  const rows = all<{ id: string; meta: string; started_at: number | null; created_at: number; car: string | null }>(
+    `SELECT s.id, s.meta, s.started_at, s.created_at, c.name AS car FROM sessions s LEFT JOIN cars c ON c.id = s.car_id
+     WHERE s.mode = 'drag' AND s.status = 'ready'`,
+  );
+  const best: Partial<Record<DragBestKey, DragBest>> = {};
+  let runs = 0;
+  const offer = (key: DragBestKey, b: DragBest) => {
+    const cur = best[key];
+    if (!cur || b.timeS < cur.timeS) best[key] = b;
+  };
+  for (const r of rows) {
+    const drag = sessionModeData(r.meta).drag ?? [];
+    runs += drag.length;
+    for (const run of drag) {
+      const base = { session_id: r.id, run: run.run, started_at: r.started_at ?? r.created_at, car: r.car };
+      for (const k of ["60ft", "eighth", "quarter"] as const) {
+        const sp = run.splits[k];
+        if (sp) offer(k, { ...base, timeS: sp.timeS, speedMps: sp.speedMps });
+      }
+      const s60 = run.speedSplits["0-60mph"];
+      if (s60 != null) offer("0-60mph", { ...base, timeS: s60 });
+    }
+  }
+  return { sessions: rows.length, runs, best };
+}

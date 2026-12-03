@@ -105,9 +105,13 @@ def do_analyze(c, tmp):
     csv = next(f for f in c["files"] if f["kind"] == "csv")
     path = fetch(csv, tmp)
     t = c.get("track") or {}
-    result = analyze(path, csv["name"], definition=t.get("definition"), track=t.get("name"))
+    # The phone app's declared mode (sent with the upload) wins over the CSV header.
+    s = c.get("session") or {}
+    mode = s.get("mode") if s.get("mode_set") else None
+    result = analyze(path, csv["name"], definition=t.get("definition"), track=t.get("name"), mode=mode)
     r = api("POST", f"/api/worker/jobs/{c['job']['id']}/analysis", result, timeout=300)
-    log(f"analysed {c['session']['id']}: {len([l for l in result['laps'] if l['time_s']])} timed laps, render {r.get('render')}")
+    what = f"{len(result['drag']['runs'])} drag runs" if "drag" in result else f"{len([l for l in result['laps'] if l['time_s']])} timed laps"
+    log(f"analysed {c['session']['id']} ({result['mode']}): {what}, render {r.get('render')}")
 
 
 def do_render(c, tmp, hb):

@@ -10,9 +10,13 @@ import sys
 
 import numpy as np
 
+from .drag import analyze_drag
 from .overlay import Telemetry, title_from
+from .trail import analyze_trail
 
 TRACE_HZ = 4
+MODES = ("circuit", "segment", "drag", "trail", "raw")
+TIMED_MODES = ("circuit", "segment")
 
 
 def _meta(path):
@@ -27,12 +31,51 @@ def _meta(path):
             m = re.match(r"#\s*GPS:\s*(.*)", line)
             if m:
                 meta["gps"] = m.group(1).strip()
+            m = re.match(r"#\s*Lapboard Mode:\s*(\w+)", line)
+            if m and m.group(1).strip().lower() in MODES:
+                meta["mode"] = m.group(1).strip().lower()
+            if re.match(r"#\s*(End|Start|Split) Point", line):
+                meta["points"] = True
     return meta
 
 
-def analyze(csv_path, name=None, definition=None, track=None):
+def session_mode(header, definition=None, override=None):
+    """The recording mode (docs/spec/modes.md): the upload's mode, else the CSV's
+    `# Lapboard Mode:` line, else timed (the track definition's mode, or circuit when
+    the header has TrackAddict timing points), else raw."""
+    if override in MODES:
+        return override
+    if header.get("mode"):
+        return header["mode"]
+    if definition and definition.get("finish"):
+        return "segment" if definition.get("mode") == "segment" else "circuit"
+    return "circuit" if header.get("points") else "raw"
+
+
+def fixes(tel):
+    """The GPS fixes (time, speed m/s, altitude m), as Telemetry selects them."""
+    t = tel.t
+    g = tel.columns["GPS_Update"] == 1 if "GPS_Update" in tel.columns else np.ones(len(t), bool)
+    g = g.copy()
+    g[0] = True
+    tg = t[g]
+    keep = np.concatenate([[True], np.diff(tg) > 1e-6])
+    speed = tel.columns.get("Speed (MPH)")
+    to_ms = 0.44704
+    if speed is None:
+        speed, to_ms = tel.columns["Speed (KPH)"], 0.27778
+    alt = tel.columns.get("Altitude (m)")
+    if alt is None and "Altitude (ft)" in tel.columns:
+        alt = tel.columns["Altitude (ft)"] * 0.3048
+    if alt is None:
+        alt = np.full(len(t), np.nan)
+    return tg[keep], np.maximum(speed[g][keep], 0) * to_ms, alt[g][keep]
+
+
+def analyze(csv_path, name=None, definition=None, track=None, mode=None):
     """definition: a Lapboard track definition; when given, laps and sectors are timed
-    from its points instead of TrackAddict's columns. track: the track name to report."""
+    from its points instead of TrackAddict's columns. track: the track name to report.
+    mode: the recording mode the upload declared (wins over the CSV header)."""
     if definition and definition.get("finish"):
         os.environ["RACERENDER_TRACKDEF"] = json.dumps(definition)
     else:
@@ -60,7 +103,11 @@ def analyze(csv_path, name=None, definition=None, track=None):
         "dist": [round(float(x), 1) for x in dist],
     }
 
-    nums = sorted(tel.lap_starts)
+    header = _meta(csv_path)
+    mode = session_mode(header, definition, mode)
+    timed = mode in TIMED_MODES
+
+    nums = sorted(tel.lap_starts) if timed else []
     laps = []
     for i, n in enumerate(nums):
         start = float(tel.lap_starts[n])
@@ -76,7 +123,8 @@ def analyze(csv_path, name=None, definition=None, track=None):
 
     n_sec = len(tel.splits) + 1
     sectors = []
-    for (ta, la, sa), (tb, lb, sb) in zip(tel.sector_marks, tel.sector_marks[1:]):
+    marks = tel.sector_marks if timed else []
+    for (ta, la, sa), (tb, lb, sb) in zip(marks, marks[1:]):
         if la < 1 or sa < 1 or sa > n_sec:
             continue  # out lap, or the idle stretch after a segment finish
         ok = (lb == la and sb == sa + 1) or (lb == la + 1 and sb == 1 and sa == n_sec)
@@ -93,10 +141,10 @@ def analyze(csv_path, name=None, definition=None, track=None):
             extra.append({"col": col, "min": float(np.min(v)), "max": float(np.max(v))})
 
     started = float(tel.utc[0]) if tel.utc is not None and math.isfinite(float(tel.utc[0])) and tel.utc[0] > 1e9 else None
-    meta = _meta(csv_path)
+    meta = {k: v for k, v in header.items() if k not in ("mode", "points")}
     meta["g_source"] = tel.g_source
     meta["timing"] = tel.timing_source
-    return {
+    result = {
         "track": track or title_from(name or csv_path),
         "started_at": int(started) if started else None,
         "duration_s": round(dur, 3),
@@ -113,7 +161,17 @@ def analyze(csv_path, name=None, definition=None, track=None):
         "extra": extra,
         "trace": trace,
         "meta": meta,
+        "mode": mode,
     }
+    if mode == "drag":
+        ft, fv, _ = fixes(tel)
+        result["drag"] = {"runs": analyze_drag(list(zip(ft.tolist(), fv.tolist())))}
+    elif mode == "trail":
+        ft, fv, fa = fixes(tel)
+        acc = [tel.columns.get(k) for k in ("Accel X", "Accel Y", "Accel Z")]
+        accel = np.column_stack(acc) if all(a is not None for a in acc) else np.zeros((0, 3))
+        result["trail"] = analyze_trail(tel.t, accel, ft, fv, fa)
+    return result
 
 
 if __name__ == "__main__":

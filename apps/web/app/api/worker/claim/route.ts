@@ -25,8 +25,8 @@ export async function POST(req: Request) {
   if (!job) return NextResponse.json({ job: null });
 
   const s = getSettings();
-  const session = one<{ id: string; title: string; track_id: number | null; layout_id: number | null; started_at: number | null; unit: string }>(
-    "SELECT id, title, track_id, layout_id, started_at, unit FROM sessions WHERE id = ?",
+  const session = one<{ id: string; title: string; track_id: number | null; layout_id: number | null; started_at: number | null; unit: string; mode: string; mode_set: number }>(
+    "SELECT id, title, track_id, layout_id, started_at, unit, mode, mode_set FROM sessions WHERE id = ?",
     job.session_id,
   )!;
   const files = all<{ kind: string; name: string; size: number; received: number }>(
