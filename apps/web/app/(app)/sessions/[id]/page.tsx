@@ -22,6 +22,7 @@ import { channelConfigs } from "@/lib/ingest";
 import { sessionJobs } from "@/lib/jobs";
 import { sessionLapAnalysis } from "@/lib/lapanalysis";
 import { isSafeId } from "@/lib/names";
+import { getRoute } from "@/lib/route-store";
 import { fmtDelta, fmtLap } from "@/lib/sectors";
 import { parseStoredDefinition } from "@/lib/trackdef";
 import { SessionMeta } from "./SessionMeta";
@@ -69,7 +70,9 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   // Corners are found on the fastest lap on this track (any timing setup, it is the same road), so
   // their numbers match from session to session.
   const trackBest = x.track_id ? trackLeaderboard(x.track_id, 1)[0] : pb;
-  const speedMap = timedMode ? sessionLapAnalysis({ id, trace, laps, unit: x.unit, pb: trackBest, word: lapWord, timezone: s.timezone }) : null;
+  // With a planned route, its corners are used instead, numbered like the phone's.
+  const route = timedMode && x.track_id ? getRoute(x.track_id) : null;
+  const speedMap = timedMode ? sessionLapAnalysis({ id, trace, laps, unit: x.unit, pb: trackBest, word: lapWord, timezone: s.timezone, route }) : null;
 
   const extra = JSON.parse(x.extra) as { col: string; min: number; max: number }[];
   const cfg = channelConfigs();

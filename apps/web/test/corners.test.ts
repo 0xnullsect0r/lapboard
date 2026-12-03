@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ACCEL_G, analyseLaps, deltaAt, detectCorners, G, lapLine, type LapLine, longAccel, measureCorners } from "@/lib/corners";
+import { ACCEL_G, analyseLaps, analyseLapsOnRoute, deltaAt, detectCorners, G, lapLine, type LapLine, longAccel, measureCorners } from "@/lib/corners";
+import { buildRoute } from "@/lib/routes";
 import { accelColor, COAST, leanColor, luminance, SPEED_STOPS, speedColor } from "@/lib/ramps";
 
 /* ---------------------------------------------------------------- a synthetic track */
@@ -191,6 +192,70 @@ describe("mapping corners onto other laps", () => {
     expect(Object.keys(a.runs).sort()).toEqual(["2", "ref"]);
     expect(a.spacing).toBeGreaterThan(1);
     expect(analyseLaps([other.line], "nope")).toBeNull();
+  });
+});
+
+describe("corners from the track's route", () => {
+  const ref = build(TRACK, { key: "ref" });
+  // the planned route: the same road, as a GPX would give it (every 10 m), with a lead-in before the start line
+  const lead = 60;
+  const pts: [number, number][] = [[ref.line.lat[0] - lead / 111320, ref.line.lon[0]]];
+  for (let i = 0; i < ref.line.d.length; i++) if (i === 0 || ref.line.d[i] - ref.line.d[i - 1] > 0) pts.push([ref.line.lat[i], ref.line.lon[i]]);
+  const route = buildRoute({ points: pts, source: "gpx" }, 1);
+  const real = ref.arcs.filter((_, i) => i !== 3);
+
+  it("uses the route's corners and numbers, mapped onto the best lap", () => {
+    expect(route.corners.map((c) => c.dir)).toEqual(["R", "L", "R", "L", "R", "L"]);
+    const a = analyseLapsOnRoute([ref.line], "ref", route)!;
+    expect(a.source).toBe("route");
+    expect(a.corners.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(a.corners.map((c) => c.dir)).toEqual(["right", "left", "right", "left", "right", "left"]);
+    a.corners.forEach((c, i) => {
+      // route metres are lap metres + the lead-in; turn-in within the 30 m curvature window of the bend
+      expect(Math.abs(c.turnIn - real[i].a)).toBeLessThan(30);
+      expect(Math.abs(c.turnOut - real[i].b)).toBeLessThan(30);
+      expect(c.apex).toBeGreaterThan(real[i].a - 15);
+      expect(c.apex).toBeLessThan(real[i].b + 15);
+      expect(c.grade).toBe(route.corners[i].grade);
+      expect(c.lat).toBe(route.corners[i].apex[0]);
+    });
+    for (let i = 1; i < a.corners.length; i++) expect(a.corners[i].from).toBeGreaterThanOrEqual(a.corners[i - 1].to);
+    // the hairpin (r 30 m) is sharper than the sweeper (r 150 m)
+    expect(a.corners[3].grade!).toBeLessThan(a.corners[2].grade!);
+    const own = a.runs.ref;
+    own.forEach((r, i) => {
+      expect(r).not.toBeNull();
+      expect(Math.abs(r!.minAt - real[i].mid)).toBeLessThan(15);
+    });
+    expect(Math.abs(own[0]!.brake!.start - real[0].brakeAt)).toBeLessThan(12);
+  });
+
+  it("projects other laps onto the route: a different start, 2 m wide and slower, still gets every corner", () => {
+    const other = build([{ straight: 315 }, ...TRACK.slice(1)], { vmax: 26, shift: 2, south: 15, key: "2" });
+    const a = analyseLapsOnRoute([ref.line, other.line], "ref", route)!;
+    const runs = a.runs["2"];
+    expect(runs.every((r) => r != null)).toBe(true);
+    runs.forEach((r, i) => expect(Math.abs(r!.turnIn - (a.corners[i].turnIn + 15))).toBeLessThan(6));
+    expect(runs[0]!.time).toBeGreaterThan(a.runs.ref[0]!.time);
+  });
+
+  it("leaves out corners a lap never drove, and falls back when nothing follows the route", () => {
+    const detour = build([...TRACK.slice(0, 8), { straight: 100 }, { turn: "right", deg: 90, r: 60 }, { straight: 500 }], { key: "d" });
+    const a = analyseLapsOnRoute([ref.line, detour.line], "ref", route)!;
+    expect(a.runs.d.slice(0, 3).every((r) => r != null)).toBe(true);
+    expect(a.runs.d.slice(3).every((r) => r == null)).toBe(true);
+    // a route 5 km away: no corner maps
+    const far = buildRoute({ points: pts.map(([la, lo]) => [la + 0.05, lo] as [number, number]), source: "gpx" }, 1);
+    expect(analyseLapsOnRoute([ref.line], "ref", far)).toBeNull();
+    expect(analyseLapsOnRoute([ref.line], "ref", { points: pts, corners: [] })).toBeNull();
+  });
+
+  it("keeps a route corner the best lap didn't reach in the list, with no runs", () => {
+    // the best lap stops after C3
+    const short = build(TRACK.slice(0, 8), { key: "s" });
+    const a = analyseLapsOnRoute([short.line], "s", route)!;
+    expect(a.corners.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(a.runs.s.map((r) => r != null)).toEqual([true, true, true, false, false, false]);
   });
 });
 

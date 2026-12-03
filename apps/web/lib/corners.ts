@@ -4,7 +4,8 @@
  * Pure functions over a lap's trace samples, so they run on the server (the page) and in tests.
  * Corners are found once, on a reference lap (the best one), from how fast the heading turns per
  * metre; every other lap is mapped onto them by position along the road, so C4 is the same bend on
- * every lap and every session of the track. All speeds here are m/s, distances metres, times seconds.
+ * every lap and every session of the track. When the track has a planned route its corners are used
+ * instead (analyseLapsOnRoute). All speeds here are m/s, distances metres, times seconds.
  */
 import type { Trace } from "@/lib/data";
 import { cumulativeDistance, sliceIdx } from "@/lib/geo";
@@ -223,6 +224,8 @@ export interface Corner {
   lon: number;
   /** unit vector (east, north) from the apex towards the outside of the bend, for label placement */
   out: [number, number];
+  /** rally grade 1 (hairpin) … 6 (flat): corners from the track's route only */
+  grade?: number;
 }
 
 /** Bends of a gridded lap: [startIdx, endIdx, sign] with hysteresis, merged, filtered by angle. */
@@ -406,33 +409,277 @@ export function measureCorners(ref: LapLine, corners: Corner[], lap: LapLine, o 
       m.push(s);
       cursor = s;
     }
-    const [from, turnIn, turnOut, to] = m;
-    if (!(to > from)) return null;
-    after = to;
-    const mi = minIdx(g.v, gIdx(g, Math.max(from, turnIn - 20)), gIdx(g, Math.min(to, turnOut + 10)));
-    const br = findBraking(g, gIdx(g, Math.max(prevOut, turnIn - APPROACH_MAX)), mi);
-    prevOut = turnOut;
-    let brake: CornerRun["brake"] = null;
-    if (br) {
-      let peak = 0;
-      for (let i = br.a; i <= br.b; i++) peak = Math.min(peak, g.acc[i]);
-      brake = { start: g.s[br.a], end: g.s[br.b], dist: g.s[br.b] - g.s[br.a], time: g.t[br.b] - g.t[br.a], peakG: -peak };
-    }
-    const entryAt = brake ? brake.start : from;
-    return {
-      from,
-      to,
-      turnIn,
-      turnOut,
-      entry: gAt(g, g.v, entryAt),
-      entryAt,
-      brake,
-      min: g.v[mi],
-      minAt: g.s[mi],
-      exit: gAt(g, g.v, to),
-      time: gAt(g, g.t, to) - gAt(g, g.t, from),
-    };
+    const run = measureSpan(g, m, prevOut);
+    if (!run) return null;
+    after = run.to;
+    prevOut = run.turnOut;
+    return run;
   });
+}
+
+/**
+ * Measure one corner on lap grid `g` between its mapped distances [from, turnIn, turnOut, to].
+ * `prevOut` is the previous corner's turn-out on this lap (the braking search stops there).
+ */
+function measureSpan(g: Grid, m: number[], prevOut: number): CornerRun | null {
+  const [from, turnIn, turnOut, to] = m;
+  if (!(to > from)) return null;
+  const mi = minIdx(g.v, gIdx(g, Math.max(from, turnIn - 20)), gIdx(g, Math.min(to, turnOut + 10)));
+  const br = findBraking(g, gIdx(g, Math.max(prevOut, turnIn - APPROACH_MAX)), mi);
+  let brake: CornerRun["brake"] = null;
+  if (br) {
+    let peak = 0;
+    for (let i = br.a; i <= br.b; i++) peak = Math.min(peak, g.acc[i]);
+    brake = { start: g.s[br.a], end: g.s[br.b], dist: g.s[br.b] - g.s[br.a], time: g.t[br.b] - g.t[br.a], peakG: -peak };
+  }
+  const entryAt = brake ? brake.start : from;
+  return {
+    from,
+    to,
+    turnIn,
+    turnOut,
+    entry: gAt(g, g.v, entryAt),
+    entryAt,
+    brake,
+    min: g.v[mi],
+    minAt: g.s[mi],
+    exit: gAt(g, g.v, to),
+    time: gAt(g, g.t, to) - gAt(g, g.t, from),
+  };
+}
+
+/* ---------------------------------------------------------------- corners from the track's route */
+
+/** The parts of a planned route (lib/routes.ts) the corner analysis uses. */
+export interface RouteRef {
+  points: [number, number][];
+  corners: { n: number; distM: number; startM: number; endM: number; dir: "L" | "R"; grade: number; apex: [number, number] }[];
+}
+
+/** A route in an analysis origin's metres: positions, distance along it, unwrapped segment headings. */
+export interface RouteXY {
+  x: number[];
+  y: number[];
+  s: number[];
+  /** heading of segment i (point i to i + 1), radians CCW from east, unwrapped */
+  hd: number[];
+  L: number;
+}
+
+export function routeXY(points: [number, number][], o: Origin): RouteXY {
+  const x: number[] = [];
+  const y: number[] = [];
+  const s: number[] = [];
+  const hd: number[] = [];
+  for (const [lat, lon] of points) {
+    const px = (lon - o.lon0) * o.kx * M_PER_DEG;
+    const py = (lat - o.lat0) * M_PER_DEG;
+    if (x.length) {
+      const d = Math.hypot(px - x[x.length - 1], py - y[y.length - 1]);
+      if (d < 1e-6) continue;
+      s.push(s[s.length - 1] + d);
+    } else s.push(0);
+    x.push(px);
+    y.push(py);
+  }
+  let prev = 0;
+  for (let i = 0; i + 1 < x.length; i++) {
+    let th = Math.atan2(y[i + 1] - y[i], x[i + 1] - x[i]);
+    if (i > 0) {
+      while (th - prev > Math.PI) th -= 2 * Math.PI;
+      while (th - prev < -Math.PI) th += 2 * Math.PI;
+    }
+    hd.push(th);
+    prev = th;
+  }
+  return { x, y, s, hd, L: s[s.length - 1] ?? 0 };
+}
+
+/** Route heading (radians, unwrapped) at a distance along it. */
+const routeHeadingAt = (r: RouteXY, m: number) => r.hd[Math.max(0, Math.min(r.hd.length - 1, floorIdx(r.s, m)))];
+
+/** Off the route by more than this (m), a sample doesn't move the lap's progress. */
+const ROUTE_LOST_M = 60;
+/** A corner's key point only counts where the lap is this close to the route (m). */
+const ROUTE_MATCH_M = 30;
+
+/**
+ * Progress along the route of each sample of a lap grid: the nearest point of the route near
+ * the last progress (−50 … +300 m), never going backwards, so a loop that crosses itself or a
+ * road driven twice doesn't jump. At the start (and after losing the route) the search covers
+ * the rest of the route, preferring the earliest stretch that runs the same way.
+ */
+export function routeProgress(g: Grid, r: RouteXY): { s: number[]; off: number[] } {
+  const out = { s: [] as number[], off: [] as number[] };
+  const nseg = r.x.length - 1;
+  if (nseg < 1) return out;
+  let prev = 0;
+  let lost = true;
+  const proj = (i: number, k: number) => {
+    const vx = r.x[k + 1] - r.x[k];
+    const vy = r.y[k + 1] - r.y[k];
+    const l2 = vx * vx + vy * vy || 1e-9;
+    const t = Math.max(0, Math.min(1, ((g.x[i] - r.x[k]) * vx + (g.y[i] - r.y[k]) * vy) / l2));
+    return { d: Math.hypot(r.x[k] + t * vx - g.x[i], r.y[k] + t * vy - g.y[i]), s: r.s[k] + t * (r.s[k + 1] - r.s[k]) };
+  };
+  let lostAt = 0;
+  for (let i = 0; i < g.n; i++) {
+    let bs = prev;
+    let bd = Infinity;
+    if (lost && (i - lostAt) % 10 !== 0) {
+      // off the route: the full search runs every 10th sample (20 m), not every one
+      out.s.push(prev);
+      out.off.push(Infinity);
+      continue;
+    }
+    if (lost) {
+      // everything from the last progress on: within 15 m of the nearest, the earliest that runs our way
+      const from = Math.max(0, floorIdx(r.s, prev - 50));
+      let dmin = Infinity;
+      const cand: { d: number; s: number; k: number }[] = [];
+      for (let k = from; k < nseg; k++) {
+        const p = proj(i, k);
+        cand.push({ ...p, k });
+        dmin = Math.min(dmin, p.d);
+      }
+      let pick: { d: number; s: number } | null = null;
+      for (const c of cand) {
+        let dh = Math.abs(r.hd[c.k] - g.hd[i]) % (2 * Math.PI);
+        if (dh > Math.PI) dh = 2 * Math.PI - dh;
+        if (c.d <= dmin + 15 && dh <= Math.PI / 3 && (!pick || c.s < pick.s)) pick = c;
+      }
+      if (!pick) pick = cand.find((c) => c.d === dmin)!;
+      bs = pick.s;
+      bd = pick.d;
+    } else {
+      const lo = Math.max(0, floorIdx(r.s, prev - 50));
+      const hi = Math.min(nseg - 1, floorIdx(r.s, prev + 300));
+      for (let k = lo; k <= hi; k++) {
+        const p = proj(i, k);
+        if (p.d < bd) {
+          bd = p.d;
+          bs = p.s;
+        }
+      }
+    }
+    if (bd <= ROUTE_LOST_M) {
+      prev = Math.max(prev, bs);
+      lost = false;
+    } else if (!lost) {
+      lost = true;
+      lostAt = i + 1;
+    }
+    out.s.push(prev);
+    out.off.push(bd);
+  }
+  return out;
+}
+
+/** Distance on the lap where its route progress first reaches route metre `m` (on the route), or null. */
+export function lapDistAt(g: Grid, p: { s: number[]; off: number[] }, m: number): number | null {
+  for (let i = 0; i < p.s.length; i++) {
+    if (p.s[i] < m) continue;
+    if (p.off[i] > ROUTE_MATCH_M) return null;
+    if (i === 0) return p.s[0] - m > ROUTE_MATCH_M ? null : g.s[0];
+    const span = p.s[i] - p.s[i - 1];
+    const f = span > 0 ? (m - p.s[i - 1]) / span : 1;
+    return g.s[i - 1] + f * (g.s[i] - g.s[i - 1]);
+  }
+  return null;
+}
+
+/**
+ * Corners from the track's planned route instead of the best lap (docs/spec/navigation.md), so
+ * the website and the phone number every corner the same way. Each lap is projected onto the
+ * route by nearest distance along it with monotonic progress; a route corner's start, apex and
+ * end become distances on the lap. The corner window (from / to) is set on the best lap as in
+ * detectCorners and carried to the other laps by route metres. Route corners the best lap never
+ * drove stay in the list with no runs, so numbers match the route. Null when no route corner maps.
+ */
+export function analyseLapsOnRoute(lines: LapLine[], bestKey: string, route: RouteRef): LapAnalysis | null {
+  const best = lines.find((l) => l.key === bestKey);
+  if (!best || route.points.length < 2 || !route.corners.length) return null;
+  const o = originOf(best);
+  const r = routeXY(route.points, o);
+  const gb = toGrid(best, o);
+  const pb = routeProgress(gb, r);
+  const total = gb.s[gb.n - 1];
+  const sAt = (d: number) => interpAt(gb.s, pb.s, d);
+
+  // turn-in, apex and turn-out of every route corner on the best lap
+  type Mapped = { c: RouteRef["corners"][number]; turnIn: number; apex: number; turnOut: number };
+  const mapped: Mapped[] = [];
+  for (const c of route.corners) {
+    const turnIn = lapDistAt(gb, pb, c.startM);
+    const apex = lapDistAt(gb, pb, c.distM);
+    const turnOut = lapDistAt(gb, pb, c.endM);
+    if (turnIn != null && apex != null && turnOut != null && turnOut > turnIn) mapped.push({ c, turnIn, apex, turnOut });
+  }
+  if (!mapped.length) return null;
+
+  // Every route corner is listed (index n − 1, the UI relies on it); one the best lap never drove
+  // keeps route distances for its description and has no run on any lap.
+  const byN = new Map(mapped.map((m, i) => [m.c.n, i]));
+  const corners: Corner[] = [];
+  const keys: (number[] | null)[] = []; // route metres: from, turnIn, turnOut, to
+  const sorted = [...route.corners].sort((a, b) => a.n - b.n);
+  let prevTo = 0;
+  for (const c of sorted) {
+    const th = routeHeadingAt(r, c.distM);
+    const left = c.dir === "L";
+    const out: [number, number] = left ? [Math.sin(th), -Math.cos(th)] : [-Math.sin(th), Math.cos(th)];
+    const base = {
+      n: c.n,
+      dir: left ? ("left" as const) : ("right" as const),
+      angle: Math.round((Math.abs(routeHeadingAt(r, c.endM) - routeHeadingAt(r, c.startM)) * 180) / Math.PI),
+      lat: c.apex[0],
+      lon: c.apex[1],
+      out: [+out[0].toFixed(3), +out[1].toFixed(3)] as [number, number],
+      grade: c.grade,
+    };
+    const i = byN.get(c.n);
+    if (i == null) {
+      corners.push({ ...base, from: c.startM, turnIn: c.startM, apex: c.distM, turnOut: c.endM, to: c.endM });
+      keys.push(null);
+      continue;
+    }
+    const { turnIn, apex, turnOut } = mapped[i];
+    const nextIn = i + 1 < mapped.length ? mapped[i + 1].turnIn : total;
+    const to = Math.max(turnOut, Math.min(turnOut + 40, nextIn, total));
+    const prevOut = i > 0 ? mapped[i - 1].turnOut : 0;
+    const apexV = minIdx(gb.v, gIdx(gb, turnIn - 20), gIdx(gb, turnOut + 10));
+    const brake = findBraking(gb, gIdx(gb, Math.max(prevOut, turnIn - APPROACH_MAX)), apexV);
+    const open = Math.min(brake ? gb.s[brake.a] - 10 : turnIn - 30, turnIn - 30);
+    const from = Math.min(turnIn, Math.max(prevTo, open, 0));
+    prevTo = to;
+    corners.push({ ...base, from: +from.toFixed(1), turnIn, apex, turnOut, to: +to.toFixed(1) });
+    keys.push([sAt(from), c.startM, c.endM, sAt(to)]);
+  }
+
+  const runs: Record<string, (CornerRun | null)[]> = {};
+  for (const l of lines) {
+    let prevOut = 0;
+    if (l === best) {
+      runs[l.key] = corners.map((c, k) => {
+        if (!keys[k]) return null;
+        const run = measureSpan(gb, [c.from, c.turnIn, c.turnOut, c.to], prevOut);
+        if (run) prevOut = run.turnOut;
+        return run;
+      });
+      continue;
+    }
+    const g = toGrid(l, o);
+    const p = routeProgress(g, r);
+    runs[l.key] = keys.map((k) => {
+      if (!k) return null;
+      const m = k.map((x) => lapDistAt(g, p, x));
+      if (m.some((x) => x == null)) return null;
+      const run = measureSpan(g, m as number[], prevOut);
+      if (run) prevOut = run.turnOut;
+      return run;
+    });
+  }
+  return { lines, bestKey, corners, runs, spacing: sampleSpacing(best), source: "route" };
 }
 
 /* ---------------------------------------------------------------- per-sample values for the map */
@@ -482,6 +729,8 @@ export interface LapAnalysis {
   runs: Record<string, (CornerRun | null)[]>;
   /** median metres between trace samples on the best lap */
   spacing: number;
+  /** where the corners came from: the track's planned route, or found on the best lap */
+  source: "route" | "lap";
 }
 
 /** Find corners on `bestKey`'s lap and measure every lap on them. */
@@ -492,5 +741,5 @@ export function analyseLaps(lines: LapLine[], bestKey: string, opts: Partial<Cor
   const corners = detectCorners(best, opts, o);
   const runs: Record<string, (CornerRun | null)[]> = {};
   for (const l of lines) runs[l.key] = measureCorners(best, corners, l, o);
-  return { lines, bestKey, corners, runs, spacing: sampleSpacing(best) };
+  return { lines, bestKey, corners, runs, spacing: sampleSpacing(best), source: "lap" };
 }

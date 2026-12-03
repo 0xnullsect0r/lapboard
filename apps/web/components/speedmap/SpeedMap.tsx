@@ -290,7 +290,9 @@ export function SpeedMap({ analysis, system, initialLap }: { analysis: LapAnalys
                   {isBest && <span className="font-normal text-muted">, the best lap</span>}
                 </h3>
                 <p className="mt-1 text-[13px] text-muted">
-                  {corners.length} corners, found on {isBest ? "this lap" : best.label} and matched by position on every lap, so a corner keeps its number.
+                  {analysis.source === "route"
+                    ? `${corners.length} corners from the track's route, matched by position on every lap, so a corner has the same number here and on the phone.`
+                    : `${corners.length} corners, found on ${isBest ? "this lap" : best.label} and matched by position on every lap, so a corner keeps its number.`}
                 </p>
               </div>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line py-4">

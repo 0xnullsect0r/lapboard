@@ -1,5 +1,5 @@
 import "server-only";
-import { analyseLaps, type LapAnalysis, lapLine, type LapLine } from "@/lib/corners";
+import { analyseLaps, analyseLapsOnRoute, type LapAnalysis, lapLine, type LapLine, type RouteRef } from "@/lib/corners";
 import { getSessionRow, type Lap, type LeaderLap, sessionLaps, sessionTrace, type Trace } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
 
@@ -7,6 +7,8 @@ import { fmtDate } from "@/lib/format";
  * The session page's speed map and corners: every timed lap of the session, plus the
  * track's personal-best lap from another session when there is one (corners are found on
  * that, so their numbers stay the same across sessions); otherwise the session's fastest lap.
+ * When the track has a planned route with corners, those are used instead (numbered like the
+ * phone's), falling back to the best lap's when no lap follows the route.
  */
 export function sessionLapAnalysis(o: {
   id: string;
@@ -16,6 +18,7 @@ export function sessionLapAnalysis(o: {
   pb: LeaderLap | undefined;
   word: string;
   timezone: string;
+  route?: RouteRef | null;
 }): { analysis: LapAnalysis; initial: string } | null {
   if (!o.trace) return null;
   const lines: LapLine[] = [];
@@ -37,6 +40,6 @@ export function sessionLapAnalysis(o: {
       bestKey = "pb";
     }
   }
-  const analysis = analyseLaps(lines, bestKey);
+  const analysis = (o.route?.corners.length ? analyseLapsOnRoute(lines, bestKey, o.route) : null) ?? analyseLaps(lines, bestKey);
   return analysis ? { analysis, initial: fastest.key } : null;
 }
