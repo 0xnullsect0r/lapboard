@@ -420,16 +420,17 @@ private fun TopBar(st: RecordingState, now: Long, metric: Boolean, lay: RecLayou
 /** Boxes over the left edge of the map and camera views. */
 @Composable
 private fun SideReadouts(st: RecordingState, now: Long, metric: Boolean, channels: List<RecChannel>, modifier: Modifier) {
-    Column(modifier.widthIn(min = 132.dp, max = 190.dp).clip(RoundedCornerShape(8.dp)).background(C.bg.copy(alpha = 0.86f))
+    Column(modifier.widthIn(min = 132.dp, max = 190.dp).clip(RoundedCornerShape(8.dp)).background(NavColors.panel.copy(alpha = 0.86f))
+        .border(1.dp, NavColors.panelEdge.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
         .padding(horizontal = 14.dp, vertical = 6.dp)) {
         channels.forEachIndexed { i, ch ->
-            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(NavColors.panelEdge))
             val c = cellFor(ch, st, now, metric)
             Column(Modifier.padding(vertical = 4.dp)) {
-                Text(c.label, style = RecorderType.label, fontSize = 14.sp, color = C.muted, maxLines = 1)
+                Text(c.label, style = RecorderType.label, fontSize = 14.sp, color = NavColors.label, maxLines = 1)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    FitText(c.value, RecorderType.timing, 40.sp, c.color, Modifier.weight(1f, fill = false))
-                    if (c.unit != null) Text(c.unit, style = RecorderType.label, fontSize = 14.sp, color = C.muted, modifier = Modifier.padding(start = 4.dp, bottom = 7.dp))
+                    FitText(c.value, RecorderType.timing, 40.sp, if (c.color == C.fg) NavColors.text else c.color, Modifier.weight(1f, fill = false))
+                    if (c.unit != null) Text(c.unit, style = RecorderType.label, fontSize = 14.sp, color = NavColors.label, modifier = Modifier.padding(start = 4.dp, bottom = 7.dp))
                 }
             }
         }
@@ -732,6 +733,11 @@ private fun FullScreenLandscape() {
     DisposableEffect(activity) {
         val a = activity ?: return@DisposableEffect onDispose {}
         val oldOrientation = a.requestedOrientation
+        // use the whole screen in landscape, the camera hole's edge too (the map and nav fill it)
+        val oldCutout = a.window.attributes.layoutInDisplayCutoutMode
+        a.window.attributes = a.window.attributes.apply {
+            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         view.keepScreenOn = true
         val ctl = WindowCompat.getInsetsController(a.window, view)
@@ -741,6 +747,7 @@ private fun FullScreenLandscape() {
             view.keepScreenOn = false
             ctl.show(WindowInsetsCompat.Type.systemBars())
             a.requestedOrientation = oldOrientation
+            a.window.attributes = a.window.attributes.apply { layoutInDisplayCutoutMode = oldCutout }
         }
     }
 }

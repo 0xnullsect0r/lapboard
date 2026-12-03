@@ -169,6 +169,9 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                     Divider()
                     ChoiceRow("Call turns", listOf("3 s" to 3, "5 s" to 5, "7 s" to 7, "10 s" to 10), p.callLeadS,
                         sub = "How long before a corner, at your speed (never under 60 m).") { set { p.callLeadS = it } }
+                    Divider()
+                    ChoiceRow("Call corners up to grade", (1..6).map { "$it" to it }, p.callMaxGrade,
+                        sub = "1 hairpin, 2 sharp, 3 tight, 4 medium, 5 easy, 6 slight. Gentler bends show on screen but aren't said; turns onto another road always are.") { set { p.callMaxGrade = it } }
                 }
             }
 

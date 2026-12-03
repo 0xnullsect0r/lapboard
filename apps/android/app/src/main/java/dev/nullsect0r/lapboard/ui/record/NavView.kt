@@ -103,7 +103,7 @@ internal data class NavOptions(
 private const val TILT_DEG = 35.0
 private const val CAMERA_H = 1.1
 /** The car sits this far down the pane. */
-internal const val CAR_Y = 0.72f
+internal const val CAR_Y = 0.78f
 
 /**
  * Heading-up camera with optional perspective: world metres (x east, y north) → pane pixels.
@@ -242,12 +242,13 @@ internal fun NavView(
                 tracking -> progress!!.routeHeadingDeg
                 else -> if (ease.heading.isNaN()) 0.0 else ease.heading
             }
-            val topPx = if (showBanner && opts.turnBanner && planned) size.height * 0.06f else size.height * 0.04f
+            // with the turn banner up, the look-ahead ends at its lower edge so the next corner shows below it
+            val topPx = if (showBanner && opts.turnBanner && planned && on) size.height * 0.34f else size.height * 0.05f
             val sTarget = NavCamera.scaleFor(size.height, NavCamera.aheadM(speed, opts.lookaheadS), opts.tilt, topPx)
             ease.step(now, hTarget, sTarget, tx, ty)
             val cam = NavCamera(size.width, size.height, ease.carX, ease.carY, ease.heading, ease.scale, opts.tilt)
             val roadW = (7.0 * cam.scale).toFloat().coerceIn(1.5.dp.toPx(), 5.dp.toPx())
-            val routeW = (11.0 * cam.scale).toFloat().coerceIn(4.dp.toPx(), 9.dp.toPx())
+            val routeW = (12.0 * cam.scale).toFloat().coerceIn(7.dp.toPx(), 12.dp.toPx())
             val viewM = (size.height * 2.6 / cam.scale) // generous cull radius, metres
 
             if (planned) for (sr in r.sideRoads) drawPolyline(cam, sr.lat, sr.lon, r, viewM, roadW,
@@ -283,9 +284,9 @@ internal fun NavView(
                 // ahead: bright blue with a glow
                 val end = if (loop) sNow + ahead else min(r.lengthM, sNow + ahead)
                 drawRouteRange(cam, r, sNow, end, viewM, routeW, listOf(
-                    NavColors.glow(NavColors.ahead, 0.10f) to 3.4f,
-                    NavColors.glow(NavColors.ahead, 0.22f) to 2.3f,
-                    NavColors.glow(NavColors.ahead, 0.55f) to 1.5f,
+                    NavColors.glow(NavColors.ahead, 0.10f) to 3.6f,
+                    NavColors.glow(NavColors.ahead, 0.20f) to 2.6f,
+                    NavColors.glow(NavColors.ahead, 0.40f) to 1.8f,
                     NavColors.ahead to 1f,
                     lerp(NavColors.ahead, NavColors.aheadCore, 0.55f) to 0.32f,
                 ))
@@ -316,9 +317,10 @@ internal fun NavView(
         if (showBanner && opts.turnBanner && planned && on && next.isNotEmpty()) {
             val speed = fix?.speedMps ?: 0.0
             val since = fix?.let { ((SystemClock.elapsedRealtimeNanos() - it.tNanos) / 1e9).coerceIn(0.0, 1.5) } ?: 0.0
-            val room = if (bannerEnd) maxWidth.value - 190 else maxWidth.value - 24
-            TurnBanner(next, speed, since, units, Modifier.align(if (bannerEnd) Alignment.TopEnd else Alignment.TopCenter)
-                .padding(top = 10.dp, end = if (bannerEnd) 12.dp else 0.dp).widthIn(max = min(room, 460f).dp))
+            val end = bannerEnd && maxWidth < 700.dp // side readouts at the top left of a narrow pane
+            val room = if (end) maxWidth.value - 190 else maxWidth.value - 24
+            TurnBanner(next, speed, since, units, Modifier.align(if (end) Alignment.TopEnd else Alignment.TopCenter)
+                .padding(top = 10.dp, end = if (end) 12.dp else 0.dp).widthIn(max = min(room, 440f).dp))
         }
         if (route != null && progress != null && (progress.offRoute || progress.searching)) {
             Pill(if (progress.offRoute) "Off route" else "Join the route", if (progress.offRoute) NavColors.off else NavColors.label,
@@ -520,15 +522,15 @@ internal fun TurnBanner(next: List<CornerAhead>, speedMps: Double, sinceFixS: Do
     val dist = (a.distanceToM - speedMps * sinceFixS).coerceAtLeast(0.0)
     val then = thenCorner(next, speedMps)
     val shape = RoundedCornerShape(12.dp)
-    Column(modifier.clip(shape).background(NavColors.panel.copy(alpha = 0.94f)).border(1.dp, NavColors.panelEdge, shape)) {
+    Column(modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(shape).background(NavColors.panel.copy(alpha = 0.92f)).border(1.dp, NavColors.panelEdge, shape)) {
         // a thin glowing line along the top edge
         Box(Modifier.fillMaxWidth().height(2.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, NavColors.frame, Color.Transparent))))
         Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = if (then == null) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TurnGlyph(a.corner, Modifier.size(54.dp))
+            TurnGlyph(a.corner, Modifier.size(50.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f, fill = false)) {
                 val words = TurnPhrases.countdown(dist, units)
-                Text(words, style = RecorderType.timing, fontSize = 34.sp, color = NavColors.text, maxLines = 1)
+                Text(words, style = RecorderType.timing, fontSize = 32.sp, color = NavColors.text, maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(TurnPhrases.banner(a.corner), style = RecorderType.label, fontSize = 18.sp, color = NavColors.text.copy(alpha = 0.92f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

@@ -13,6 +13,8 @@ data class AlertSettings(
     /** Spoken turn calls from the planned route (docs/spec/navigation.md). */
     val speakTurns: Boolean = false,
     val callLeadS: Int = 5,
+    /** Corners graded above this aren't called (road turns always are). */
+    val callMaxGrade: Int = 4,
 ) {
     val any get() = toneLap || toneBest || speakLap || speakSectors || speakTurns
     val speaks get() = speakLap || speakSectors || speakTurns
@@ -40,7 +42,7 @@ class AlertPlanner(private val s: AlertSettings) {
     private var bestLap: Double? = null
     private var bestRun: Double? = null
     private val bestSector = HashMap<Int, Double>()
-    private val turns = if (s.speakTurns) TurnCaller(s.callLeadS, s.units) else null
+    private val turns = if (s.speakTurns) TurnCaller(s.callLeadS, s.units, s.callMaxGrade) else null
 
     /** Route progress after a fix: a turn call when one is due (speakTurns). */
     fun onRoute(p: dev.nullsect0r.lapboard.core.RouteProgress, speedMps: Double): List<AlertAction> =

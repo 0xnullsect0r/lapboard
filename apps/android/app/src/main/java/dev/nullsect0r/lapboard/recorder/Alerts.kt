@@ -130,7 +130,7 @@ class Alerts private constructor(private val app: Context, private val settings:
         /** Opens the alerts for a new recording with the current Settings, or null when they're all off. */
         fun start(context: Context): Alerts? {
             val p = Prefs(context)
-            val s = AlertSettings(p.toneLap, p.toneBest, p.speakLap, p.speakSectors, p.units, p.speakTurns, p.callLeadS)
+            val s = AlertSettings(p.toneLap, p.toneBest, p.speakLap, p.speakSectors, p.units, p.speakTurns, p.callLeadS, p.callMaxGrade)
             active?.shutdown()
             if (!s.any) return null
             return Alerts(context.applicationContext, s).also { it.initTts(); active = it }

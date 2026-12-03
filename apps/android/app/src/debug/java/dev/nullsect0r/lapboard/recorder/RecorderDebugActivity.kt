@@ -21,6 +21,9 @@ import dev.nullsect0r.lapboard.core.Track
 import dev.nullsect0r.lapboard.ui.record.RecorderColors
 import dev.nullsect0r.lapboard.ui.record.RecordingScreen
 import java.io.File
+import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 /**
  * DEBUG ONLY test harness for the recorder (never in release builds). Examples:
@@ -81,9 +84,23 @@ class RecorderDebugActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         val controller = Recorder.controller(this)
         handle(intent, controller)
+        // route progress in the log (screenshot scripts wait on it): "LapboardRoute s=1234 on=true"
+        run {
+            lifecycleScope.launch {
+                var last = -1L
+                controller.state.collect { st ->
+                    val p = st.route ?: return@collect
+                    val t = st.gps.lastFix?.tNanos ?: return@collect
+                    if (t != last) { last = t; android.util.Log.i("LapboardRoute", "s=%.0f on=%b off=%b lap=%d".format(java.util.Locale.ROOT, p.sM, p.onRoute, p.offRoute, st.live.lap)) }
+                }
+            }
+        }
         setContent {
             val id = stopped
             dev.nullsect0r.lapboard.ui.theme.LapboardTheme {

@@ -78,6 +78,22 @@ class TurnCallsTest {
         assertEquals(4, said.size)
     }
 
+    @Test fun easyBendsAboveTheGradeStayQuiet() {
+        val c = TurnCaller(5, Units.MPH, maxGrade = 3)
+        val said = ArrayList<String>()
+        var s = 0.0
+        while (s < 4500) { c.onProgress(at(s), 20.0)?.let { said += it }; s += 20.0 }
+        // corner 4 is a grade 4 but turns onto another road: still said; the rest are grade 1–3
+        assertTrue(said.any { it.startsWith("Left onto Red Prairie Road") })
+        assertEquals(4, said.size)
+        val strict = TurnCaller(5, Units.MPH, maxGrade = 1)
+        val few = ArrayList<String>()
+        s = 0.0
+        while (s < 4500) { strict.onProgress(at(s), 20.0)?.let { few += it }; s += 20.0 }
+        // the hairpin alone (its grade-2 neighbour is too easy to merge in), and the road turn
+        assertEquals(listOf("Hairpin right", "Left onto Red Prairie Road"), few.map { it.substringBefore(",") })
+    }
+
     @Test fun slowSpeedStillCallsAt60m() {
         val c = TurnCaller(5, Units.KMH)
         var firstAt: Double? = null

@@ -141,6 +141,11 @@ class Prefs(context: Context) {
         get() = p.getInt("callLeadS", 5).coerceIn(3, 10)
         set(v) = p.edit().putInt("callLeadS", v.coerceIn(3, 10)).apply()
 
+    /** Turn calls only for corners up to this grade (1 hairpin … 6 flat; default 4): easy bends stay quiet. */
+    var callMaxGrade: Int
+        get() = p.getInt("callMaxGrade", 4).coerceIn(1, 6)
+        set(v) = p.edit().putInt("callMaxGrade", v.coerceIn(1, 6)).apply()
+
     // Storage: delete uploaded sessions older than N days (0 = never)
     var cleanupDays: Int
         get() = p.getInt("cleanupDays", 0)

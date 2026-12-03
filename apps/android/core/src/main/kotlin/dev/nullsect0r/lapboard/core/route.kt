@@ -188,15 +188,30 @@ class Route(
         }
     }
 
-    /** The road the route turns onto across a corner: the name after it when it differs from the one before. */
+    /**
+     * The road the route turns onto across a corner: the name after it when it is another road than
+     * the one before ("Southwest Red Prairie Road" and "Red Prairie Rd" are the same road).
+     */
     internal fun ontoRoad(startM: Double, endM: Double): String? {
         val before = roadNameAt(startM - 20)
         val after = roadNameAt(endM + 20)
-        return after.takeIf { it.isNotBlank() && !it.equals(before, ignoreCase = true) }
+        return after.takeIf { it.isNotBlank() && sameRoadKey(it) != sameRoadKey(before) }
     }
 }
 
 private fun hypot(a: Double, b: Double) = sqrt(a * a + b * b)
+
+private val DIRECTIONS = setOf("n", "s", "e", "w", "ne", "nw", "se", "sw", "north", "south", "east", "west",
+    "northeast", "northwest", "southeast", "southwest")
+private val SUFFIX = mapOf("rd" to "road", "st" to "street", "ave" to "avenue", "hwy" to "highway", "ln" to "lane",
+    "dr" to "drive", "blvd" to "boulevard", "ct" to "court", "pl" to "place", "pkwy" to "parkway")
+
+/** A road name reduced for comparing: no leading compass direction, suffixes spelled out, lower case. */
+internal fun sameRoadKey(name: String): String {
+    val words = name.lowercase().replace(".", "").split(Regex("\\s+")).filter { it.isNotBlank() }
+    val core = if (words.size > 1 && words[0] in DIRECTIONS) words.drop(1) else words
+    return core.joinToString(" ") { SUFFIX[it] ?: it }
+}
 
 /** A corner ahead of the car: [distanceToM] to its start (0 once in it), until its apex is passed. */
 data class CornerAhead(val corner: RouteCorner, val distanceToM: Double, val apexToM: Double)

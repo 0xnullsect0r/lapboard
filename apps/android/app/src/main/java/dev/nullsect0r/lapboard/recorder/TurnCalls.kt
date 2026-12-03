@@ -99,9 +99,13 @@ object TurnPhrases {
  * When to speak turn calls (docs/spec/navigation.md "Spoken turn calls"). Fed every route
  * progress; returns the words to say, at most one call per fix. Each corner is called once per pass,
  * [leadS] seconds before it at the current speed and at least 60 m before. Two corners closer
- * than 4 s merge into one call. Nothing while off route. Pure.
+ * than 4 s merge into one call. Corners graded above [maxGrade] are silent (still shown) unless they
+ * turn onto another road. Nothing while off route. Pure.
  */
-class TurnCaller(private val leadS: Int, private val units: Units) {
+class TurnCaller(private val leadS: Int, private val units: Units, private val maxGrade: Int = 6) {
+    /** Called at all: up to [maxGrade], and every road turn ("Left onto …") whatever its grade. */
+    private fun calls(c: RouteCorner) = c.grade <= maxGrade || c.onto != null
+
     private val called = HashMap<Int, Double>() // corner number → its apex distance when last seen
 
     fun onProgress(p: RouteProgress, speedMps: Double): String? {
@@ -116,9 +120,10 @@ class TurnCaller(private val leadS: Int, private val units: Units) {
         val trigger = max(MIN_LEAD_M, v * leadS)
         if (a.distanceToM > trigger) return null
         called[a.corner.n] = a.apexToM
+        if (!calls(a.corner)) return null // an easy bend: shown, not said
         if (a.distanceToM < TOO_LATE_M && a.apexToM < TOO_LATE_M) return null // already in it: say nothing
         val b = p.next.getOrNull(1)
-        if (b != null && b.corner.n != a.corner.n && (b.apexToM - a.apexToM) / v < MERGE_S) {
+        if (b != null && b.corner.n != a.corner.n && calls(b.corner) && (b.apexToM - a.apexToM) / v < MERGE_S) {
             called[b.corner.n] = b.apexToM
             return TurnPhrases.mergedCall(a.corner, b.corner, a.distanceToM, units)
         }
