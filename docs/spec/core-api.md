@@ -162,7 +162,6 @@ Rules are in [modes.md](modes.md); this is the Kotlin surface (Api.kt is the con
 Core.dragTimer(originNanos: Long? = null): DragTimer          // live; times = s since originNanos (first sample when null)
 Core.analyzeDrag(fixes: List<Fix>, imu: List<Imu> = emptyList()): List<DragRun>  // offline; s since the first fix
 Core.trailTracker(): TrailTracker
-Core.trailAngles(x, y, z): Pair<Double, Double>               // (pitch, roll) from a trail CSV's Accel X/Y/Z
 Core.readMode(reader): String                                  // "# Lapboard Mode:", else circuit (timing points) / raw
 
 interface DragTimer { fun onFix(fix): List<DragEvent>; fun onImu(imu): List<DragEvent>; val state: DragLiveState; val runs: List<DragRun> }
@@ -172,7 +171,7 @@ DragEvent = Staged | Launched(run, t0S) | Split(run, key, timeS, speedMps) | Spe
           | RunFinished(DragRun) | RunDiscarded(run, distanceM)
 DragLiveState(phase: WAITING | STAGED | RUNNING, run, t0S, elapsedS, distanceM, speedMps, current: DragRun?, lastRun: DragRun?)
 
-interface TrailTracker { fun onImu(imu); fun onFix(fix); val state: TrailState; fun summary(): TrailSummary; fun mountAccelG(): Triple<Float,Float,Float>? }
+interface TrailTracker { fun onImu(imu); fun onFix(fix); val state: TrailState; fun summary(): TrailSummary; fun csvAccelG(): Triple<Float,Float,Float>? }
 TrailSummary(maxPitchDeg, minPitchDeg, maxRollDeg, minRollDeg, climbM, descentM)
 TrailState(levelCaptured, pitchDeg, rollDeg, speedMps, altM, summary)
 CsvHeader(..., mode: String? = null)   // writes "# Lapboard Mode: <mode>" right after the RaceRender Data line
@@ -193,17 +192,19 @@ As built:
   launch, so the IMU only moves t0 when the fix times lag (typical of phone GPS).
 - **Trail** IMU samples are the *raw* accelerometer (gravity included), device axes, m/s².
   Gravity is low-passed with τ = 0.5 s. Level = mean of the raw samples over the first 2 s with
-  GPS speed < 1 m/s (or before the first fix); moving resets that window; with no such stretch
+  GPS speed < 0.5 m/s (or before the first fix); moving resets that window; with no such stretch
   in the first 30 s, the mean of everything so far. Mount frame: up = level reading, forward =
   device −Z (back camera) flattened onto the horizontal plane (device +Y when the phone lies
   flat), left = up × forward. `pitchDeg = atan2(g·fwd, √((g·left)² + (g·up)²))` (+ = nose up),
-  `rollDeg = atan2(g·left, g·up)` (+ = right side down). Climb / descent: GPS altitude with a
-  2 m dead band (a change counts once the altitude has moved 2 m from the last counted value).
+  `rollDeg = atan2(g·left, g·up)` (+ = right side down), the same signs as the worker's trail.py
+  (modes.md's formula as written gives nose-up negative). Climb / descent: GPS altitude with a
+  1 m dead band (a change counts once the altitude has moved 1 m from the last counted value),
+  as trail.py.
 - **Trail CSV columns.** The recorder's usual accel columns have gravity removed (as TrackAddict's
-  do), which can't give attitude. In trail mode the recorder writes `mountAccelG()` instead:
-  the filtered gravity reading in g on (rearward, left, up) of the level mount, `(0, 0, 1)` when
-  level, so modes.md's `pitch = atan2(−X, √(Y²+Z²))`, `roll = atan2(Y, Z)` apply to Accel X/Y/Z
-  as written (`Core.trailAngles`). Rows before the level is captured carry `0, 0, 0`.
+  do), which can't give attitude. In trail mode the recorder writes `csvAccelG()` instead: the
+  raw accelerometer reading in g, device axes, gravity included (+1 g on the axis pointing up at
+  rest), smoothed with τ = 0.1 s against aliasing at the 20 Hz row rate. That is what the
+  worker's `trail.py` reads; it does its own levelling and forward-axis detection.
 - **Segment start-on-movement** (`TrackMode.SEGMENT` with `start == null`, live and offline):
   armed by a stretch of fixes < 1 m/s spanning ≥ 2 s (first to last slow fix) while no run is
   timed; the run starts at the first following fix with speed ≥ 3 m/s, at that fix's time.
