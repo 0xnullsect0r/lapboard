@@ -127,3 +127,29 @@ object FileNames { fun sessionBase(startUtcMillis: Long, zone: java.time.ZoneId,
   gives the same laps ± 0.1 s.
 - CSV writer round-trip: write rows, read back with `RaceRenderCsvReader`, and the Python worker's
   `analyze()` accepts the file (checked in the integration step).
+
+## Implementation notes (as built)
+
+- **Time base.** `Analyzer` times (`LapResult.startS`, `SectorResult.*`) are seconds since the
+  first fix. Fixes read from a CSV have `tNanos` = CSV `Time`, and the first CSV row is always a
+  fix, so for a recorded session these are CSV/video times.
+- **Offline path.** `Analyzer` follows the worker exactly: PCHIP (scipy's algorithm) through the
+  fixes, visits found on a 20 Hz grid, closest approach refined to 2 ms. On the Dec 2 golden log
+  it gives 919.316 / 808.936 s, identical to the worker.
+- **Live passes** are reported when the car leaves the point's circle (the closest approach of the
+  whole visit is only known then), so events arrive up to one fix after the car exits the radius;
+  their times are the interpolated crossing times.
+- **Speed floor** is 3 m/s as specified. The worker's `point_passes` compares the CSV speed column
+  (mph for TrackAddict logs) with 3, i.e. ~1.3 m/s; the two only differ for crossings between 3 and
+  6.7 mph.
+- **Reference lap.** Prediction and delta use the reference passed to `Core.liveTimer` until the
+  session sets a faster lap, then the session best. `bestLapReference()` is the session best only
+  (null before the first completed lap).
+- **Segment laps.** `LapResult.endS` of a finished run is its finish time (the worker reports the
+  next run's start); circuit laps are unaffected.
+- **CSV writer.** Rows before the first fix are dropped (readers treat the first row as a GPS fix);
+  rows with `fix = null` repeat the last fix with `GPS_Update` 0. A segment definition also writes
+  `# Start Point:`; `close()` appends `# Session End` like TrackAddict.
+- **VBO** has no `sats` column (Android fixes don't carry a satellite count).
+- **File names.** The lap is `m.ss.mmm` with unpadded minutes (TrackAddict's sub-10-minute format is
+  unconfirmed); characters illegal in file names in the track name become `_`.

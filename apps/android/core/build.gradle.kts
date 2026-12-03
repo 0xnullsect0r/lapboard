@@ -22,4 +22,8 @@ tasks.test {
     useJUnitPlatform()
     // Golden tests read the owner's private TrackAddict logs when present.
     systemProperty("trackaddict.dir", System.getProperty("user.home") + "/TrackAddict")
+    // -PgoldenCsvOut=/path.csv: the golden test also writes the log back out with our CSV writer
+    // (for checking the Python worker reads it).
+    providers.gradleProperty("goldenCsvOut").orNull?.let { systemProperty("lapboard.goldenCsvOut", it) }
+    testLogging { events("passed", "skipped", "failed"); showStandardStreams = true }
 }
