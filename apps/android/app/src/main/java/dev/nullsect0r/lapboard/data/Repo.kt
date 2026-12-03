@@ -318,6 +318,7 @@ class Repo private constructor(context: Context) {
                 }
             }
             cacheTrackLines(api, remote.map { it.id })
+            cacheTrackRoutes(api, remote)
             null
         } catch (e: ApiError) {
             if (e.code == 404) "This server doesn't have track sync yet (update Lapboard on the server)." else "Server said: ${e.message}"
@@ -340,6 +341,29 @@ class Repo private constructor(context: Context) {
             val tmp = File(dir, "$id.json.tmp")
             runCatching { tmp.writeText(text); if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() } }
         }
+    }
+
+    /**
+     * Each track's planned route (docs/spec/navigation.md), refetched only when the list's
+     * `routeUpdatedAt` changed; removed when the track no longer has one. Best effort, like the lines.
+     */
+    private fun cacheTrackRoutes(api: Api, remote: List<dev.nullsect0r.lapboard.ServerTrack>) {
+        val dir = prefs.trackRouteDir.apply { mkdirs() }
+        for (t in remote) {
+            when (TrackRoutes.action(dir, t.id, t.routeUpdatedAt)) {
+                TrackRoutes.Action.KEEP -> Unit
+                TrackRoutes.Action.DELETE -> TrackRoutes.delete(dir, t.id)
+                TrackRoutes.Action.FETCH -> {
+                    val text = try { api.trackRoute(t.id) } catch (e: ApiError) { if (e.code == 404) return else continue } catch (e: IOException) { return }
+                    runCatching { TrackRoutes.store(dir, t.id, text, t.routeUpdatedAt!!) }
+                }
+            }
+        }
+    }
+
+    /** The cached planned route of [track] (null = none), for the nav and overview views. */
+    suspend fun trackRoute(track: TrackEntity): dev.nullsect0r.lapboard.core.Route? = withContext(Dispatchers.IO) {
+        TrackRoutes.load(prefs.trackRouteDir, track.serverId)
     }
 
     /** The best previous lap on [track] for the recording screen (local sessions first, then the server's line). */

@@ -95,6 +95,9 @@ class Prefs(context: Context) {
     /** Track lines from the server (GET /api/device/tracks/:id/line), cached for offline recording. */
     val trackLineDir get() = java.io.File(ctx.filesDir, "track-lines")
 
+    /** Planned routes from the server (GET /api/device/tracks/:id/route), cached for offline recording. */
+    val trackRouteDir get() = java.io.File(ctx.filesDir, "track-routes")
+
     // Video defaults
     var video4k: Boolean
         get() = bool("video4k", false)
@@ -128,6 +131,15 @@ class Prefs(context: Context) {
     var speakSectors: Boolean
         get() = bool("speakSectors", false)
         set(v) = setBool("speakSectors", v)
+
+    /** Spoken turn calls from the planned route (docs/spec/navigation.md), off by default. */
+    var speakTurns: Boolean
+        get() = bool("speakTurns", false)
+        set(v) = setBool("speakTurns", v)
+    /** Seconds before a corner its call is spoken (3 to 10, default 5). */
+    var callLeadS: Int
+        get() = p.getInt("callLeadS", 5).coerceIn(3, 10)
+        set(v) = p.edit().putInt("callLeadS", v.coerceIn(3, 10)).apply()
 
     // Storage: delete uploaded sessions older than N days (0 = never)
     var cleanupDays: Int

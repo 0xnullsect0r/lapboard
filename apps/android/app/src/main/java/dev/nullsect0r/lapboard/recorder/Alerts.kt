@@ -50,7 +50,7 @@ class Alerts private constructor(private val app: Context, private val settings:
         .build()
 
     private fun initTts() {
-        if (!(settings.speakLap || settings.speakSectors)) return
+        if (!settings.speaks) return
         tts = TextToSpeech(app) { status ->
             val t = tts ?: return@TextToSpeech
             if (status != TextToSpeech.SUCCESS) { Log.w(TAG, "TTS init failed ($status)"); return@TextToSpeech }
@@ -77,6 +77,12 @@ class Alerts private constructor(private val app: Context, private val settings:
     }
 
     fun onEvent(e: TimingEvent) = play(planner.onEvent(e))
+
+    /**
+     * Route progress (data thread): a turn call when one is due. Speech is queued (QUEUE_ADD), so
+     * a call never talks over a lap or sector call that is still being said: it waits behind it.
+     */
+    fun onRoute(p: dev.nullsect0r.lapboard.core.RouteProgress, speedMps: Double) = play(planner.onRoute(p, speedMps))
 
     private fun play(actions: List<AlertAction>) {
         for (a in actions) when (a) {
@@ -124,7 +130,7 @@ class Alerts private constructor(private val app: Context, private val settings:
         /** Opens the alerts for a new recording with the current Settings, or null when they're all off. */
         fun start(context: Context): Alerts? {
             val p = Prefs(context)
-            val s = AlertSettings(p.toneLap, p.toneBest, p.speakLap, p.speakSectors, p.units)
+            val s = AlertSettings(p.toneLap, p.toneBest, p.speakLap, p.speakSectors, p.units, p.speakTurns, p.callLeadS)
             active?.shutdown()
             if (!s.any) return null
             return Alerts(context.applicationContext, s).also { it.initTts(); active = it }

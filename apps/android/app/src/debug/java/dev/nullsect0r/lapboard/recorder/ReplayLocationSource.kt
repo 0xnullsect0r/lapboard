@@ -19,14 +19,16 @@ import java.io.File
  * still begins at the log's start.
  */
 internal class ReplayLocationSource(
-    private val file: File,
+    private val load: () -> List<Pair<Double, Fix>>,
     private val speed: Double,
-    private val startS: Double,
     private val holdUntilRecording: Boolean = false,
 ) : LocationSource {
+    constructor(file: File, speed: Double, startS: Double, holdUntilRecording: Boolean = false) :
+        this({ ReplayCsv.fixes(file).filter { it.first >= startS } }, speed, holdUntilRecording)
+
     override val label = "Replay ×${speed}"
     private var handler: Handler? = null
-    private val fixes by lazy { ReplayCsv.fixes(file).filter { it.first >= startS } }
+    private val fixes by lazy { load() }
 
     override fun start(looper: Looper, onFix: (Fix) -> Unit) {
         val h = Handler(looper)

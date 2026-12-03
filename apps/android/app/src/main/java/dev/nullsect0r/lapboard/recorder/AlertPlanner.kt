@@ -10,8 +10,12 @@ data class AlertSettings(
     val speakLap: Boolean,
     val speakSectors: Boolean,
     val units: Units = Units.MPH,
+    /** Spoken turn calls from the planned route (docs/spec/navigation.md). */
+    val speakTurns: Boolean = false,
+    val callLeadS: Int = 5,
 ) {
-    val any get() = toneLap || toneBest || speakLap || speakSectors
+    val any get() = toneLap || toneBest || speakLap || speakSectors || speakTurns
+    val speaks get() = speakLap || speakSectors || speakTurns
 }
 
 sealed interface AlertAction {
@@ -36,6 +40,11 @@ class AlertPlanner(private val s: AlertSettings) {
     private var bestLap: Double? = null
     private var bestRun: Double? = null
     private val bestSector = HashMap<Int, Double>()
+    private val turns = if (s.speakTurns) TurnCaller(s.callLeadS, s.units) else null
+
+    /** Route progress after a fix: a turn call when one is due (speakTurns). */
+    fun onRoute(p: dev.nullsect0r.lapboard.core.RouteProgress, speedMps: Double): List<AlertAction> =
+        turns?.onProgress(p, speedMps)?.let { listOf(AlertAction.Say(it)) } ?: emptyList()
 
     fun onEvent(e: TimingEvent): List<AlertAction> = when (e) {
         is TimingEvent.LapCompleted -> {

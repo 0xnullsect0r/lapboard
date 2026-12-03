@@ -163,6 +163,13 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                 ToggleRow("Spoken lap time", p.speakLap, { v -> set { p.speakLap = v } }, "\"Lap 3, 1 28 point 9\". Runs and drag splits too.")
                 Divider()
                 ToggleRow("Spoken sector deltas", p.speakSectors, { v -> set { p.speakSectors = v } }, "\"Sector 2, up 0 point 3\" against your best sector this session.")
+                Divider()
+                ToggleRow("Speak turns", p.speakTurns, { v -> set { p.speakTurns = v } }, "\"Sharp left, 400\" before each corner of the track's planned route. Waits behind lap and sector calls.")
+                if (p.speakTurns) {
+                    Divider()
+                    ChoiceRow("Call turns", listOf("3 s" to 3, "5 s" to 5, "7 s" to 7, "10 s" to 10), p.callLeadS,
+                        sub = "How long before a corner, at your speed (never under 60 m).") { set { p.callLeadS = it } }
+                }
             }
 
             Group("Storage", "Sessions on this phone. Uploaded ones can be cleared automatically.") {
