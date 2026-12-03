@@ -44,6 +44,7 @@ The definition's **layout key** is `def:` + `mode|start|finish|split…` with co
 | GET | /api/device/tracks | `{ tracks: [{ id, name, definition, version, isDefault }] }` — the app caches these for live timing |
 | POST | /api/device/tracks | `{ name, definition }` → `{ id, version }` (app-created tracks) |
 | PUT | /api/device/tracks/:id | `{ definition, baseVersion }` → 409 with the server copy if `baseVersion` is stale |
+| DELETE | /api/device/tracks/:id | Deletes a track with no sessions (409 if it has any, 404 if unknown): `{ ok }` |
 | GET | /api/device/tracks/:id/line | The recording screen's track line (below); 404 `{ error: "not found" }` for an unknown track |
 | GET | /api/device/sessions | (exists) adds `track_id`, `best_lap_s`, `laps_done` |
 | DELETE | /api/device/sessions/:id | Deletes the session (laps, jobs, files) and its folder: the app's "Delete from server too". `{ ok }`, 404 if unknown |

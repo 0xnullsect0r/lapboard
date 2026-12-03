@@ -232,6 +232,13 @@ describe("tracks", () => {
     await session("Log-20261202-191636 Phone Track - 13.28.937", { trackId: c.id });
     const s = await (await sessions.GET(new Request("http://x", { headers: auth }))).json();
     expect(s.sessions[0]).toMatchObject({ track_id: c.id, laps_done: 0, best_lap_s: null });
+    // delete: refused while it has sessions, fine for an unused track, 401 without a token
+    const del = (id: number, h: Record<string, string> = auth) => put.DELETE(new Request("http://x", { method: "DELETE", headers: h }), ctx(id));
+    expect((await del(c.id)).status).toBe(409);
+    const spare = await (await list.POST(json({ name: "Spare", definition: DEF }, "POST", auth))).json();
+    expect((await del(spare.id, {})).status).toBe(401);
+    expect(await (await del(spare.id)).json()).toEqual({ ok: true });
+    expect((await del(spare.id)).status).toBe(404);
   });
 
   it("reads TrackAddict's points from a CSV header for the editor", async () => {

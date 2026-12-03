@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/db";
 import { DevicePutBody, issueText } from "@/lib/trackdef";
-import { putDeviceDefinition, TrackError } from "@/lib/tracks";
+import { deleteTrack, putDeviceDefinition, TrackError } from "@/lib/tracks";
 import { deviceFromRequest } from "@/lib/tokens";
 
 export const runtime = "nodejs";
@@ -28,6 +28,18 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       );
     }
     return NextResponse.json({ id, version: r.version });
+  } catch (e) {
+    if (e instanceof TrackError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
+}
+
+/** Deletes a track that has no sessions (same rule as the website): { ok }, 409 if it has sessions. */
+export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  if (!deviceFromRequest(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  try {
+    deleteTrack(Number((await ctx.params).id));
+    return NextResponse.json({ ok: true });
   } catch (e) {
     if (e instanceof TrackError) return NextResponse.json({ error: e.message }, { status: e.status });
     throw e;
