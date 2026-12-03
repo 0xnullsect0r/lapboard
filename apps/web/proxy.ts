@@ -11,10 +11,20 @@ import { SESSION_COOKIE, verifySession } from "@/lib/jwt";
  * The epoch check (signed out by a password change) runs in the handlers and
  * pages, since it needs the database.
  *
+ * A live-session share link (docs/spec/live.md) is the one way in without a
+ * login: GET /live/:id?share=… and its stream /api/live/:id/stream?share=…
+ * pass through here, and the page and route check the token against that one
+ * live session. Nothing else accepts a share token.
+ *
  * Every response also gets a per-request nonce CSP.
  */
 const OPEN_PREFIXES = ["/api/auth/", "/api/device/", "/api/worker/"];
 const OPEN_EXACT = new Set(["/api/health", "/manifest.webmanifest", "/icon.svg", "/favicon.svg"]);
+const SHARE_PATHS = [/^\/live\/[^/]+$/, /^\/api\/live\/[^/]+\/stream$/];
+
+/** A share-link view: checked by the page / stream route itself. */
+const shareView = (req: NextRequest) =>
+  req.method === "GET" && req.nextUrl.searchParams.has("share") && SHARE_PATHS.some((r) => r.test(req.nextUrl.pathname));
 
 function csp(nonce: string): string {
   const dev = process.env.NODE_ENV !== "production";
@@ -80,6 +90,7 @@ export async function proxy(req: NextRequest) {
     return pass();
   }
   if (!session) {
+    if (shareView(req)) return pass();
     if (isApi) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     const login = new URL("/login", req.url);
     if (pathname !== "/") login.searchParams.set("next", pathname + search);

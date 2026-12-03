@@ -1,24 +1,9 @@
-import { Toasts } from "@/components/Toasts";
-import { TopBar } from "@/components/TopBar";
-import { getSettings } from "@/lib/db";
-import { listTracks } from "@/lib/data";
+import { AppShell } from "@/components/AppShell";
 import { pageSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   await pageSession();
-  const tracks = listTracks();
-  return (
-    <div className="min-h-dvh lg:flex">
-      <a href="#main" className="sr-only z-50 rounded-md bg-accent px-3 py-2 text-accent-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
-        Skip to content
-      </a>
-      <TopBar tracks={tracks.map((t) => ({ id: t.id, name: t.name }))} current={getSettings().defaultTrackId} />
-      <main id="main" className="min-w-0 flex-1 px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-9">
-        <div className="mx-auto max-w-[1360px]">{children}</div>
-      </main>
-      <Toasts />
-    </div>
-  );
+  return <AppShell>{children}</AppShell>;
 }

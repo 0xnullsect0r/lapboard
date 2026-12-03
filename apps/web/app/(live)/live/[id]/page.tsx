@@ -1,0 +1,84 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
+import { LiveView } from "@/components/live/LiveView";
+import { Empty, PageHead, Wordmark } from "@/components/ui";
+import { getSettings } from "@/lib/db";
+import { currentShare, liveSnapshot, shareValid } from "@/lib/live";
+import { isSafeId } from "@/lib/names";
+import { getSession } from "@/lib/session";
+
+/**
+ * /live/:id. Outside the (app) group because a share link opens it without a
+ * login: the owner gets the usual shell around it, a share-link viewer gets
+ * the page alone (no nav, no links to anything else).
+ */
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export const metadata: Metadata = { title: "Live · Lapboard", referrer: "same-origin" };
+
+/** The bare frame for a share-link viewer. */
+function ShareFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-dvh">
+      <header className="flex h-13 items-center border-b border-line px-4 pt-[env(safe-area-inset-top)] sm:px-6 lg:px-10">
+        <Wordmark />
+        <span className="ml-auto text-xs text-muted">Read-only live view</span>
+      </header>
+      <main id="main" className="px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-10 lg:pt-8">
+        <div className="mx-auto max-w-[1360px]">{children}</div>
+      </main>
+    </div>
+  );
+}
+
+export default async function LivePage({ params, searchParams }: Props) {
+  const id = decodeURIComponent((await params).id);
+  const q = await searchParams;
+  const share = typeof q.share === "string" ? q.share : null;
+  const s = await getSession();
+  const owner = !!s && !s.mc;
+  if (s?.mc) redirect("/first-run");
+
+  if (!owner && !share) redirect(`/login?next=${encodeURIComponent(`/live/${encodeURIComponent(id)}`)}`);
+  if (!owner && !shareValid(id, share)) {
+    return (
+      <ShareFrame>
+        <PageHead title="This link no longer works" />
+        <div className="max-w-2xl">
+          <Empty>Share links stop working when the owner revokes them, and 24 hours after the drive ends. Ask for a new one.</Empty>
+        </div>
+      </ShareFrame>
+    );
+  }
+
+  const snap = isSafeId(id) ? liveSnapshot(id) : null;
+  if (!snap) {
+    if (!owner) notFound();
+    return (
+      <AppShell>
+        <PageHead title="No such live session" />
+        <div className="max-w-2xl">
+          <Empty>
+            Nothing has been sent for this id. Live sessions are listed on the <a href="/live">Live page</a> while they run and for 24 hours after.
+          </Empty>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const set = getSettings();
+  const token = owner ? currentShare(id) : null;
+  const view = (
+    <LiveView
+      liveId={id}
+      owner={owner}
+      share={owner ? null : share}
+      shareToken={token}
+      units={set.units}
+      tz={set.timezone}
+      meta={{ trackName: snap.trackName, mode: snap.mode, startedAt: snap.startedAt }}
+    />
+  );
+  return owner ? <AppShell>{view}</AppShell> : <ShareFrame>{view}</ShareFrame>;
+}

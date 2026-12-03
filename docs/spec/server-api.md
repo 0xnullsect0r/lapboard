@@ -91,3 +91,46 @@ against). The server sets `sessions.track_id` from it before analysis.
 - `storeAnalysis` keeps a session's existing `track_id` instead of re-deriving it from the name.
 - Proximity match: a session with no track whose driven line passes within 150 m of a defined
   track's finish point is assigned that track and re-analysed once with its definition.
+
+## Live telemetry ([live.md](live.md))
+
+In-memory hub in the web process (`lib/live.ts`), plus a `live_sessions` table (migration 4:
+`id, started_at, track_id, track_name, mode, last_seen, ended_at, lap, best_lap_s, share_token`,
+unix seconds) so the list and share links survive a restart. Fixes are memory only: per live id the
+last 2 h, at most 20 000.
+
+| Method | Path | Auth | Body / query | Result |
+| --- | --- | --- | --- | --- |
+| POST | /api/device/live | Bearer device | One batch (below) | `{ ok: true }`; 401 bad token, 400 invalid (first zod issue as `error`), 413 body over 64 KB. A `seq` ≤ the last accepted one, or any batch after `ended: true`, is dropped quietly (still `{ ok: true }`). |
+| GET | /api/live | cookie | — | `{ live: [{ liveId, trackName, mode, startedAt, active, ended, lastSeen, lap, bestLapS, sessionId }] }`: active first, then those that ended (or went quiet) in the last 24 h. Times in UTC ms. `sessionId` is set once the normal upload of the same id has completed. |
+| GET | /api/live/:liveId/stream | cookie, or `?share=<token>` | — | `text/event-stream` (below). 401 without the owner's session or a valid token for this id; 404 unknown id. |
+| POST | /api/live/:liveId/share | cookie | — | `{ url }`: the read-only link `/live/:liveId?share=<token>` on the address the request came in on (X-Forwarded-Host/Proto). Returns the existing link until it is revoked. 404 unknown id. |
+| DELETE | /api/live/:liveId/share | cookie | — | `{ ok }`; share-link streams for it close at once. |
+
+**Batch** (zod, `lib/live-shared.ts`): `liveId` (session-id alphabet, ≤ 120), `seq` (int ≥ 0),
+`startedAt?`, `mode`, `trackId?`, `trackName?`, `points` (≤ 60 per batch, each
+`[utcMs, lat, lon, speedMps 0–200, headingDeg|null, rollDeg|null]`), `state` (`lap`, `sector`,
+`lapElapsedS`, `lastLapS`, `bestLapS`, `predictedS`, `deltaS`, `sectorDeltaS`, optional
+`pitchDeg` for trail, `events` ≤ 20), `ended`. Events: `lap {lap, timeS, best?}`,
+`sector {lap, sector, timeS, colour}` (colour `pb`/`green`/`yellow`, anything else reads as no
+reference), `drag {run, key, timeS, speedMps?}`. The server adds `t` to each event: the batch fix
+nearest the event's gate (when the track has Lapboard points), else the batch's last fix.
+
+**Stream**: `retry: 3000`, then `event: snapshot` (`{ liveId, trackName, mode, trackId, startedAt,
+points, state, events, ageMs, ended, track: {mode, start, finish, splits} | null, sessionId }`),
+then `points {points}`, `state {state}`, `event {…}`, `ended {endedAt}`, `session {sessionId}`
+(owner only) as they happen, and a `: hb` comment every 15 s. Headers: `Content-Type:
+text/event-stream`, `Cache-Control: no-cache, no-transform` (no gzip), `X-Accel-Buffering: no`.
+A share-link stream is closed when the token is revoked or expires (checked at each heartbeat).
+Watchers are released when the client disconnects.
+
+**Share tokens**: 16 random bytes, base64url (22 chars), stored with the live session, compared in
+constant time against that session's own token only. Valid while the session is active and until
+24 h after it ended (or after its last batch, if it never sent `ended`). The proxy lets exactly
+two unauthenticated GETs through when `?share=` is present: `/live/:id` and
+`/api/live/:id/stream`; both check the token themselves. Nothing else accepts it.
+
+**Reverse proxy (Nginx Proxy Manager)**: the app sends `X-Accel-Buffering: no`, which turns off
+Nginx's response buffering for the stream; heartbeats every 15 s stay well inside Nginx's default
+60 s `proxy_read_timeout`. No extra NPM config is needed unless gzip has been enabled for
+`text/event-stream` there (it isn't by default) or HTTP/2 push/caching options were added.
