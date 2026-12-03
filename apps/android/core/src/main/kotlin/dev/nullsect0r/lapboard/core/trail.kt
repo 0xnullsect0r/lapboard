@@ -15,14 +15,17 @@ internal const val TRAIL_TAU_S = 0.5
 /** Level = the gravity vector averaged over this long while stationary. */
 internal const val TRAIL_LEVEL_S = 2.0
 
-/** Stationary = GPS speed under this (or no fix yet). */
-internal const val TRAIL_STILL_MPS = 1.0
+/** Stationary = GPS speed under this (or no fix yet); the worker's NEAR_ZERO. */
+internal const val TRAIL_STILL_MPS = 0.5
+
+/** Anti-alias smoothing of the reading written to the CSV's accel columns, seconds. */
+internal const val TRAIL_CSV_TAU_S = 0.1
 
 /** With no stationary stretch by then, the mean of every sample so far is taken as level. */
 internal const val TRAIL_LEVEL_FALLBACK_S = 30.0
 
-/** Altitude changes smaller than this (GPS noise) don't count towards climb / descent. */
-internal const val TRAIL_ALT_STEP_M = 2.0
+/** Altitude changes smaller than this (GPS noise) don't count towards climb / descent (worker: ALT_HYSTERESIS). */
+internal const val TRAIL_ALT_STEP_M = 1.0
 
 /**
  * See [TrailTracker]. Mount frame: up = the level gravity reading; forward = the device's −Z axis
@@ -31,6 +34,7 @@ internal const val TRAIL_ALT_STEP_M = 2.0
  */
 internal class TrailTrackerImpl : TrailTracker {
     private val g = DoubleArray(3)
+    private val aa = DoubleArray(3)
     private var gT: Long? = null
     private var firstT: Long? = null
 
@@ -65,11 +69,14 @@ internal class TrailTrackerImpl : TrailTracker {
         val last = gT
         if (last == null) {
             g[0] = x; g[1] = y; g[2] = z
+            aa[0] = x; aa[1] = y; aa[2] = z
             firstT = t
         } else {
             val dt = ((t - last) / 1e9).coerceIn(0.0, 0.5)
             val k = 1 - exp(-dt / TRAIL_TAU_S)
             g[0] += (x - g[0]) * k; g[1] += (y - g[1]) * k; g[2] += (z - g[2]) * k
+            val ka = 1 - exp(-dt / TRAIL_CSV_TAU_S)
+            aa[0] += (x - aa[0]) * ka; aa[1] += (y - aa[1]) * ka; aa[2] += (z - aa[2]) * ka
         }
         gT = t
 
@@ -133,12 +140,9 @@ internal class TrailTrackerImpl : TrailTracker {
 
     override fun summary() = TrailSummary(maxPitch, minPitch, maxRoll, minRoll, climb, descent)
 
-    override fun mountAccelG(): Triple<Float, Float, Float>? {
-        val u = up ?: return null
+    override fun csvAccelG(): Triple<Float, Float, Float>? {
         if (gT == null) return null
-        val n = G_STD
-        // (rearward, left, up): the spec's pitch = atan2(−X, √(Y²+Z²)), roll = atan2(Y, Z) apply as written
-        return Triple((-dot(g, fwd!!) / n).toFloat(), (dot(g, left!!) / n).toFloat(), (dot(g, u) / n).toFloat())
+        return Triple((aa[0] / G_STD).toFloat(), (aa[1] / G_STD).toFloat(), (aa[2] / G_STD).toFloat())
     }
 
     private companion object {
@@ -152,7 +156,3 @@ internal class TrailTrackerImpl : TrailTracker {
 }
 
 internal fun newTrailTracker(): TrailTracker = TrailTrackerImpl()
-
-/** Pitch and roll of a trail CSV's accel columns as written by [TrailTracker.mountAccelG]. */
-internal fun trailAnglesOf(x: Double, y: Double, z: Double): Pair<Double, Double> =
-    Math.toDegrees(atan2(-x, sqrt(y * y + z * z))) to Math.toDegrees(atan2(y, z))

@@ -152,12 +152,47 @@ fun RecordingScreen(
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 // Readouts stacked on hairlines, no boxes: the numbers are the interface.
                 Column(Modifier.fillMaxWidth(0.30f).fillMaxHeight()) {
-                    dash.take(3).forEachIndexed { i, ch ->
+                    val cells: List<@Composable (Modifier) -> Unit> = when (mode) {
+                        RecordMode.DRAG -> listOf(
+                            { m -> DashBox(DashChannel.SPEED, st, now, metric, m) },
+                            { m -> DragTimerBox(st, now, m) },
+                            { m ->
+                                val dist = st.drag?.state?.takeIf { it.phase == dev.nullsect0r.lapboard.core.DragPhase.RUNNING }?.distanceM
+                                ReadoutBox("Distance", dist?.let { "%.0f".format(Locale.ROOT, if (metric) it else it * 3.28084) } ?: "—",
+                                    if (metric) "m" else "ft", if (dist == null) C.dim else C.fg, 56.sp, m)
+                            },
+                        )
+                        RecordMode.TRAIL -> listOf(
+                            { m -> DashBox(DashChannel.SPEED, st, now, metric, m) },
+                            { m -> DashBox(DashChannel.ALTITUDE, st, now, metric, m) },
+                            { m ->
+                                val s = st.trail?.state?.summary
+                                val k = if (metric) 1.0 else 3.28084
+                                ReadoutBox("Climb", s?.let { "%.0f".format(Locale.ROOT, it.climbM * k) } ?: "—", if (metric) "m" else "ft",
+                                    if (s == null) C.dim else C.fg, 56.sp, m)
+                            },
+                        )
+                        else -> dash.take(3).map { ch -> { m: Modifier -> DashBox(ch, st, now, metric, m) } }
+                    }
+                    cells.forEachIndexed { i, cell ->
                         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
-                        DashBox(ch, st, now, metric, Modifier.weight(1f).fillMaxWidth())
+                        cell(Modifier.weight(1f).fillMaxWidth())
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp).clip(RoundedCornerShape(8.dp)).background(C.panel)) {
+                    if (mode == RecordMode.DRAG || mode == RecordMode.TRAIL) {
+                        // the timing panel fills the pane; the camera (if on) is a thumbnail
+                        if (mode == RecordMode.DRAG) DragPanel(st, now, metric, Modifier.fillMaxSize().padding(bottom = 84.dp))
+                        else TrailPanel(st, Modifier.fillMaxSize().padding(bottom = 84.dp))
+                        if (showCamera) Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).size(width = 128.dp, height = 72.dp)
+                            .clip(RoundedCornerShape(6.dp))) { CameraPreview(controller) }
+                        HoldToStop(
+                            enabled = st.phase == RecordingPhase.RECORDING || st.phase == RecordingPhase.STARTING,
+                            stopping = st.phase == RecordingPhase.STOPPING || st.phase == RecordingPhase.STOPPED,
+                            onStop = controller::stop,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                        )
+                    } else {
                     if (showCamera) CameraPreview(controller)
                     else TraceMap(trace, st.config?.track?.definition,
                         // Clear of the delta panel (top) and the stop button (bottom-left).
@@ -165,6 +200,7 @@ fun RecordingScreen(
                             top = if (st.config?.mode == RecordMode.RAW) 24.dp else 112.dp, bottom = 96.dp), big = true)
                     if (showCamera) LevelIndicator()
                     PaneOverlays(st, now, trace, showCamera, controller)
+                    }
                 }
             }
         }
@@ -279,22 +315,27 @@ private fun latestSplit(events: List<Pair<Long, TimingEvent>>, now: Long): Pair<
 
 @Composable
 private fun LapBanner(st: RecordingState, now: Long, modifier: Modifier) {
-    val ev = st.recentEvents.lastOrNull { it.second is TimingEvent.LapCompleted } ?: return
+    val ev = st.recentEvents.lastOrNull { it.second is TimingEvent.LapCompleted || it.second is TimingEvent.RunFinished } ?: return
     if (now - ev.first > 4_000_000_000L) return
-    val lap = ev.second as TimingEvent.LapCompleted
+    // a segment run reads like a lap: "Run 2 · 45.123", purple when it's the best so far
+    val (num, time, sessionBest, noun) = when (val e = ev.second) {
+        is TimingEvent.LapCompleted -> Quad(e.lap, e.timeS, e.isSessionBest, "lap")
+        is TimingEvent.RunFinished -> Quad(e.run, e.timeS, st.live.bestLapS.let { it == null || e.timeS <= it + 0.0005 }, "run")
+        else -> return
+    }
     val ref = st.config?.referenceLapS
-    val personalBest = lap.isSessionBest && (ref == null || lap.timeS < ref)
+    val personalBest = sessionBest && (ref == null || time < ref)
     val bg = if (personalBest) C.pb else C.bg
     val ink = if (personalBest) C.bg else C.fg
     Column(modifier.clip(RoundedCornerShape(8.dp)).background(bg)
         .then(if (personalBest) Modifier else Modifier.border(1.dp, C.lineStrong, RoundedCornerShape(8.dp)))
         .padding(horizontal = 28.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (personalBest) "Personal best · lap ${lap.lap}" else "Lap ${lap.lap}", style = RecorderType.label, fontSize = 17.sp, color = if (personalBest) ink else C.muted)
-        Text(lapMillis(lap.timeS), style = RecorderType.timing, fontSize = 56.sp, color = ink, maxLines = 1)
+        Text(if (personalBest) "Personal best · $noun $num" else "${noun.replaceFirstChar { it.uppercase() }} $num", style = RecorderType.label, fontSize = 17.sp, color = if (personalBest) ink else C.muted)
+        Text(lapMillis(time), style = RecorderType.timing, fontSize = 56.sp, color = ink, maxLines = 1)
         if (!personalBest) {
             val best = st.live.bestLapS
-            if (best != null && best < lap.timeS) Row(verticalAlignment = Alignment.Bottom) {
-                Text("+${"%.3f".format(Locale.ROOT, lap.timeS - best)}", style = RecorderType.timing, fontSize = 30.sp, color = C.slow)
+            if (best != null && best < time) Row(verticalAlignment = Alignment.Bottom) {
+                Text("+${"%.3f".format(Locale.ROOT, time - best)}", style = RecorderType.timing, fontSize = 30.sp, color = C.slow)
                 Text(" to your best", style = RecorderType.label, fontSize = 17.sp, color = C.muted, modifier = Modifier.padding(bottom = 5.dp))
             }
         }
@@ -376,19 +417,28 @@ private fun DashBox(ch: DashChannel, st: RecordingState, now: Long, metric: Bool
         }
         DashChannel.LAP_TIME -> {
             val mode = st.config?.mode
-            if (mode == RecordMode.RAW || mode == null) {
+            val segment = mode == RecordMode.SEGMENT
+            if (mode != RecordMode.CIRCUIT && !segment) {
                 label = "Time"; value = lapTenths(st.elapsedS)
+            } else if (segment && live.lapElapsedS == null) {
+                val def = st.config?.track?.definition
+                label = when {
+                    def == null -> "No finish set"
+                    def.start == null || def.mode == dev.nullsect0r.lapboard.core.TrackMode.CIRCUIT -> "Run ${live.lap + 1}: stop, then pull away"
+                    else -> "Run ${live.lap + 1}: cross the start"
+                }
+                value = "—"; color = C.dim
             } else if (live.lap == 0 || live.lapElapsedS == null) {
                 label = "Out lap"; value = "—"; color = C.dim
             } else {
-                label = "Lap ${live.lap}"
+                label = if (segment) "Run ${live.lap}" else "Lap ${live.lap}"
                 val since = fix?.let { ((now - it.tNanos) / 1e9).coerceIn(0.0, 2.0) } ?: 0.0
                 value = lapTenths(live.lapElapsedS!! + since)
             }
             size = 64.sp
         }
         DashChannel.LAST_LAP -> {
-            label = "Last lap"; size = 54.sp
+            label = if (st.config?.mode == RecordMode.SEGMENT) "Last run" else "Last lap"; size = 54.sp
             val last = live.lastLapS
             value = last?.let { lapMillis(it) } ?: "—"
             if (last == null) color = C.dim
@@ -400,7 +450,7 @@ private fun DashBox(ch: DashChannel, st: RecordingState, now: Long, metric: Bool
             }
         }
         DashChannel.BEST_LAP -> {
-            label = "Best lap"; size = 48.sp
+            label = if (st.config?.mode == RecordMode.SEGMENT) "Best run" else "Best lap"; size = 48.sp
             value = live.bestLapS?.let { lapMillis(it) } ?: "—"
             color = if (live.bestLapS == null) C.dim else C.pb
         }
@@ -664,6 +714,8 @@ private fun modeName(m: RecordMode?) = when (m) {
     RecordMode.CIRCUIT -> "Circuit"; RecordMode.SEGMENT -> "Point to point"; RecordMode.DRAG -> "Drag"
     RecordMode.TRAIL -> "Trail"; RecordMode.RAW -> "Raw"; null -> null
 }
+
+private data class Quad(val num: Int, val time: Double, val best: Boolean, val noun: String)
 
 private fun signed(d: Double) = (if (d < 0) MINUS else "+") + "%.2f".format(Locale.ROOT, abs(d))
 

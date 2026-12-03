@@ -6,6 +6,11 @@ import dev.nullsect0r.lapboard.core.SessionAnalysis
 import dev.nullsect0r.lapboard.core.TimingPoint
 import dev.nullsect0r.lapboard.core.TrackDefinition
 import dev.nullsect0r.lapboard.core.TrackMode
+import dev.nullsect0r.lapboard.core.DragRun
+import dev.nullsect0r.lapboard.core.TrailSummary
+import dev.nullsect0r.lapboard.recorder.RecordMode
+import dev.nullsect0r.lapboard.recorder.SessionMeta
+import dev.nullsect0r.lapboard.recorder.timingDefinition
 import java.io.File
 import java.io.Reader
 
@@ -57,6 +62,13 @@ class SessionData(
     /** Why analysis failed, if it did (shown, never hidden). */
     val error: String?,
 ) {
+    /** Recording mode (null = not known, e.g. a TrackAddict import); set by [load]. */
+    var mode: RecordMode? = null
+    /** Drag sessions: the runs (recorder's live results, else timed here from the fixes). CSV seconds. */
+    var dragRuns: List<DragRun>? = null
+    /** Trail sessions: the recorder's attitude summary (null when the session.json has none). */
+    var trail: TrailSummary? = null
+
     /** Seconds (CSV time) of each fix. */
     val t: DoubleArray = DoubleArray(fixes.size) { fixes[it].tNanos / 1e9 }
     val timedLaps get() = laps.filter { it.timeS != null }
@@ -132,14 +144,36 @@ class SessionData(
             return TrackDefinition(if (start != null) TrackMode.SEGMENT else TrackMode.CIRCUIT, start, f, splits.values.toList())
         }
 
-        fun load(csv: File, definition: TrackDefinition?): SessionData {
-            val def = definition ?: runCatching { csv.reader().use { headerDefinition(it) } }.getOrNull()
+        /**
+         * [mode] (the session's recording mode, when known) decides how it's timed: point to point
+         * times a circuit track as start-on-movement runs; drag and trail sessions have no laps.
+         */
+        fun load(csv: File, definition: TrackDefinition?, mode: RecordMode? = null): SessionData {
+            val raw = definition ?: if (mode == RecordMode.DRAG || mode == RecordMode.TRAIL) null
+            else runCatching { csv.reader().use { headerDefinition(it) } }.getOrNull()
+            val def = when (mode) {
+                null, RecordMode.RAW -> raw
+                else -> timingDefinition(mode, raw)
+            }
             val fixes = try {
                 csv.reader().use { Core.readFixes(it) }
             } catch (e: Throwable) {
                 return SessionData(emptyList(), def, null, emptyList(), "Couldn't read the CSV: ${e.message ?: e.javaClass.simpleName}")
             }
-            return fromFixes(fixes, def)
+            return fromFixes(fixes, def).also { it.mode = mode }
+        }
+
+        /** Adds the mode results: drag runs from [meta] (else timed from the fixes) and the trail summary. */
+        fun withModes(d: SessionData, mode: RecordMode?, meta: SessionMeta?): SessionData {
+            d.mode = mode
+            if (mode == RecordMode.DRAG) {
+                d.dragRuns = meta?.dragRuns ?: run {
+                    val t0 = d.fixes.minOfOrNull { it.tNanos } ?: 0L
+                    runCatching { Core.analyzeDrag(d.fixes) }.getOrDefault(emptyList()).map { it.copy(t0S = it.t0S + t0 / 1e9) }
+                }
+            }
+            if (mode == RecordMode.TRAIL) d.trail = meta?.trail
+            return d
         }
 
         fun fromFixes(fixes: List<Fix>, def: TrackDefinition?): SessionData {

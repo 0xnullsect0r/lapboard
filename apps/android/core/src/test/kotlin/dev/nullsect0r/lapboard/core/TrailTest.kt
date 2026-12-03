@@ -74,11 +74,12 @@ class TrailTest {
         assertEquals(15.0, s.maxRollDeg!!, 0.5)
         assertEquals(-8.0, s.minRollDeg!!, 0.6)
 
-        // the CSV columns give the same angles with the spec's formula
-        val (x, y, z) = tr.mountAccelG()!!
-        val (p, r) = Core.trailAngles(x.toDouble(), y.toDouble(), z.toDouble())
-        assertEquals(tr.state.pitchDeg!!, p, 0.01)
-        assertEquals(tr.state.rollDeg!!, r, 0.01)
+        // the CSV columns carry the phone-frame reading in g (gravity included), as the worker's trail.py reads them
+        val (x, y, z) = tr.csvAccelG()!!
+        val (ex, ey, ez) = m.reading(-10.0, -8.0)
+        assertEquals(ex / 9.80665, x.toDouble(), 0.002)
+        assertEquals(ey / 9.80665, y.toDouble(), 0.002)
+        assertEquals(ez / 9.80665, z.toDouble(), 0.002)
         assertEquals(1.0, kotlin.math.sqrt((x * x + y * y + z * z).toDouble()), 0.01)
     }
 
@@ -114,7 +115,7 @@ class TrailTest {
     }
 
     @Test
-    fun `climb and descent ignore GPS noise under 2 m`() {
+    fun `climb and descent ignore GPS noise under 1 m`() {
         val tr = Core.trailTracker()
         val alts = listOf(100.0, 100.8, 99.5, 100.6) + // noise
             (1..30).map { 100.0 + it } + // up 30 m

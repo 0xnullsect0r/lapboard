@@ -210,10 +210,12 @@ interface TrailTracker {
     val state: TrailState
     fun summary(): TrailSummary
     /**
-     * The filtered gravity reading in g on (rearward, left, up) of the level mount, for a trail
-     * CSV's Accel X / Y / Z, so pitch = atan2(−X, √(Y²+Z²)) and roll = atan2(Y, Z). Null until level.
+     * What a trail CSV carries in Accel X / Y / Z: the accelerometer reading in g, device axes,
+     * gravity included (+1 g on the axis pointing up at rest), smoothed with τ = 0.1 s against
+     * aliasing at the 20 Hz row rate. The worker's trail.py levels and orients it itself. Null
+     * before the first sample.
      */
-    fun mountAccelG(): Triple<Float, Float, Float>?
+    fun csvAccelG(): Triple<Float, Float, Float>?
 }
 
 interface CsvWriter : Closeable {
@@ -241,8 +243,6 @@ object Core {
     /** Drag runs of a session (times since the first fix); same rules as [dragTimer]. */
     fun analyzeDrag(fixes: List<Fix>, imu: List<Imu> = emptyList()): List<DragRun> = analyzeDragSession(fixes, imu)
     fun trailTracker(): TrailTracker = newTrailTracker()
-    /** Pitch and roll (degrees) from a trail CSV's Accel X / Y / Z (see [TrailTracker.mountAccelG]). */
-    fun trailAngles(x: Double, y: Double, z: Double): Pair<Double, Double> = trailAnglesOf(x, y, z)
     /** The CSV's `# Lapboard Mode:`, else `circuit` when the header has timing points, else `raw`. */
     fun readMode(input: Reader): String = readRaceRenderMode(input)
 }

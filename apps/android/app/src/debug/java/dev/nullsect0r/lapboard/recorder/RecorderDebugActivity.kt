@@ -28,6 +28,8 @@ import java.io.File
  *     --es replay drive.csv --ef speed 10 --es mode raw --ez video true
  *   ... --es mode circuit --ez track_from_replay true --ef replay_start 60
  *   ... --es mode circuit --ez tap_at_line true
+ *   ... --es mode segment --ez track_from_replay true   (a circuit header becomes start-on-movement runs)
+ *   ... --es mode drag    /  --es mode trail
  *   adb shell am start -n ... --ez stop true      (stop the running recording)
  *   ... --es replay drive.csv --ef speed 20 --ez autostart false --ez hold true
  *       (only install the replay as the GPS, then record through the normal Record screen;
@@ -72,9 +74,12 @@ class RecorderDebugActivity : ComponentActivity() {
             if (i.getBooleanExtra("track_from_replay", false)) def = ReplayCsv.definition(f)
         } else LocationSourceOverride.factory = null
 
-        val mode = when (i.getStringExtra("mode")) { "circuit" -> RecordMode.CIRCUIT; else -> RecordMode.RAW }
+        val mode = when (i.getStringExtra("mode")) {
+            "circuit" -> RecordMode.CIRCUIT; "segment" -> RecordMode.SEGMENT; "drag" -> RecordMode.DRAG
+            "trail" -> RecordMode.TRAIL; else -> RecordMode.RAW
+        }
         val tap = i.getBooleanExtra("tap_at_line", false)
-        val track = if (mode == RecordMode.CIRCUIT) Track(null, i.getStringExtra("track") ?: "Replay Loop", if (tap) null else def) else null
+        val track = if (mode == RecordMode.CIRCUIT || mode == RecordMode.SEGMENT) Track(null, i.getStringExtra("track") ?: "Replay Loop", if (tap) null else def) else null
         val cfg = RecordingConfig(
             mode = mode, track = track,
             video = VideoConfig(

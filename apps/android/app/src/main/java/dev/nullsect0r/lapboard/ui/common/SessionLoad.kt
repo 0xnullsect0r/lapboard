@@ -7,6 +7,8 @@ import dev.nullsect0r.lapboard.data.SessionData
 import dev.nullsect0r.lapboard.data.SessionEntity
 import dev.nullsect0r.lapboard.data.TrackEntity
 import dev.nullsect0r.lapboard.data.def
+import dev.nullsect0r.lapboard.recorder.RecordMode
+import dev.nullsect0r.lapboard.recorder.SessionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -15,6 +17,9 @@ import java.io.File
 fun trackFor(s: SessionEntity, tracks: List<TrackEntity>): TrackEntity? =
     tracks.firstOrNull { s.trackId != null && it.serverId == s.trackId }
         ?: s.trackName?.let { n -> tracks.firstOrNull { it.name.equals(n, true) } }
+
+/** The session's recording mode (null when the index has an unknown value). */
+fun modeOf(s: SessionEntity): RecordMode? = runCatching { RecordMode.valueOf(s.mode) }.getOrNull()
 
 sealed interface Loaded {
     data object Loading : Loaded
@@ -32,7 +37,11 @@ fun rememberSessionData(s: SessionEntity?, tracks: List<TrackEntity>, onAnalysed
         val csv = s.csvName?.let { File(s.dir, it) }
         value = if (csv == null || !csv.isFile) Loaded.Failed("This session has no CSV on the phone.")
         else withContext(Dispatchers.Default) {
-            runCatching { Loaded.Ready(SessionData.load(csv, track?.def())) }.getOrElse { Loaded.Failed(it.message ?: "Couldn't read the CSV.") }
+            val mode = modeOf(s)
+            runCatching {
+                val meta = runCatching { SessionStore.readMeta(File(s.dir, SessionStore.META_FILE)) }.getOrNull()
+                Loaded.Ready(SessionData.withModes(SessionData.load(csv, track?.def(), mode), mode, meta))
+            }.getOrElse { Loaded.Failed(it.message ?: "Couldn't read the CSV.") }
         }
         (value as? Loaded.Ready)?.data?.takeIf { it.analysis != null }?.let { d ->
             onAnalysed?.invoke(s.id, d.bestLap?.timeS, d.timedLaps.size)
