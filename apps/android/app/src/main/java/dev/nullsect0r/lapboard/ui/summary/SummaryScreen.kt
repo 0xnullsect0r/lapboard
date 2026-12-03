@@ -135,29 +135,42 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
             }
         }
         Divider()
-        Column(Modifier.fillMaxWidth().background(Lb.c.bg).padding(horizontal = g, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val cur = s
-            if (cur != null) {
-                val chip = SessionsLogic.chip(cur, jobs[cur.id], repo.prefs.includeVideo)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StateChip(chip.label, chip.tone, progress = chip.progress)
-                    val note = when {
-                        !repo.prefs.paired -> "Pair in Settings to upload."
-                        repo.prefs.autoUpload && repo.prefs.wifiOnly && chip.canUpload -> "Uploads on Wi-Fi"
-                        else -> null
-                    }
-                    if (note != null) {
-                        Spacer(Modifier.width(8.dp))
-                        Text("· $note", color = Lb.c.muted, style = LbType.bodySmall, maxLines = 1)
-                    }
-                }
-                if (chip.canUpload && repo.prefs.paired) {
-                    PrimaryButton("Upload now", { scope.launch { repo.upload(cur.id, now = true) } }, Modifier.fillMaxWidth(), icon = LbIcons.Upload)
+        val cur = s
+        val chip = cur?.let { SessionsLogic.chip(it, jobs[it.id], repo.prefs.includeVideo) }
+        val note = when {
+            !repo.prefs.paired -> "Pair in Settings to upload."
+            chip != null && repo.prefs.autoUpload && repo.prefs.wifiOnly && chip.canUpload -> "Uploads on Wi-Fi"
+            else -> null
+        }
+        val status: @Composable () -> Unit = {
+            if (chip != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                StateChip(chip.label, chip.tone, progress = chip.progress)
+                if (note != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text("· $note", color = Lb.c.muted, style = LbType.bodySmall, maxLines = 1)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GhostButton("View session", onView, Modifier.weight(1f))
-                GhostButton("Done", onDone, Modifier.weight(1f))
+        }
+        val upload: @Composable (Modifier) -> Unit = { m ->
+            if (cur != null && chip != null && chip.canUpload && repo.prefs.paired) {
+                PrimaryButton("Upload now", { scope.launch { repo.upload(cur.id, now = true) } }, m, icon = LbIcons.Upload)
+            }
+        }
+        if (isLandscape()) {
+            Row(Modifier.fillMaxWidth().background(Lb.c.bg).padding(horizontal = g, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { status() }
+                upload(Modifier)
+                GhostButton("View session", onView)
+                GhostButton("Done", onDone)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().background(Lb.c.bg).padding(horizontal = g, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                status()
+                upload(Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GhostButton("View session", onView, Modifier.weight(1f))
+                    GhostButton("Done", onDone, Modifier.weight(1f))
+                }
             }
         }
     }

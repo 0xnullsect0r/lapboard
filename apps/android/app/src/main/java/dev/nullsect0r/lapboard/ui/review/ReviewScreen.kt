@@ -244,7 +244,7 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
             val theo = data.theoreticalS
             if (landscape) {
                 Row(Modifier.fillMaxWidth()) {
-                    Readout("Best lap", Fmt.lap(best?.timeS), Modifier.weight(1.3f), valueColor = Lb.c.pb, size = 34, sub = best?.let { "Lap ${it.num}" })
+                    Readout("Best lap", Fmt.lap(best?.timeS), Modifier.weight(1.3f), valueColor = if (best != null) Lb.c.pb else Lb.c.dim, size = 34, sub = best?.let { "Lap ${it.num}" })
                     Readout("Theoretical best", Fmt.lap(theo), Modifier.weight(1.3f), size = 34, sub = if (theo != null && best?.timeS != null) "${Fmt.delta(theo - best.timeS!!, 3)} · best sectors summed" else "Needs every sector timed")
                     Readout("Timed laps", data.timedLaps.size.toString(), Modifier.weight(0.8f), size = 24)
                     Readout("Distance", Fmt.distance(data.distanceM, units), Modifier.weight(0.8f), size = 24)
@@ -252,7 +252,7 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
                 }
             } else {
                 Row(Modifier.fillMaxWidth()) {
-                    Readout("Best lap", Fmt.lap(best?.timeS), Modifier.weight(1f), valueColor = Lb.c.pb, size = 34, sub = best?.let { "Lap ${it.num}" })
+                    Readout("Best lap", Fmt.lap(best?.timeS), Modifier.weight(1f), valueColor = if (best != null) Lb.c.pb else Lb.c.dim, size = 34, sub = best?.let { "Lap ${it.num}" })
                     Readout("Theoretical best", Fmt.lap(theo), Modifier.weight(1f), size = 34, sub = if (theo != null && best?.timeS != null) "${Fmt.delta(theo - best.timeS!!, 3)} · best sectors" else "Needs every sector")
                 }
                 Row(Modifier.fillMaxWidth()) {

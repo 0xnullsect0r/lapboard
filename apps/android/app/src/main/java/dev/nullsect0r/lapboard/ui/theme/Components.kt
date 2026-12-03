@@ -240,7 +240,7 @@ fun VDivider(modifier: Modifier = Modifier, color: Color = Lb.c.line) = Box(modi
 /** A number with its label: label above, value in timing numerals, an optional one-line note. */
 @Composable
 fun Readout(label: String, value: String, modifier: Modifier = Modifier, sub: String? = null, valueColor: Color = Lb.c.fg, size: Int = 28) {
-    Column(modifier) {
+    Column(modifier.padding(end = 10.dp)) {
         LabelText(label)
         Spacer(Modifier.height(4.dp))
         Text(value, color = valueColor, style = LbType.timing(size.sp), maxLines = 1, softWrap = false)
