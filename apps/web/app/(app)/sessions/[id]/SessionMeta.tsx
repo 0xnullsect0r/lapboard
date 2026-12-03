@@ -65,7 +65,7 @@ export function SessionMeta({
         <input name="title" defaultValue={title} className={inputCls} />
       </Field>
       <div className="grid gap-1.5">
-        <label htmlFor="session-track" className="label">
+        <label htmlFor="session-track" className="text-[13px] font-medium">
           Track
         </label>
         <select id="session-track" value={track} onChange={(e) => setTrack(e.target.value)} aria-describedby={moving ? "session-track-note" : undefined} className={inputCls}>
@@ -77,7 +77,7 @@ export function SessionMeta({
           ))}
         </select>
         {moving && (
-          <span id="session-track-note" className="text-[11px] leading-relaxed text-slow">
+          <span id="session-track-note" className="text-xs leading-relaxed text-slow">
             {target ? `Saving moves this session to ${target} and re-times it with that track's points.` : "Saving takes this session off its track; it is analysed again without one."} Lap times and sector colours change.
           </span>
         )}
@@ -99,7 +99,7 @@ export function SessionMeta({
         <button type="submit" disabled={busy} className={btnCls}>
           {busy ? "Saving…" : moving ? "Save and re-time" : "Save"}
         </button>
-        {msg && <span className={`text-xs ${msg.err ? "text-crit" : "text-ok"}`}>{msg.text}</span>}
+        {msg && <span role="status" className={`text-[13px] ${msg.err ? "text-crit" : "text-ok"}`}>{msg.text}</span>}
       </div>
     </form>
   );

@@ -67,7 +67,7 @@ export function TrackMap({
   });
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className={className} role="img" aria-label="Track map">
-      <path d={line} fill="none" stroke="var(--line-strong)" strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" />
+      <path d={line} fill="none" stroke="var(--line-strong)" strokeOpacity={0.7} strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" />
       <path d={line} fill="none" stroke="var(--accent)" strokeOpacity={0.12} strokeWidth={3} pathLength={1} className={animate ? "trace-draw" : ""} />
       {buckets.map((segs, k) => (
         <path key={k} d={segs.join("")} fill="none" stroke="var(--accent)" strokeOpacity={alpha[k]} strokeWidth={2.2} strokeLinecap="round" />
@@ -77,9 +77,9 @@ export function TrackMap({
         const [x, y] = p(la, lo);
         return (
           <g key={i}>
-            <circle cx={x} cy={y} r={4} fill="var(--bg)" stroke="var(--muted)" strokeWidth={1.5} />
-            <text x={x + 7} y={y - 6} fontSize={10} fill="var(--muted)" letterSpacing={1}>
-              S{i + 1}
+            <circle cx={x} cy={y} r={4} fill="var(--bg)" stroke="var(--fg)" strokeWidth={1.5} />
+            <text x={x + 8} y={y - 6} fontSize={12} fontWeight={600} fill="var(--fg)" className="timing" paintOrder="stroke" stroke="var(--bg)" strokeWidth={3}>
+              {i + 1}
             </text>
           </g>
         );

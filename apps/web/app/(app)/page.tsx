@@ -10,13 +10,13 @@ export default async function Board() {
   if (!id) {
     return (
       <>
-        <PageHead eyebrow="LAPBOARD" title="No sessions yet" />
-        <Empty>
-          Pair the Lapboard phone app in <a className="text-accent" href="/settings#devices">Settings → Devices</a> and upload a
-          TrackAddict recording, or drop the files on the <a className="text-accent" href="/upload">upload page</a>.
-          <br />
-          Tracks, laps and the overlay video appear here once it is analysed.
-        </Empty>
+        <PageHead eyebrow="Board" title="No sessions yet" />
+        <div className="max-w-2xl">
+          <Empty>
+            Pair the Lapboard phone app in <a href="/settings#devices">Settings → Devices</a> and upload a TrackAddict recording, or drop the files on the{" "}
+            <a href="/upload">upload page</a>. Tracks, laps and the overlay video appear here once it is analysed.
+          </Empty>
+        </div>
       </>
     );
   }

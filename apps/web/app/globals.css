@@ -1,48 +1,49 @@
 @import "tailwindcss";
 
 /*
- * Lapboard: a motorsport timing screen. Cool graphite, with the overlay
- * video's cyan as the one signal colour. The sector colours are data only:
- * purple = personal best, green = usual, yellow = slower.
+ * Lapboard: a timing logbook. Neutral graphite, one signal colour (the overlay
+ * video's cyan) for what you can act on, and the sector colours as data only:
+ * purple = personal best, green = usual, yellow = slower, red = errors / losing time.
+ * See docs/spec/design.md.
  */
 :root {
-  --bg: #080b0f;
-  --panel: #0e1319;
-  --panel-2: #131a22;
-  --fg: #e6eef5;
-  --muted: #7d8c9b;
-  --dim: #4b5866;
-  --line: #1a232d;
-  --line-strong: #2a3744;
-  --zebra: rgba(33, 212, 237, 0.035);
-  --accent: #21d4ed;
-  --accent-ink: #04161a;
-  --accent-soft: rgba(33, 212, 237, 0.12);
-  --crit: #ff4d5e;
-  --pb: #b56cff;
-  --ok: #33e07a;
-  --slow: #ffd23a;
+  --bg: #0c0e11;
+  --panel: #13161b;
+  --panel-2: #1a1e24;
+  --fg: #e8ebef;
+  --muted: #9aa3ae;
+  --dim: #7a838f;
+  --line: #22272e;
+  --line-strong: #313842;
+  --zebra: rgba(255, 255, 255, 0.025);
+  --accent: #2cc9de;
+  --accent-ink: #03161a;
+  --accent-soft: rgba(44, 201, 222, 0.12);
+  --crit: #f2555a;
+  --pb: #b57bff;
+  --ok: #3dd68c;
+  --slow: #f2c94c;
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #eef3f7;
+    --bg: #f5f6f8;
     --panel: #ffffff;
-    --panel-2: #f3f7fa;
-    --fg: #0c141c;
-    --muted: #5a6876;
-    --dim: #93a1ae;
-    --line: #dbe3ea;
-    --line-strong: #c3cfd9;
-    --zebra: rgba(0, 140, 165, 0.05);
-    --accent: #0093a8;
+    --panel-2: #eceef1;
+    --fg: #121519;
+    --muted: #535c67;
+    --dim: #67707b;
+    --line: #e0e3e7;
+    --line-strong: #c6ccd3;
+    --zebra: rgba(0, 0, 0, 0.025);
+    --accent: #007a8c;
     --accent-ink: #ffffff;
-    --accent-soft: rgba(0, 147, 168, 0.1);
-    --crit: #d42c3e;
-    --pb: #7d32c8;
-    --ok: #138a47;
-    --slow: #9a7400;
+    --accent-soft: rgba(0, 122, 140, 0.1);
+    --crit: #c42a3a;
+    --pb: #7634c4;
+    --ok: #11794a;
+    --slow: #8a6700;
     color-scheme: light;
   }
 }
@@ -64,9 +65,9 @@
   --color-pb: var(--pb);
   --color-ok: var(--ok);
   --color-slow: var(--slow);
+  --font-sans: var(--font-fira-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-fira-condensed), "Fira Sans Condensed", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, "SFMono-Regular", monospace;
+  --font-mono: var(--font-fira-mono), ui-monospace, "SFMono-Regular", monospace;
 }
 
 html,
@@ -77,12 +78,10 @@ body {
 
 body {
   font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  /* faint track-grid behind everything */
-  background-image:
-    radial-gradient(circle at 1px 1px, rgba(33, 212, 237, 0.06) 1px, transparent 0);
-  background-size: 28px 28px;
+  -webkit-tap-highlight-color: transparent;
 }
 
 ::selection {
@@ -95,84 +94,87 @@ body {
   outline-offset: 2px;
 }
 
-/* Lap times and readouts: heavy italic condensed, like a timing tower. */
+a,
+button,
+summary,
+select,
+label:has(> input[type="checkbox"]),
+label:has(> input[type="radio"]) {
+  touch-action: manipulation;
+}
+button:not(:disabled),
+summary,
+select,
+[role="radio"] {
+  cursor: pointer;
+}
+
+/* Timing numerals: condensed, upright, tabular. The one voice for every time, delta and readout. */
 .timing {
   font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-/* Slanted broadcast-style tag used for panel titles and labels. */
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-style: italic;
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fg);
-}
-.tag::before {
-  content: "";
-  width: 10px;
-  height: 14px;
-  background: var(--accent);
-  transform: skewX(-18deg);
-}
-
-.label {
-  font-family: var(--font-display);
   font-weight: 600;
-  font-size: 11px;
-  letter-spacing: 0.16em;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0;
+}
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small field / column label. Sentence case, quiet. */
+.label {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
   color: var(--muted);
-  text-transform: uppercase;
 }
 
-/* Checkered strip under the header. */
-.checker {
-  height: 6px;
-  background-image:
-    linear-gradient(45deg, var(--fg) 25%, transparent 25%, transparent 75%, var(--fg) 75%),
-    linear-gradient(45deg, var(--fg) 25%, transparent 25%, transparent 75%, var(--fg) 75%);
-  background-size: 6px 6px;
-  background-position: 0 0, 3px 3px;
-  opacity: 0.12;
-}
-
-/* Panels: rounded, with a cyan edge on the active side. */
+/* A framed surface: only for things that are a surface (map, video, dialogs, the inspector). */
 .panel {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset;
+  border-radius: 8px;
 }
 
-/* Skewed buttons. */
-.btn-skew {
-  position: relative;
-  isolation: isolate;
+/* Data tables: hairline rows, tabular numerals, right-aligned numbers. */
+.dtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
 }
-.btn-skew::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: 6px;
-  transform: skewX(-12deg);
-  background: inherit;
+.dtable th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: left;
+  padding: 0 12px 8px;
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+.dtable td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.dtable th:first-child,
+.dtable td:first-child {
+  padding-left: 0;
+}
+.dtable th:last-child,
+.dtable td:last-child {
+  padding-right: 0;
+}
+.dtable .num {
+  text-align: right;
+}
+.dtable tbody tr:hover {
+  background: var(--zebra);
 }
 
 /* Live tick. */
 @keyframes pulse-dot {
-  0% { box-shadow: 0 0 0 0 rgba(33, 212, 237, 0.6); }
-  70% { box-shadow: 0 0 0 7px rgba(33, 212, 237, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(33, 212, 237, 0); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
 }
 .tick-live { border-radius: 999px; animation: pulse-dot 1.8s ease-out infinite; }
 
@@ -182,6 +184,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .tick-live, .trace-draw { animation: none; }
+  *, *::before, *::after { transition-duration: 0ms !important; }
 }
 
 /* ---------------------------------------------------------------- track editor map (Leaflet)
@@ -190,61 +193,58 @@ body {
 .lb-map.leaflet-container {
   background: var(--panel-2);
   font-family: var(--font-sans);
-  border-radius: 14px;
+  border-radius: 8px;
 }
 .lb-map.lb-placing.leaflet-container,
 .lb-map.lb-placing .leaflet-interactive { cursor: crosshair; }
 .lb-map .leaflet-bar {
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  box-shadow: none;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   overflow: hidden;
 }
 .lb-map .leaflet-bar a {
-  width: 40px;
-  height: 40px;
-  line-height: 40px;
-  font-size: 20px;
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+  font-size: 18px;
   background: var(--panel);
   color: var(--fg);
-  border-bottom: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
 }
 .lb-map .leaflet-bar a:hover,
-.lb-map .leaflet-bar a:focus-visible { background: var(--panel-2); color: var(--accent); }
+.lb-map .leaflet-bar a:focus-visible { background: var(--panel-2); color: var(--fg); }
 .lb-map .leaflet-bar a.leaflet-disabled { background: var(--panel); color: var(--dim); }
 .lb-map .leaflet-control-layers {
   background: var(--panel);
   color: var(--fg);
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  box-shadow: none;
-  padding: 4px 6px;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  padding: 2px 4px;
 }
 .lb-map .leaflet-control-layers-base label {
   display: flex;
   align-items: center;
   min-height: 32px;
   padding: 0 6px;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
 }
 .lb-map .leaflet-control-layers-base label span { display: flex; align-items: center; gap: 6px; }
 .lb-map .leaflet-control-layers-selector { accent-color: var(--accent); margin: 0; }
-.lb-map .leaflet-control-attribution {
+.lb-map.leaflet-container .leaflet-control-attribution {
   background: color-mix(in srgb, var(--panel) 85%, transparent);
   color: var(--muted);
   font-size: 11px;
-  border-top-left-radius: 8px;
+  border-top-left-radius: 6px;
   /* wraps in its own corner instead of covering the scale bar */
   max-width: calc(100% - 140px);
   line-height: 1.35;
   padding: 2px 6px;
 }
-.lb-map .leaflet-control-attribution a { color: var(--fg); }
+.lb-map.leaflet-container .leaflet-control-attribution a { color: var(--fg); }
 .lb-map .leaflet-control-scale-line {
   background: color-mix(in srgb, var(--panel) 80%, transparent);
   color: var(--fg);
@@ -264,28 +264,28 @@ body {
   width: 100%;
   height: 100%;
   font-family: var(--font-display);
-  font-weight: 800;
-  font-style: italic;
+  font-weight: 700;
   font-size: 13px;
   line-height: 1;
-  box-shadow: 0 0 0 2px var(--bg), 0 2px 8px rgba(0, 0, 0, 0.5);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
   transition: box-shadow 150ms;
 }
 .lb-pt.is-selected > span,
-.lb-pt:focus-visible > span { box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px var(--accent), 0 2px 10px rgba(0, 0, 0, 0.5); }
-.lb-pt-split > span { border-radius: 999px; background: var(--panel); color: var(--fg); border: 2px solid var(--accent); }
+.lb-pt:focus-visible > span { box-shadow: 0 0 0 2px #0c0e11, 0 0 0 5px var(--accent), 0 2px 8px rgba(0, 0, 0, 0.5); }
+.lb-pt-split > span { border-radius: 999px; background: #13161b; color: #e8ebef; border: 2px solid #2cc9de; }
 .lb-pt-finish > span {
   border-radius: 3px;
   background-color: #fff;
-  background-image: conic-gradient(#0c141c 25%, #fff 0 50%, #0c141c 0 75%, #fff 0);
+  background-image: conic-gradient(#121519 25%, #fff 0 50%, #121519 0 75%, #fff 0);
   background-size: 10px 10px;
   color: transparent;
 }
-.lb-pt-start > span { border-radius: 4px; background: var(--ok); color: #04160b; }
-.lb-pt-end > span { border-radius: 4px; background: var(--fg); color: var(--bg); }
+.lb-pt-start > span { border-radius: 4px; background: #3dd68c; color: #04160b; }
+.lb-pt-end > span { border-radius: 4px; background: #e8ebef; color: #0c0e11; }
 .lb-arrow { pointer-events: none; }
 .lb-arrow svg { width: 100%; height: 100%; overflow: visible; }
-.lb-pin > span { display: block; width: 100%; height: 100%; border: 2px solid var(--fg); border-radius: 999px; box-shadow: 0 0 0 2px var(--bg); }
+.lb-pin > span { display: block; width: 100%; height: 100%; border: 2px solid #fff; border-radius: 999px; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6); }
 
 /* re-time confirm */
-dialog.lb-dialog::backdrop { background: rgba(4, 8, 12, 0.7); }
+dialog.lb-dialog::backdrop { background: rgba(5, 7, 10, 0.72); }

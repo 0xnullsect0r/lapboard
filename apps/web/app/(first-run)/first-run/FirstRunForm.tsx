@@ -14,17 +14,17 @@ export function FirstRunForm() {
           account. Choose the email you will sign in with and a password of at least 10 characters.
         </>
       }
-      submit="SAVE AND CONTINUE"
+      submit="Save and continue"
       fields={[
-        { name: "newEmail", label: "NEW EMAIL", type: "email", autoComplete: "username" },
+        { name: "newEmail", label: "New email", type: "email", autoComplete: "username" },
         {
           name: "newPassword",
-          label: "NEW PASSWORD",
+          label: "New password",
           type: "password",
           autoComplete: "new-password",
           hint: "At least 10 characters. A passphrase works well.",
         },
-        { name: "confirm", label: "CONFIRM PASSWORD", type: "password", autoComplete: "new-password" },
+        { name: "confirm", label: "Confirm password", type: "password", autoComplete: "new-password" },
       ]}
       onSubmit={async (v) => {
         if (v.newPassword !== v.confirm) return "Passwords do not match.";

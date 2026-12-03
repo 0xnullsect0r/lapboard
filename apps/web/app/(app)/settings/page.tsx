@@ -1,7 +1,7 @@
 import { ChannelSetup } from "@/components/ChannelSetup";
 import { Field, JsonForm } from "@/components/forms";
-import { inputCls } from "@/components/styles";
-import { PageHead, Panel } from "@/components/ui";
+import { btnGhost, inputCls } from "@/components/styles";
+import { Group, Icon, PageHead } from "@/components/ui";
 import { getSettings, all } from "@/lib/db";
 import { listCars, listTracks } from "@/lib/data";
 import { channelConfigs } from "@/lib/ingest";
@@ -27,9 +27,9 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageHead eyebrow="LAPBOARD" title="Settings" />
-      <div className="grid max-w-4xl gap-6">
-        <Panel title="Preferences">
+      <PageHead title="Settings" />
+      <div className="max-w-5xl">
+        <Group title="Preferences" description="What the board shows, the units and time zone everything is shown in, and how strict the sector colours are.">
           <JsonForm url="/api/settings">
             <div className="grid gap-5 sm:grid-cols-2">
               <Field label="Default track" hint="Shown on the board.">
@@ -70,9 +70,9 @@ export default async function SettingsPage() {
               </Field>
             </div>
           </JsonForm>
-        </Panel>
+        </Group>
 
-        <Panel title="Overlay rendering">
+        <Group title="Overlay rendering" description="The video with lap timer, sectors, map and gauges drawn over your phone footage.">
           <JsonForm url="/api/settings">
             <Field label="Quality" hint="Fast renders quickest with bigger files. High takes longest on the server's CPU.">
               <select name="renderQuality" defaultValue={s.renderQuality} className={inputCls}>
@@ -81,48 +81,49 @@ export default async function SettingsPage() {
                 <option value="high">High</option>
               </select>
             </Field>
-            <label className="flex items-center gap-3 text-xs">
-              <input type="checkbox" name="autoRender" defaultChecked={s.autoRender} className="accent-[var(--accent)]" />
+            <label className="flex min-h-8 items-center gap-3 text-sm">
+              <input type="checkbox" name="autoRender" defaultChecked={s.autoRender} className="size-4 shrink-0 accent-[var(--accent)]" />
               Render the overlay video automatically after each upload
             </label>
-            <label className="flex items-center gap-3 text-xs">
-              <input type="checkbox" name="keepRawVideo" defaultChecked={s.keepRawVideo} className="accent-[var(--accent)]" />
-              Keep the original phone video after rendering (needed to re-render after re-timing; about 2 GB per 15 minutes)
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" name="keepRawVideo" defaultChecked={s.keepRawVideo} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
+              <span>
+                Keep the original phone video after rendering
+                <span className="mt-0.5 block text-xs text-muted">Needed to re-render after re-timing. About 2 GB per 15 minutes.</span>
+              </span>
             </label>
           </JsonForm>
-        </Panel>
+        </Group>
 
-        <Panel title="Devices" right="the Lapboard phone app">
-          <div id="devices" />
+        <Group id="devices" title="Devices" description="Phones running the Lapboard app. Each pairs once with a code and uploads with its own key, which you can revoke here.">
           <DevicesPanel initial={listDevices()} />
-        </Panel>
+        </Group>
 
-        <Panel title="Data fields" right="OBD-II, external GPS, sensors">
+        <Group title="Data fields" description="Fields beyond a phone-only log: OBD-II, external GPS, sensors. How each is drawn in the overlay.">
           {channelRows.length ? (
             <ChannelSetup channels={channelRows} />
           ) : (
-            <p className="text-xs leading-relaxed text-muted">
+            <p className="text-sm leading-relaxed text-muted">
               Nothing yet. When a log arrives with fields beyond a phone-only TrackAddict log (RPM, throttle, coolant, boost…), Lapboard asks how to show each
               one in the overlay, once, and the choices appear here.
             </p>
           )}
-        </Panel>
+        </Group>
 
-        <Panel title="Cars">
-          <div id="cars" />
+        <Group id="cars" title="Cars" description="Given to sessions so laps can be compared car to car.">
           <CarsPanel initial={cars} />
-        </Panel>
+        </Group>
 
-        <Panel title="Account">
+        <Group title="Account" description="The one sign-in for this Lapboard. Changing the password signs out every other browser.">
           <AccountForm email={me.sub} />
-        </Panel>
+        </Group>
 
-        <Panel title="Data">
-          <p className="mb-3 text-xs text-muted">Everything except videos and raw files, as one JSON file.</p>
-          <a className="border border-line-strong px-3 py-1.5 text-[11px] tracking-[0.2em] text-muted hover:text-fg" href="/api/export">
-            EXPORT JSON
+        <Group title="Export" description="Everything except videos and raw files, as one JSON file.">
+          <a className={btnGhost} href="/api/export">
+            <Icon name="download" size={16} />
+            Export JSON
           </a>
-        </Panel>
+        </Group>
       </div>
     </>
   );

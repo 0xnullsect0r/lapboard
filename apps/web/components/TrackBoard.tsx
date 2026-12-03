@@ -2,8 +2,8 @@ import { SectorLegend, SectorStrip } from "@/components/SectorStrip";
 import { LapTrend } from "@/components/LapTrend";
 import { SessionList } from "@/components/SessionList";
 import { TrackMap } from "@/components/TrackMap";
-import { btnCls, btnGhost } from "@/components/styles";
-import { Empty, PageHead, Panel, Readout } from "@/components/ui";
+import { btnGhost } from "@/components/styles";
+import { Back, Empty, Icon, PageHead, Panel, Readout } from "@/components/ui";
 import { getSettings } from "@/lib/db";
 import { getTrack, layoutShape, listSessions, sectorStats, sessionSectors, trackLapTrend, trackLayouts, trackLeaderboard } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
@@ -28,15 +28,21 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
 
   const head = (
     <PageHead
-      eyebrow={isDefault ? "DEFAULT TRACK" : "TRACK"}
+      eyebrow={isDefault ? "Default track" : <Back href="/tracks">Tracks</Back>}
       title={track.name}
+      meta={
+        full?.definition
+          ? `Timed by Lapboard · ${full.definition.mode === "segment" ? "point to point · " : ""}${full.definition.splits.length + 1} sectors`
+          : "Timed by TrackAddict's points"
+      }
       right={
         <div className="flex flex-wrap items-center gap-2">
-          <a href={`/tracks/${trackId}/edit`} className={`${btnCls} grid min-h-10 place-items-center`}>
+          <a href={`/tracks/${trackId}/edit`} className={btnGhost}>
+            <Icon name="pencil" size={15} />
             Edit timing
           </a>
-          <a href={`/tracks/${trackId}/settings`} className={`${btnGhost} grid min-h-10 place-items-center`}>
-            Settings
+          <a href={`/tracks/${trackId}/settings`} className={btnGhost}>
+            Track settings
           </a>
         </div>
       }
@@ -46,7 +52,9 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
     return (
       <>
         {head}
-        <Empty>No analysed sessions on this track yet.</Empty>
+        <Empty>
+          No analysed sessions on this track yet. <a href="/upload">Upload a recording</a> driven here and its laps show up on this page.
+        </Empty>
       </>
     );
   }
@@ -65,99 +73,127 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
     if (!stripCache.has(sid)) stripCache.set(sid, sessionSectors(sid, layoutId));
     return stripCache.get(sid)!.filter((x) => x.lap === lap);
   };
+  const laps = trend.reduce((a, b) => a + b.laps, 0);
 
   return (
     <>
       {head}
-      <div className="grid grid-cols-2 gap-6 panel p-4 sm:grid-cols-4">
-        <Readout label="Best lap" tone="pb" value={fmtLap(best?.time_s)} sub={best ? `${fmtDate(best.started_at, s.timezone)} · lap ${best.num}` : "no complete laps"} />
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-6 border-y border-line py-5 sm:grid-cols-[auto_auto_auto_1fr] sm:gap-x-14">
+        <Readout size="lg" label="Best lap" tone="pb" value={fmtLap(best?.time_s)} sub={best ? `${fmtDate(best.started_at, s.timezone)} · lap ${best.num}` : "No complete laps"} />
         <Readout
+          size="lg"
           label="Theoretical best"
-          tone="accent"
           value={fmtLap(theoretical)}
-          sub={theoretical && best ? `${fmtDelta(theoretical - best.time_s)} vs best · sum of best sectors` : `needs every sector timed (${stats.length}/${nSec})`}
+          sub={theoretical && best ? `${fmtDelta(theoretical - best.time_s)} · best sectors summed` : `Needs every sector timed (${stats.length}/${nSec})`}
         />
-        <Readout label="Sessions" value={sessions.length} sub={`${trend.reduce((a, b) => a + b.laps, 0)} timed laps`} />
-        <Readout label="Last driven" value={<span className="text-xl sm:text-2xl">{fmtDate(sessions[0]?.started_at, s.timezone)}</span>} sub={`${nSec} sectors`} />
-      </div>
+        <Readout size="md" label="Sessions" value={sessions.length} sub={`${laps} timed ${laps === 1 ? "lap" : "laps"}`} />
+        <Readout size="md" label="Last driven" value={fmtDate(sessions[0]?.started_at, s.timezone)} sub={`${nSec} sectors`} />
+      </dl>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <Panel title="Track" right={shape ? "fastest lap, shaded by speed" : undefined}>
-          {shape ? (
-            <TrackMap trace={shape.trace} range={[shape.start, shape.end]} finish={finish} splits={splits} zones={zones} className="aspect-[13/9] w-full" />
-          ) : (
-            <Empty>The map appears after the first complete lap.</Empty>
-          )}
-        </Panel>
-        <Panel title="Sectors" right={`within ${(s.sectorMargin * 100).toFixed(0)}% of usual = green`}>
-          {stats.length ? (
-            <table className="w-full text-xs">
-              <thead className="label text-left">
-                <tr>
-                  <th className="pb-2 font-normal">SECTOR</th>
-                  <th className="pb-2 text-right font-normal">BEST</th>
-                  <th className="pb-2 text-right font-normal">USUAL</th>
-                  <th className="pb-2 text-right font-normal">SPREAD</th>
-                  <th className="pb-2 text-right font-normal">TIMES</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.map((x) => (
-                  <tr key={x.sector} className="border-t border-line">
-                    <td className="py-2 font-bold">S{x.sector}</td>
-                    <td className="py-2 text-right text-pb">
-                      <a href={`/sessions/${encodeURIComponent(x.best_session)}`}>{fmtLap(x.best)}</a>
-                    </td>
-                    <td className="py-2 text-right">{fmtLap(x.median)}</td>
-                    <td className="py-2 text-right text-muted">{fmtDelta(x.median - x.best)}</td>
-                    <td className="py-2 text-right text-muted">{x.count}</td>
-                  </tr>
+      <div className="mt-10 grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid min-w-0 content-start gap-10">
+          <Panel title="Fastest laps" right={<SectorLegend />}>
+            {board.length ? (
+              <ol className="border-t border-line-strong">
+                {board.map((l, i) => (
+                  <li
+                    key={`${l.session_id}:${l.num}`}
+                    className="grid grid-cols-[1.25rem_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-line py-3 sm:grid-cols-[1.25rem_7.5rem_4.75rem_minmax(0,1fr)]"
+                  >
+                    <span className={`timing text-right text-[15px] ${i === 0 ? "text-pb" : "text-muted"}`}>{i + 1}</span>
+                    <div className="min-w-0">
+                      <a href={`/sessions/${encodeURIComponent(l.session_id)}#lap-${l.num}`} className={`timing block text-[19px] leading-none hover:underline ${i === 0 ? "text-pb" : "text-fg"}`}>
+                        {fmtLap(l.time_s)}
+                      </a>
+                      <span className="mt-1 block truncate text-xs text-muted">
+                        {fmtDate(l.started_at, s.timezone, { month: "short", day: "numeric" })} · lap {l.num}
+                        {l.car ? ` · ${l.car}` : ""}
+                      </span>
+                    </div>
+                    <span className="timing text-right text-sm text-muted sm:text-left">{best && i > 0 ? `+${fmtLap(l.time_s - best.time_s)}` : ""}</span>
+                    <div className="col-span-3 sm:col-span-1">
+                      <SectorStrip sectors={strip(l.session_id, l.layout_id, l.num)} total={l.time_s} />
+                    </div>
+                  </li>
                 ))}
-                {theoretical != null && (
-                  <tr className="border-t border-line-strong">
-                    <td className="py-2 text-muted">SUM</td>
-                    <td className="py-2 text-right font-bold text-accent">{fmtLap(theoretical)}</td>
-                    <td className="py-2 text-right">{fmtLap(stats.reduce((a, b) => a + b.median, 0))}</td>
-                    <td colSpan={2} />
+              </ol>
+            ) : (
+              <Empty>No complete laps yet. Laps appear once a recording crosses the start/finish line twice.</Empty>
+            )}
+          </Panel>
+
+          <Panel title="Progress" right="Best lap per session · dashed: personal best at the time">
+            <LapTrend points={trend} tz={s.timezone} />
+          </Panel>
+
+          <Panel
+            title="Recent sessions"
+            right={
+              <a className="inline-flex min-h-6 items-center gap-1 text-[13px] font-medium text-accent hover:underline" href={`/sessions?track=${trackId}`}>
+                All sessions <Icon name="arrow-right" size={14} />
+              </a>
+            }
+          >
+            <SessionList sessions={sessions} />
+          </Panel>
+        </div>
+
+        <div className="grid min-w-0 content-start gap-10">
+          <Panel title="Track" right={shape ? "Fastest lap, brighter = faster" : undefined}>
+            {shape ? (
+              <div className="panel p-3">
+                <TrackMap trace={shape.trace} range={[shape.start, shape.end]} finish={finish} splits={splits} zones={zones} className="aspect-[13/10] w-full" />
+              </div>
+            ) : (
+              <Empty>The map appears after the first complete lap.</Empty>
+            )}
+          </Panel>
+          <Panel title="Sectors" right={`Green: within ${(s.sectorMargin * 100).toFixed(0)}% of usual`}>
+            {stats.length ? (
+              <table className="dtable text-[13px]">
+                <thead>
+                  <tr>
+                    <th scope="col">Sector</th>
+                    <th scope="col" className="num">Best</th>
+                    <th scope="col" className="num">Usual</th>
+                    <th scope="col" className="num">Spread</th>
+                    <th scope="col" className="num">
+                      <abbr title="Times driven" className="no-underline">Runs</abbr>
+                    </th>
                   </tr>
+                </thead>
+                <tbody className="timing text-[14px]">
+                  {stats.map((x) => (
+                    <tr key={x.sector}>
+                      <td className="font-semibold">S{x.sector}</td>
+                      <td className="num">
+                        <a className="text-pb hover:underline" href={`/sessions/${encodeURIComponent(x.best_session)}`}>
+                          {fmtLap(x.best)}
+                        </a>
+                      </td>
+                      <td className="num">{fmtLap(x.median)}</td>
+                      <td className="num text-muted">+{fmtLap(x.median - x.best)}</td>
+                      <td className="num text-muted">{x.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                {theoretical != null && (
+                  <tfoot className="timing text-[14px]">
+                    <tr>
+                      <td className="!border-0 font-sans text-[13px] text-muted">Sum</td>
+                      <td className="num !border-0 font-semibold">{fmtLap(theoretical)}</td>
+                      <td className="num !border-0">{fmtLap(stats.reduce((a, b) => a + b.median, 0))}</td>
+                      <td colSpan={2} className="!border-0" />
+                    </tr>
+                  </tfoot>
                 )}
-              </tbody>
-            </table>
-          ) : (
-            <Empty>Sector times appear after the first lap.</Empty>
-          )}
-        </Panel>
+              </table>
+            ) : (
+              <Empty>Sector times appear after the first lap.</Empty>
+            )}
+          </Panel>
+        </div>
       </div>
-
-      <Panel title="Progress" right="best lap per session · purple = new best" className="mt-6">
-        <LapTrend points={trend} tz={s.timezone} />
-      </Panel>
-
-      <Panel title="Fastest laps" right={<SectorLegend />} className="mt-6">
-        {board.length ? (
-          <ol className="grid gap-3">
-            {board.map((l, i) => (
-              <li key={`${l.session_id}:${l.num}`} className="grid grid-cols-[2rem_6.5rem_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[2rem_7rem_minmax(0,1fr)_12rem]">
-                <span className={`timing text-lg ${i === 0 ? "text-pb" : "text-dim"}`}>{i + 1}</span>
-                <a href={`/sessions/${encodeURIComponent(l.session_id)}#lap-${l.num}`} className={`timing text-xl ${i === 0 ? "text-pb" : ""}`}>
-                  {fmtLap(l.time_s)}
-                </a>
-                <SectorStrip sectors={strip(l.session_id, l.layout_id, l.num)} total={l.time_s} />
-                <span className="hidden truncate text-right text-[11px] text-muted sm:block">
-                  {fmtDate(l.started_at, s.timezone)} · lap {l.num}
-                  {l.car ? ` · ${l.car}` : ""}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <Empty>No complete laps yet.</Empty>
-        )}
-      </Panel>
-
-      <Panel title="Recent sessions" right={<a href={`/sessions?track=${trackId}`}>ALL →</a>} className="mt-6">
-        <SessionList sessions={sessions} />
-      </Panel>
     </>
   );
 }

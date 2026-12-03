@@ -48,7 +48,7 @@ function arrow(heading: number) {
   // A short arrow pointing the way the car must be travelling.
   return L.divIcon({
     className: "lb-arrow",
-    html: `<svg viewBox="-40 -40 80 80" style="transform: rotate(${heading}deg)" aria-hidden="true"><path d="M0 -14 L0 -34" stroke="#04161a" stroke-width="6" stroke-linecap="round"/><path d="M0 -14 L0 -34" stroke="#21d4ed" stroke-width="3" stroke-linecap="round"/><path d="M-7 -28 L0 -38 L7 -28 Z" fill="#21d4ed" stroke="#04161a" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+    html: `<svg viewBox="-40 -40 80 80" style="transform: rotate(${heading}deg)" aria-hidden="true"><path d="M0 -14 L0 -34" stroke="#03161a" stroke-width="6" stroke-linecap="round"/><path d="M0 -14 L0 -34" stroke="#2cc9de" stroke-width="3" stroke-linecap="round"/><path d="M-7 -28 L0 -38 L7 -28 Z" fill="#2cc9de" stroke="#03161a" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
     iconSize: [80, 80],
     iconAnchor: [40, 40],
   });
