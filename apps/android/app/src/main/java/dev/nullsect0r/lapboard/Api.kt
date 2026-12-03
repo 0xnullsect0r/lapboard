@@ -15,7 +15,20 @@ import java.util.concurrent.TimeUnit
 
 class ApiError(val code: Int, message: String) : IOException(message)
 
-data class ServerSession(val id: String, val status: String, val videoStatus: String, val bestLap: Double?, val files: Map<String, Pair<Long, Long>>)
+data class ServerSession(
+    val id: String,
+    val status: String,
+    val videoStatus: String,
+    val bestLap: Double?,
+    val files: Map<String, Pair<Long, Long>>,
+    val trackId: Long? = null,
+    val lapsDone: Int? = null,
+) {
+    fun complete(kind: String): Boolean = files[kind]?.let { it.second >= it.first } ?: false
+}
+
+/** A track from GET /api/device/tracks; definition is the server's JSON (or null). */
+data class ServerTrack(val id: Long, val name: String, val definition: String?, val version: Int, val isDefault: Boolean)
 
 /** The Lapboard device API (see docs/upload-protocol.md in the repo). */
 class Api(private val server: String, private val token: String = "") {
@@ -49,15 +62,21 @@ class Api(private val server: String, private val token: String = "") {
             val o = arr.getJSONObject(i)
             val f = o.optJSONObject("files") ?: JSONObject()
             val files = f.keys().asSequence().associateWith { k -> f.getJSONObject(k).let { it.getLong("size") to it.getLong("received") } }
-            out[o.getString("id")] = ServerSession(o.getString("id"), o.getString("status"), o.getString("video_status"), if (o.isNull("best_lap_s")) null else o.getDouble("best_lap_s"), files)
+            out[o.getString("id")] = ServerSession(
+                o.getString("id"), o.getString("status"), o.optString("video_status", "none"),
+                if (o.isNull("best_lap_s") || !o.has("best_lap_s")) null else o.getDouble("best_lap_s"), files,
+                trackId = if (o.has("track_id") && !o.isNull("track_id")) o.getLong("track_id") else null,
+                lapsDone = if (o.has("laps_done") && !o.isNull("laps_done")) o.getInt("laps_done") else null,
+            )
         }
         return out
     }
 
     data class Started(val session: String, val chunk: Int, val files: List<Triple<String, String, Long>>) // kind, name, received
 
-    fun start(base: String, files: List<Pair<String, Long>>): Started {
+    fun start(base: String, files: List<Pair<String, Long>>, trackId: Long? = null): Started {
         val body = JSONObject().put("name", base).put("files", JSONArray(files.map { JSONObject().put("name", it.first).put("size", it.second) }))
+        if (trackId != null) body.put("trackId", trackId)
         val o = call(req("/api/device/uploads").post(body.toString().toRequestBody(json)).build())
         val fs = o.getJSONArray("files")
         return Started(o.getString("session"), o.getInt("chunkSize"), (0 until fs.length()).map { fs.getJSONObject(it).let { f -> Triple(f.getString("kind"), f.getString("name"), f.getLong("received")) } })
@@ -91,6 +110,42 @@ class Api(private val server: String, private val token: String = "") {
     fun complete(session: String): String =
         call(req("/api/device/uploads/${enc(session)}/complete").post("{}".toRequestBody(json)).build()).optString("url")
 
+    /** GET /api/device/tracks */
+    fun tracks(): List<ServerTrack> {
+        val arr = call(req("/api/device/tracks").get().build()).getJSONArray("tracks")
+        return (0 until arr.length()).map { parseTrack(arr.getJSONObject(it)) }
+    }
+
+    /** POST /api/device/tracks -> (id, version) */
+    fun createTrack(name: String, definition: JSONObject?): Pair<Long, Int> {
+        val body = JSONObject().put("name", name).put("definition", definition ?: JSONObject.NULL)
+        val o = call(req("/api/device/tracks").post(body.toString().toRequestBody(json)).build())
+        return o.getLong("id") to o.optInt("version", 1)
+    }
+
+    /** PUT /api/device/tracks/:id -> new version; [TrackConflict] with the server copy on 409. */
+    fun updateTrack(id: Long, definition: JSONObject?, baseVersion: Int): Int {
+        val body = JSONObject().put("definition", definition ?: JSONObject.NULL).put("baseVersion", baseVersion)
+        val r = req("/api/device/tracks/$id").put(body.toString().toRequestBody(json)).build()
+        client.newCall(r).execute().use { res ->
+            val o = runCatching { JSONObject(res.body?.string().orEmpty()) }.getOrElse { JSONObject() }
+            if (res.code == 409) {
+                val t = o.optJSONObject("track") ?: o
+                val def = t.optJSONObject("definition")
+                throw TrackConflict(def?.toString(), t.optInt("version", def?.optInt("version", 0) ?: 0))
+            }
+            if (!res.isSuccessful) throw ApiError(res.code, o.optString("error", "HTTP ${res.code}"))
+            return o.optInt("version", baseVersion + 1)
+        }
+    }
+
+    /** Not in the device API spec yet: callers report 404/405 as "delete it on the website". */
+    fun deleteSession(id: String) {
+        call(req("/api/device/sessions/${enc(id)}").delete().build())
+    }
+
+    class TrackConflict(val serverDefinition: String?, val serverVersion: Int) : IOException("changed on the website")
+
     class OffsetMismatch(val received: Long) : IOException("offset mismatch")
 
     companion object {
@@ -99,6 +154,16 @@ class Api(private val server: String, private val token: String = "") {
             .writeTimeout(120, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .build()
+
+        fun parseTrack(o: JSONObject): ServerTrack {
+            val raw = if (o.isNull("definition")) null else o.opt("definition")
+            val def = when (raw) {
+                is JSONObject -> raw.toString()
+                is String -> raw.takeIf { it.startsWith("{") }
+                else -> null
+            }
+            return ServerTrack(o.getLong("id"), o.getString("name"), def, o.optInt("version", 0), o.optBoolean("isDefault", false))
+        }
 
         fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
     }

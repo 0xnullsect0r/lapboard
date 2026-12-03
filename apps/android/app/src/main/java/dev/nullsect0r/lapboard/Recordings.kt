@@ -62,6 +62,7 @@ object Recordings {
 
     suspend fun open(context: Context, f: RecFile): InputStream = when (f.source) {
         "shizuku" -> android.os.ParcelFileDescriptor.AutoCloseInputStream(ShizukuBridge.files().open(f.ref))
+        "file" -> java.io.File(f.ref).inputStream()
         else -> context.contentResolver.openInputStream(Uri.parse(f.ref)) ?: error("can't open ${f.name}")
     }
 }

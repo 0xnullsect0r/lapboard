@@ -26,7 +26,7 @@ class AutoSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 if (r.csv == null) continue
                 if (now - r.newest < 3 * 60_000) continue // still recording or just stopped
                 if (isComplete(r, server[r.id], prefs.includeVideo)) continue
-                UploadWorker.enqueue(applicationContext, r, prefs.includeVideo, prefs.wifiOnly)
+                UploadWorker.enqueue(applicationContext, r, prefs.includeVideo, prefs.wifiOnly, prefs.chargingOnly)
             }
             Result.success()
         } catch (e: Exception) {

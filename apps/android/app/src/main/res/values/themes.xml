@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Lapboard" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B0C0E</item>
-        <item name="android:statusBarColor">#0B0C0E</item>
-        <item name="android:navigationBarColor">#0B0C0E</item>
+    <!-- Window colour matches design.md's bg token so there's no flash before Compose draws. -->
+    <style name="Theme.Lapboard" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#EEF3F7</item>
     </style>
 </resources>

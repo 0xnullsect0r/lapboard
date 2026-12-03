@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="sessions" path="sessions/" />
+    <files-path name="sessions-internal" path="sessions/" />
+    <cache-path name="exports" path="exports/" />
+</paths>

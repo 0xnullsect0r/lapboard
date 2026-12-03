@@ -1,34 +1,143 @@
 package dev.nullsect0r.lapboard
 
 import android.content.Context
+import android.content.SharedPreferences
+import dev.nullsect0r.lapboard.data.Units
+import dev.nullsect0r.lapboard.ui.theme.ThemeChoice
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 
-/** Server, device token and sync choices. allowBackup is off, so the token stays on this phone. */
+/** Server, device token and every Settings choice. allowBackup is off, so the token stays on this phone. */
 class Prefs(context: Context) {
-    private val p = context.getSharedPreferences("lapboard", Context.MODE_PRIVATE)
+    private val p: SharedPreferences = context.applicationContext.getSharedPreferences("lapboard", Context.MODE_PRIVATE)
 
+    private fun bool(k: String, d: Boolean) = p.getBoolean(k, d)
+    private fun setBool(k: String, v: Boolean) = p.edit().putBoolean(k, v).apply()
+    private fun str(k: String, d: String) = p.getString(k, d) ?: d
+    private fun setStr(k: String, v: String) = p.edit().putString(k, v).apply()
+
+    // Server
     var server: String
-        get() = p.getString("server", "") ?: ""
-        set(v) = p.edit().putString("server", v.trim().trimEnd('/')).apply()
+        get() = str("server", "")
+        set(v) = setStr("server", v.trim().trimEnd('/'))
     var token: String
-        get() = p.getString("token", "") ?: ""
-        set(v) = p.edit().putString("token", v).apply()
+        get() = str("token", "")
+        set(v) = setStr("token", v)
     var deviceName: String
-        get() = p.getString("device", "") ?: ""
-        set(v) = p.edit().putString("device", v).apply()
-    var autoSync: Boolean
-        get() = p.getBoolean("autoSync", false)
-        set(v) = p.edit().putBoolean("autoSync", v).apply()
-    var wifiOnly: Boolean
-        get() = p.getBoolean("wifiOnly", true)
-        set(v) = p.edit().putBoolean("wifiOnly", v).apply()
-    var chargingOnly: Boolean
-        get() = p.getBoolean("chargingOnly", false)
-        set(v) = p.edit().putBoolean("chargingOnly", v).apply()
-    var includeVideo: Boolean
-        get() = p.getBoolean("includeVideo", true)
-        set(v) = p.edit().putBoolean("includeVideo", v).apply()
-
+        get() = str("device", "")
+        set(v) = setStr("device", v)
     val paired get() = server.isNotEmpty() && token.isNotEmpty()
+    /** "Skip for now" on Pair: don't show Pair first again. */
+    var pairSkipped: Boolean
+        get() = bool("pairSkipped", false)
+        set(v) = setBool("pairSkipped", v)
 
     fun unpair() = p.edit().remove("token").remove("device").apply()
+
+    // Uploads
+    var autoUpload: Boolean
+        get() = bool("autoUpload", true)
+        set(v) = setBool("autoUpload", v)
+    var wifiOnly: Boolean
+        get() = bool("wifiOnly", true)
+        set(v) = setBool("wifiOnly", v)
+    var chargingOnly: Boolean
+        get() = bool("chargingOnly", false)
+        set(v) = setBool("chargingOnly", v)
+    var includeVideo: Boolean
+        get() = bool("includeVideo", true)
+        set(v) = setBool("includeVideo", v)
+    var deleteAfterRender: Boolean
+        get() = bool("deleteAfterRender", false)
+        set(v) = setBool("deleteAfterRender", v)
+
+    // Recording
+    var units: Units
+        get() = runCatching { Units.valueOf(str("units", Units.MPH.name)) }.getOrDefault(Units.MPH)
+        set(v) = setStr("units", v.name)
+    var defaultMode: String
+        get() = str("defaultMode", "CIRCUIT")
+        set(v) = setStr("defaultMode", v)
+    var autoDetectTrack: Boolean
+        get() = bool("autoDetectTrack", true)
+        set(v) = setBool("autoDetectTrack", v)
+    var volumeKeys: Boolean
+        get() = bool("volumeKeys", true)
+        set(v) = setBool("volumeKeys", v)
+    var keepScreenOn: Boolean
+        get() = bool("keepScreenOn", true)
+        set(v) = setBool("keepScreenOn", v)
+    var autoStart: Boolean
+        get() = bool("autoStart", false)
+        set(v) = setBool("autoStart", v)
+    var autoStop: Boolean
+        get() = bool("autoStop", false)
+        set(v) = setBool("autoStop", v)
+    var theme: ThemeChoice
+        get() = runCatching { ThemeChoice.valueOf(str("theme", ThemeChoice.SYSTEM.name)) }.getOrDefault(ThemeChoice.SYSTEM)
+        set(v) = setStr("theme", v.name)
+
+    /** Setup screen: chosen track (local id), or -1 for none. */
+    var selectedTrack: Long
+        get() = p.getLong("selectedTrack", -1)
+        set(v) = p.edit().putLong("selectedTrack", v).apply()
+
+    // Dashboard: three channels for the recording screen's boxes
+    var dashboard: List<String>
+        get() = str("dashboard", "SPEED,LAP_TIME,LAST_LAP").split(',').filter { it.isNotBlank() }.let { if (it.size == 3) it else listOf("SPEED", "LAP_TIME", "LAST_LAP") }
+        set(v) = setStr("dashboard", v.joinToString(","))
+
+    // Video defaults
+    var video4k: Boolean
+        get() = bool("video4k", false)
+        set(v) = setBool("video4k", v)
+    var videoFps: Int
+        get() = p.getInt("videoFps", 30)
+        set(v) = p.edit().putInt("videoFps", v).apply()
+    var videoOn: Boolean
+        get() = bool("videoOn", true)
+        set(v) = setBool("videoOn", v)
+    var stabilization: Boolean
+        get() = bool("stabilization", true)
+        set(v) = setBool("stabilization", v)
+    var audio: Boolean
+        get() = bool("audio", true)
+        set(v) = setBool("audio", v)
+    var splitAt4Gb: Boolean
+        get() = bool("splitAt4Gb", true)
+        set(v) = setBool("splitAt4Gb", v)
+
+    // Alerts (stored now; used by the recorder in a later update)
+    var toneLap: Boolean
+        get() = bool("toneLap", true)
+        set(v) = setBool("toneLap", v)
+    var toneBest: Boolean
+        get() = bool("toneBest", true)
+        set(v) = setBool("toneBest", v)
+    var speakLap: Boolean
+        get() = bool("speakLap", false)
+        set(v) = setBool("speakLap", v)
+    var speakSectors: Boolean
+        get() = bool("speakSectors", false)
+        set(v) = setBool("speakSectors", v)
+
+    // Storage: delete uploaded sessions older than N days (0 = never)
+    var cleanupDays: Int
+        get() = p.getInt("cleanupDays", 0)
+        set(v) = p.edit().putInt("cleanupDays", v).apply()
+
+    // Import: periodic upload of new TrackAddict recordings through Shizuku
+    var autoSync: Boolean
+        get() = bool("autoSync", false)
+        set(v) = setBool("autoSync", v)
+
+    /** Emits on every change, so screens recompose with the new values. */
+    fun changes(): Flow<Int> = callbackFlow {
+        var n = 0
+        trySend(n)
+        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(++n) }
+        p.registerOnSharedPreferenceChangeListener(l)
+        awaitClose { p.unregisterOnSharedPreferenceChangeListener(l) }
+    }
 }

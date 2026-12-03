@@ -33,6 +33,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val prefs = Prefs(applicationContext)
         if (!prefs.paired) return@withContext Result.failure(workDataOf("error" to "not paired"))
         val base = inputData.getString(KEY_BASE)!!
+        val trackId = inputData.getLong(KEY_TRACK, -1L).takeIf { it >= 0 }
         val arr = JSONArray(inputData.getString(KEY_FILES)!!)
         val files = (0 until arr.length()).map { arr.getJSONObject(it) }.map {
             RecFile(it.getString("name"), it.getLong("size"), 0, it.getString("source"), it.getString("ref"))
@@ -41,7 +42,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val total = files.sumOf { it.size }.coerceAtLeast(1)
         setForeground(foreground(base, 0, total))
         try {
-            val st = api.start(base, files.map { it.name to it.size })
+            val st = api.start(base, files.map { it.name to it.size }, trackId)
             var doneOther = 0L
             for ((kind, name, received) in st.files) {
                 val f = files.first { it.name == name }
@@ -107,22 +108,54 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         const val KEY_TOTAL = "total"
         const val KEY_URL = "url"
         const val KEY_SESSION = "session"
+        const val KEY_TRACK = "trackId"
+        const val KEY_WIFI = "wifiOnly"
         const val TAG = "upload"
 
         fun workName(r: Recording) = "upload:${r.id}"
+        fun workName(id: String) = "upload:$id"
 
-        fun enqueue(context: Context, r: Recording, includeVideo: Boolean = Prefs(context).includeVideo, wifiOnly: Boolean = false) {
+        /** A session recorded by Lapboard: its folder's .csv and (if wanted) .mp4. */
+        fun enqueueSession(
+            context: Context,
+            s: dev.nullsect0r.lapboard.data.SessionEntity,
+            prefs: Prefs = Prefs(context),
+            replace: Boolean = false,
+            wifiOnly: Boolean = prefs.wifiOnly,
+        ) {
+            val dir = java.io.File(s.dir)
+            val files = listOfNotNull(s.csvName, s.videoName).map { java.io.File(dir, it) }.filter { it.isFile }
+                .map { RecFile(it.name, it.length(), it.lastModified(), "file", it.absolutePath) }
+            if (files.none { it.name.endsWith(".csv", true) }) return
+            enqueue(context, Recording(s.base, files), prefs.includeVideo, wifiOnly, prefs.chargingOnly, s.trackId, replace)
+        }
+
+        fun enqueue(
+            context: Context,
+            r: Recording,
+            includeVideo: Boolean = Prefs(context).includeVideo,
+            wifiOnly: Boolean = false,
+            chargingOnly: Boolean = false,
+            trackId: Long? = null,
+            replace: Boolean = false,
+        ) {
             val files = r.files.filter { includeVideo || !(it.name.endsWith(".mp4", true) || it.name.endsWith(".mov", true)) }
             val json = JSONArray(files.map { JSONObject().put("name", it.name).put("size", it.size).put("source", it.source).put("ref", it.ref) }).toString()
             val req = OneTimeWorkRequestBuilder<UploadWorker>()
-                .setInputData(workDataOf(KEY_BASE to r.base, KEY_FILES to json))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+                .setInputData(workDataOf(KEY_BASE to r.base, KEY_FILES to json, KEY_TRACK to (trackId ?: -1L), KEY_WIFI to wifiOnly))
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                        .setRequiresCharging(chargingOnly)
+                        .build(),
+                )
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .apply { if (!wifiOnly && !chargingOnly) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
                 .addTag(TAG)
                 .addTag("id:${r.id}")
+                .addTag(if (wifiOnly) "wifi" else "any-network")
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(workName(r), ExistingWorkPolicy.KEEP, req)
+            WorkManager.getInstance(context).enqueueUniqueWork(workName(r), if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, req)
         }
     }
 }
