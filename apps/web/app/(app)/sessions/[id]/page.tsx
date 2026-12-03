@@ -247,7 +247,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
       {timedMode && (series.length > 0 || reference) && (
         <Panel title="Compare laps" right="Speed and time gained, by distance" className="mt-12">
-          <LapCompare laps={series} unit={x.unit} reference={reference} />
+          <LapCompare laps={series} unit={x.unit} reference={reference} word={lapWord} />
         </Panel>
       )}
 
