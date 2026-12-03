@@ -1,31 +1,59 @@
-import { STATUS_LABEL, VIDEO_LABEL } from "@/components/ui";
+import { STATUS_LABEL, Status, VIDEO_LABEL, statusTone, videoTone } from "@/components/ui";
 import { getSettings } from "@/lib/db";
 import type { SessionRow } from "@/lib/data";
-import { fmtDateTime, fmtDuration } from "@/lib/format";
+import { fmtDate, fmtDuration } from "@/lib/format";
 import { fmtLap } from "@/lib/sectors";
 
+/** The logbook as a table. On a phone the secondary columns fold into a line under the date. */
 export function SessionList({ sessions, showTrack = false }: { sessions: SessionRow[]; showTrack?: boolean }) {
   const s = getSettings();
-  if (!sessions.length) return <p className="text-xs text-dim">No sessions yet.</p>;
+  if (!sessions.length) return <p className="text-sm text-muted">No sessions yet.</p>;
   return (
-    <ul className="divide-y divide-line">
-      {sessions.map((x) => (
-        <li key={x.id}>
-          <a href={`/sessions/${encodeURIComponent(x.id)}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-lg px-2 py-2.5 hover:bg-zebra sm:grid-cols-[12rem_minmax(0,1fr)_7rem_6rem_9rem]">
-            <span className="text-xs">{fmtDateTime(x.started_at ?? x.created_at, s.timezone)}</span>
-            <span className="order-3 col-span-2 truncate text-[11px] text-muted sm:order-none sm:col-span-1 sm:text-xs">
-              {showTrack && x.track ? `${x.track} · ` : ""}
-              {x.laps_done} {x.laps_done === 1 ? "lap" : "laps"} · {fmtDuration(x.duration_s)}
-              {x.car ? ` · ${x.car}` : ""}
-            </span>
-            <span className="timing text-right text-lg">{fmtLap(x.best_lap_s)}</span>
-            <span className="hidden text-right text-[10px] tracking-widest text-muted sm:block">{STATUS_LABEL[x.status] ?? x.status}</span>
-            <span className={`hidden text-right text-[10px] tracking-widest sm:block ${x.video_status === "ready" ? "text-ok" : x.video_status === "failed" || x.video_status === "needs_input" ? "text-crit" : "text-muted"}`}>
-              {VIDEO_LABEL[x.video_status] ?? x.video_status}
-            </span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    <table className="dtable text-[13px]">
+      <thead>
+        <tr>
+          <th scope="col">Date</th>
+          {showTrack && <th scope="col" className="hidden md:table-cell">Track</th>}
+          <th scope="col" className="hidden num sm:table-cell">Laps</th>
+          <th scope="col" className="hidden num md:table-cell">Duration</th>
+          <th scope="col" className="hidden lg:table-cell">Car</th>
+          <th scope="col" className="num">Best lap</th>
+          <th scope="col" className="hidden md:table-cell">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {sessions.map((x) => {
+          const when = x.started_at ?? x.created_at;
+          const failed = x.status !== "ready";
+          return (
+            <tr key={x.id} className="relative">
+              <td className="py-2.5">
+                <a href={`/sessions/${encodeURIComponent(x.id)}`} className="font-medium text-fg after:absolute after:inset-0 hover:underline">
+                  {fmtDate(when, s.timezone)}
+                  <span className="font-normal text-muted"> · {fmtDate(when, s.timezone, { hour: "numeric", minute: "2-digit" })}</span>
+                </a>
+                <div className="mt-0.5 text-xs text-muted md:hidden">
+                  {showTrack && x.track ? `${x.track} · ` : ""}
+                  {x.laps_done} {x.laps_done === 1 ? "lap" : "laps"} · {fmtDuration(x.duration_s)}
+                  {failed ? ` · ${STATUS_LABEL[x.status] ?? x.status}` : x.video_status === "ready" ? " · video" : ""}
+                </div>
+              </td>
+              {showTrack && <td className="hidden max-w-48 truncate text-muted md:table-cell">{x.track ?? "Unassigned"}</td>}
+              <td className="hidden num timing text-[14px] sm:table-cell">{x.laps_done}</td>
+              <td className="hidden num timing text-[14px] text-muted md:table-cell">{fmtDuration(x.duration_s)}</td>
+              <td className="hidden max-w-48 truncate text-muted lg:table-cell">{x.car ?? "—"}</td>
+              <td className="num timing text-[17px]">{fmtLap(x.best_lap_s)}</td>
+              <td className="hidden md:table-cell">
+                {failed ? (
+                  <Status tone={statusTone(x.status)}>{STATUS_LABEL[x.status] ?? x.status}</Status>
+                ) : (
+                  <Status tone={videoTone(x.video_status)}>{VIDEO_LABEL[x.video_status] ?? x.video_status}</Status>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

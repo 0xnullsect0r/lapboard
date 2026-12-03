@@ -37,15 +37,15 @@ export function VideoPanel({ id, initial, hasRaw }: { id: string; initial: Statu
   const src = `/api/sessions/${encodeURIComponent(id)}/file/render`;
   if (st.video_status === "ready") {
     return (
-      <div className="grid gap-3">
-        <video src={src} controls preload="metadata" playsInline className="aspect-video w-full bg-black" />
+      <div className="grid content-start gap-3">
+        <video src={src} controls preload="metadata" playsInline className="aspect-video w-full rounded-lg bg-black" />
         <div className="flex flex-wrap gap-2">
           <a className={btnGhost} href={`${src}?download`}>
-            DOWNLOAD VIDEO
+            Download video
           </a>
           {hasRaw && (
             <ActionButton url={`/api/sessions/${encodeURIComponent(id)}`} body={{ action: "render" }}>
-              RE-RENDER
+              Re-render
             </ActionButton>
           )}
         </div>
@@ -55,21 +55,29 @@ export function VideoPanel({ id, initial, hasRaw }: { id: string; initial: Statu
   const job = st.jobs.find((j) => j.kind === (st.status === "analyzing" ? "analyze" : "render"));
   const pct = job?.status === "running" ? Math.round(job.progress * 100) : 0;
   return (
-    <div className="grid aspect-video w-full place-items-center border border-line bg-bg p-6">
-      <div className="grid w-full max-w-md gap-4 text-center">
-        <div className="label">{st.status === "analyzing" ? "ANALYZING TELEMETRY" : "OVERLAY VIDEO"}</div>
-        <p className="text-xs leading-relaxed text-muted">{st.status === "analyzing" ? "Working out laps and sectors…" : MSG[st.video_status] ?? st.video_status}</p>
+    <div className="grid min-h-40 w-full content-center rounded-lg border border-line bg-panel p-5 sm:aspect-video sm:p-10">
+      <div className="grid w-full max-w-md gap-3">
+        <div className="flex items-center gap-2.5 text-sm font-semibold">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="text-muted">
+            <rect x="2" y="5" width="15" height="14" rx="2" />
+            <path d="m17 10 5-3v10l-5-3" />
+          </svg>
+          {st.status === "analyzing" ? "Analysing telemetry" : "Overlay video"}
+        </div>
+        <p className="text-sm leading-relaxed text-muted">{st.status === "analyzing" ? "Working out laps and sectors…" : MSG[st.video_status] ?? st.video_status}</p>
         {busy && (
-          <div className="h-1.5 w-full bg-line">
-            <div className="h-full bg-accent transition-[width] duration-700" style={{ width: `${Math.max(pct, 2)}%` }} />
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+            <div className="h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${Math.max(pct, 2)}%` }} />
           </div>
         )}
-        {busy && job?.status === "running" && <div className="text-xs text-accent">{pct}% · {job.worker}</div>}
-        {st.video_status === "failed" && job?.error && <pre className="max-h-32 overflow-auto whitespace-pre-wrap text-left text-[10px] text-crit">{job.error}</pre>}
+        {busy && job?.status === "running" && <div className="text-xs text-muted tnum">
+            <span className="text-fg">{pct}%</span> · {job.worker}
+          </div>}
+        {st.video_status === "failed" && job?.error && <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-md bg-bg p-2 text-left font-mono text-xs text-crit">{job.error}</pre>}
         {(st.video_status === "failed" || st.video_status === "waiting") && hasRaw && (
           <div>
             <ActionButton url={`/api/sessions/${encodeURIComponent(id)}`} body={{ action: "render" }} className={btnGhost}>
-              {st.video_status === "failed" ? "RETRY RENDER" : "RENDER NOW"}
+              {st.video_status === "failed" ? "Retry render" : "Render now"}
             </ActionButton>
           </div>
         )}

@@ -50,10 +50,10 @@ export function Uploader({ tracks }: { tracks: { id: number; name: string }[] })
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-5">
       {tracks.length > 0 && (
         <div className="grid gap-1.5">
-          <label htmlFor="upload-track" className="label">
+          <label htmlFor="upload-track" className="text-[13px] font-medium">
             Track
           </label>
           <select id="upload-track" value={track} onChange={(e) => setTrack(e.target.value)} aria-describedby="upload-track-hint" className={`${inputCls} sm:max-w-sm`}>
@@ -64,7 +64,7 @@ export function Uploader({ tracks }: { tracks: { id: number; name: string }[] })
               </option>
             ))}
           </select>
-          <span id="upload-track-hint" className="text-[11px] text-dim">
+          <span id="upload-track-hint" className="text-xs text-muted">
             Auto-detect uses the track name in the recording, then the position of a track&apos;s start/finish.
           </span>
         </div>
@@ -80,43 +80,52 @@ export function Uploader({ tracks }: { tracks: { id: number; name: string }[] })
           setDrag(false);
           add(e.dataTransfer.files);
         }}
-        className={`grid cursor-pointer place-items-center border border-dashed px-4 py-12 text-center text-xs leading-relaxed ${drag ? "border-accent bg-accent-soft text-accent" : "border-line-strong text-muted"}`}
+        className={`grid cursor-pointer place-items-center rounded-lg border-2 border-dashed px-6 py-14 text-center text-sm leading-relaxed transition-colors focus-within:border-accent ${drag ? "border-accent bg-accent-soft text-fg" : "border-line-strong bg-panel text-muted hover:border-dim"}`}
       >
         <input type="file" multiple accept=".csv,.mp4,.mov,.tad,.txt" className="sr-only" onChange={(e) => add(e.target.files)} />
-        <span>
-          Drop a TrackAddict recording here, or click to choose files.
-          <br />
-          The <b className="text-fg">.csv</b> is required; add the <b className="text-fg">.mp4</b> for an overlay video. Large videos resume if the connection drops.
+        <span className="grid justify-items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-full bg-panel-2 text-fg">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+            </svg>
+          </span>
+          <span>
+            <span className="font-medium text-fg">Drop a recording here</span>, or <span className="font-medium text-accent">choose files</span>
+          </span>
+          <span className="max-w-md text-[13px]">
+            The <b className="font-medium text-fg">.csv</b> is required; add the <b className="font-medium text-fg">.mp4</b> for an overlay video. Large videos resume if
+            the connection drops.
+          </span>
         </span>
       </label>
       {items.map((it) => {
         const total = it.files.reduce((a, f) => a + f.size, 0);
         return (
-          <div key={it.base} className="grid gap-2 border border-line p-3 text-xs">
+          <div key={it.base} className="grid gap-2 rounded-md border border-line bg-panel p-3 text-[13px]">
             <div className="flex items-center justify-between gap-3">
-              <span className="truncate font-bold">{it.base}</span>
-              <span className="shrink-0 text-muted">
+              <span className="truncate font-medium">{it.base}</span>
+              <span className="shrink-0 text-xs text-muted tnum">
                 {it.files.map((f) => f.name.split(".").pop()).join(" + ")} · {fmtBytes(total)}
               </span>
             </div>
             {it.state !== "ready" && (
-              <div className="h-1 w-full bg-line">
+              <div className="h-1 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-label={`${it.base} upload`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((it.sent / total) * 100)}>
                 <div className={`h-full ${it.state === "error" ? "bg-crit" : "bg-accent"}`} style={{ width: `${(it.sent / total) * 100}%` }} />
               </div>
             )}
             {it.state === "done" && it.url && (
-              <a className="text-ok" href={it.url}>
-                Uploaded. Open the session →
+              <a className="font-medium text-ok hover:underline" href={it.url}>
+                Uploaded. Open the session
               </a>
             )}
-            {it.error && <span className="text-crit">{it.error}</span>}
+            {it.error && <span role="alert" className="text-crit">{it.error}</span>}
             {!it.files.some((f) => f.name.toLowerCase().endsWith(".csv")) && <span className="text-crit">Missing the .csv for this recording.</span>}
           </div>
         );
       })}
       {items.some((i) => i.state === "ready" || i.state === "error") && (
         <button type="button" className={btnCls + " justify-self-start"} onClick={run}>
-          UPLOAD
+          Upload {items.filter((i) => i.state === "ready" || i.state === "error").length === 1 ? "recording" : "recordings"}
         </button>
       )}
     </div>

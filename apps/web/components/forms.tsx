@@ -5,14 +5,14 @@ import { postJson } from "@/components/AuthForm";
 
 import { btnCls, btnGhost } from "@/components/styles";
 
-export { btnCls, btnDanger, btnGhost, inputCls } from "@/components/styles";
+export { btnActive, btnCls, btnDanger, btnGhost, inputCls } from "@/components/styles";
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <label className="grid gap-1.5">
-      <span className="label">{label}</span>
+    <label className="grid content-start gap-1.5">
+      <span className="text-[13px] font-medium text-fg">{label}</span>
       {children}
-      {hint && <span className="text-[11px] leading-relaxed text-dim">{hint}</span>}
+      {hint && <span className="text-xs leading-relaxed text-muted [&_a]:text-accent">{hint}</span>}
     </label>
   );
 }
@@ -57,9 +57,9 @@ export function ActionButton({
           else window.location.reload();
         }}
       >
-        {busy ? "WORKING…" : armed ? confirm : children}
+        {busy ? "Working…" : armed ? confirm : children}
       </button>
-      {err && <span className="text-[11px] text-crit">{err}</span>}
+      {err && <span role="alert" className="text-xs text-crit">{err}</span>}
     </span>
   );
 }
@@ -69,7 +69,7 @@ export function JsonForm({
   url,
   method = "POST",
   children,
-  submit = "SAVE",
+  submit = "Save",
   onDone,
 }: {
   url: string;
@@ -101,11 +101,11 @@ export function JsonForm({
       }}
     >
       {children}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 pt-1">
         <button type="submit" disabled={state.busy} className={btnCls + " justify-self-start"}>
-          {state.busy ? "SAVING…" : submit}
+          {state.busy ? "Saving…" : submit}
         </button>
-        {state.msg && <span className={`text-xs ${state.err ? "text-crit" : "text-ok"}`}>{state.msg}</span>}
+        {state.msg && <span role="status" className={`text-[13px] ${state.err ? "text-crit" : "text-ok"}`}>{state.msg}</span>}
       </div>
     </form>
   );

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { btnCls, inputCls } from "@/components/styles";
+import { Icon, Wordmark } from "@/components/ui";
 
 export interface Field {
   name: string;
@@ -11,7 +13,7 @@ export interface Field {
   defaultValue?: string;
 }
 
-/** Fleetboard's console-styled form: labelled mono inputs, one action, inline error. */
+/** Sign-in style form: labelled inputs, one action, inline error. */
 export function AuthForm({
   title,
   intro,
@@ -40,53 +42,40 @@ export function AuthForm({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="border-b border-line">
-        <div className="flex items-center gap-2.5 px-4 py-3 sm:px-6">
-          <svg width={26} height={26} viewBox="0 0 32 32" aria-hidden>
-            <path d="M7 4h7l-5 24H2z" fill="var(--accent)" />
-            <path d="M18 4h7l-5 24h-7z" fill="var(--fg)" opacity="0.9" />
-            <path d="M28 18h3l-2 10h-3z" fill="var(--pb)" />
-          </svg>
-          <span className="font-display text-xl font-extrabold italic tracking-tight">
-            LAP<span className="text-accent">BOARD</span>
-          </span>
-        </div>
-        <div className="checker" />
+      <header className="px-5 py-5 sm:px-8">
+        <Wordmark />
       </header>
-      <main className="grid flex-1 place-items-center px-4 py-10 sm:px-6">
-       <div className="panel w-full max-w-md p-7">
-        <h1 className="font-display text-3xl font-extrabold italic uppercase tracking-tight">{title}</h1>
-        {intro && <div className="mt-3 text-sm leading-relaxed text-muted">{intro}</div>}
-        <form onSubmit={handle} className="mt-7 grid gap-5" noValidate>
-          {fields.map((f) => (
-            <label key={f.name} className="grid gap-1.5">
-              <span className="label">{f.label}</span>
-              <input
-                name={f.name}
-                type={f.type}
-                autoComplete={f.autoComplete}
-                defaultValue={f.defaultValue}
-                required
-                className="rounded-lg border border-line-strong bg-bg px-3 py-2.5 text-sm text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
-              />
-              {f.hint && <span className="text-[11px] text-dim">{f.hint}</span>}
-            </label>
-          ))}
-          {error && (
-            <p role="alert" className="flex items-center gap-2 text-sm text-crit">
-              <span className="inline-block size-1.5 rounded-full bg-crit" />
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg bg-accent px-5 py-2.5 font-display text-sm font-bold italic uppercase tracking-[0.12em] text-accent-ink shadow-[0_0_24px_-6px_var(--accent)] hover:brightness-110 disabled:opacity-50"
-          >
-            {busy ? "WORKING…" : submit}
-          </button>
-        </form>
-       </div>
+      <main className="flex flex-1 items-start justify-center px-5 pb-16 pt-[8vh] sm:items-center sm:pt-0">
+        <div className="w-full max-w-sm">
+          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+          {intro && <div className="mt-2 text-sm leading-relaxed text-muted">{intro}</div>}
+          <form onSubmit={handle} className="mt-8 grid gap-5" noValidate>
+            {fields.map((f) => (
+              <label key={f.name} className="grid gap-1.5">
+                <span className="text-[13px] font-medium">{f.label}</span>
+                <input
+                  name={f.name}
+                  type={f.type}
+                  autoComplete={f.autoComplete}
+                  defaultValue={f.defaultValue}
+                  required
+                  aria-invalid={error ? true : undefined}
+                  className={`${inputCls} min-h-11`}
+                />
+                {f.hint && <span className="text-xs text-muted">{f.hint}</span>}
+              </label>
+            ))}
+            {error && (
+              <p role="alert" className="flex items-start gap-2 text-sm text-crit">
+                <Icon name="alert" size={17} className="mt-px" />
+                {error}
+              </p>
+            )}
+            <button type="submit" disabled={busy} className={`${btnCls} mt-1 min-h-11 w-full`}>
+              {busy ? "Working…" : submit}
+            </button>
+          </form>
+        </div>
       </main>
     </div>
   );

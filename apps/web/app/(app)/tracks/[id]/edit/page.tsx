@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { TrackEditor } from "@/components/editor/TrackEditor";
-import { PageHead } from "@/components/ui";
+import { Back, PageHead } from "@/components/ui";
 import { getTrackFull, retimeInfo, suggestPoints } from "@/lib/tracks";
 
 /** The timing editor: start/finish, splits, radius and direction for each. */
@@ -11,7 +11,7 @@ export default async function EditTiming({ params }: { params: Promise<{ id: str
   const info = retimeInfo(id);
   return (
     <>
-      <PageHead eyebrow={<a href={`/tracks/${id}`}>← {t.name}</a>} title="Edit timing" />
+      <PageHead eyebrow={<Back href={`/tracks/${id}`}>{t.name}</Back>} title="Edit timing" />
       <TrackEditor
         track={t}
         sessions={info.sessions}

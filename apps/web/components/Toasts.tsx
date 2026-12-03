@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/ui";
 
 /**
  * Toasts for saves, queued jobs and errors. Anything can raise one with
@@ -59,26 +60,27 @@ export function Toasts() {
   const item = (t: Toast) => (
     <div
       key={t.id}
-      className={`pointer-events-auto flex items-start gap-3 rounded-xl border bg-panel px-4 py-3 text-sm shadow-[0_8px_30px_-12px_rgba(0,0,0,0.6)] ${
-        t.kind === "error" ? "border-crit/70" : "border-line-strong"
-      }`}
+      className="pointer-events-auto flex items-start gap-3 rounded-lg border border-line-strong bg-panel py-3 pl-3.5 pr-2 text-sm text-fg shadow-[0_10px_30px_-12px_rgba(0,0,0,0.55)]"
     >
-      <span aria-hidden className={`mt-1.5 h-3 w-1.5 shrink-0 -skew-x-12 ${t.kind === "error" ? "bg-crit" : "bg-accent"}`} />
-      <span className="min-w-0 flex-1 leading-snug">{t.text}</span>
+      <span className={`mt-px ${t.kind === "error" ? "text-crit" : "text-ok"}`}>
+        <Icon name={t.kind === "error" ? "alert" : "check"} size={18} />
+      </span>
+      <span className="min-w-0 flex-1 leading-snug">
+        <span className="sr-only">{t.kind === "error" ? "Error: " : ""}</span>
+        {t.text}
+      </span>
       <button
         type="button"
         aria-label="Close message"
         onClick={() => setItems((cur) => cur.filter((x) => x.id !== t.id))}
-        className="-my-1 -mr-2 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg"
+        className="-my-1.5 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg"
       >
-        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-          <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
+        <Icon name="x" size={16} />
       </button>
     </div>
   );
   return (
-    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[1000] grid gap-2 sm:left-auto sm:right-5 sm:bottom-5 sm:w-96">
+    <div className="pointer-events-none fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[1000] grid gap-2 sm:left-auto sm:right-6 sm:w-96 lg:bottom-6">
       <div role="alert" className="grid gap-2">
         {errors.map(item)}
       </div>

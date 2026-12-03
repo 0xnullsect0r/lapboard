@@ -9,11 +9,11 @@ export function LoginForm() {
   return (
     <AuthForm
       title="Sign in"
-      intro="Single-driver logbook. Credentials are set during first-run."
-      submit="SIGN IN"
+      intro="Your lap times, sectors and overlay videos. One driver, one account."
+      submit="Sign in"
       fields={[
-        { name: "email", label: "EMAIL", type: "email", autoComplete: "username" },
-        { name: "password", label: "PASSWORD", type: "password", autoComplete: "current-password" },
+        { name: "email", label: "Email", type: "email", autoComplete: "username" },
+        { name: "password", label: "Password", type: "password", autoComplete: "current-password" },
       ]}
       onSubmit={async (v) => {
         const { ok, data } = await postJson("/api/auth/login", { email: v.email, password: v.password });

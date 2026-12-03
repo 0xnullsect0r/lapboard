@@ -2,20 +2,19 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Icon, Wordmark } from "@/components/ui";
 
-function NavLink({ href, label }: { href: string; label: string }) {
+const NAV = [
+  { href: "/", label: "Board", icon: "board" },
+  { href: "/tracks", label: "Tracks", icon: "tracks" },
+  { href: "/sessions", label: "Sessions", icon: "sessions" },
+  { href: "/upload", label: "Upload", icon: "upload" },
+  { href: "/settings", label: "Settings", icon: "settings" },
+] as const;
+
+function useActive() {
   const path = usePathname();
-  const active = href === "/" ? path === "/" : path.startsWith(href);
-  return (
-    <a
-      href={href}
-      className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 font-display text-[13px] font-bold italic uppercase tracking-[0.1em] transition-colors ${
-        active ? "bg-accent text-accent-ink" : "text-muted hover:bg-panel-2 hover:text-fg"
-      }`}
-    >
-      {label}
-    </a>
-  );
+  return (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 }
 
 /** Polls the job queue so a render in progress shows up on every page. */
@@ -40,74 +39,132 @@ function QueueTick() {
   const queued = jobs?.filter((j) => j.status === "queued").length ?? 0;
   if (!jobs || (!running && !queued))
     return (
-      <span className="flex items-center gap-2 text-dim">
-        <span className="size-1.5 rounded-full bg-dim" />
-        IDLE
+      <span className="flex items-center gap-2 text-xs text-muted">
+        <span aria-hidden className="size-1.5 rounded-full bg-dim" />
+        Worker idle
       </span>
     );
   return (
-    <span className="flex items-center gap-2" title={running ? `${running.kind} · ${running.title}` : undefined}>
-      <span className="tick-live size-2 bg-accent" />
-      {running ? `${running.kind === "render" ? "RENDERING" : "ANALYZING"} ${Math.round(running.progress * 100)}%` : "QUEUED"}
-      {queued > 0 && running ? <span className="text-dim">+{queued}</span> : null}
+    <span className="flex min-w-0 items-center gap-2 text-xs text-fg" title={running ? `${running.kind} · ${running.title}` : undefined}>
+      <span aria-hidden className="tick-live size-1.5 shrink-0 bg-accent" />
+      <span className="truncate">
+        {running ? `${running.kind === "render" ? "Rendering" : "Analysing"} ${Math.round(running.progress * 100)}%` : `${queued} queued`}
+        {queued > 0 && running ? <span className="text-muted"> · {queued} queued</span> : null}
+      </span>
     </span>
   );
 }
 
-/** Two skewed bars: a cyan lap and a white sector. */
-export function Logo({ size = 26 }: { size?: number }) {
+function TrackSwitch({ tracks, current }: { tracks: { id: number; name: string }[]; current: number | null }) {
+  if (tracks.length < 2) return null;
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <path d="M7 4h7l-5 24H2z" fill="var(--accent)" />
-      <path d="M18 4h7l-5 24h-7z" fill="var(--fg)" opacity="0.9" />
-      <path d="M28 18h3l-2 10h-3z" fill="var(--pb)" />
-    </svg>
+    <label className="grid gap-1.5">
+      <span className="label">Jump to track</span>
+      <select
+        defaultValue={current ?? ""}
+        onChange={(e) => (window.location.href = `/tracks/${e.target.value}`)}
+        className="min-h-9 w-full rounded-md border border-line-strong bg-bg px-2.5 text-sm text-fg hover:border-dim"
+      >
+        {tracks.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
-export function TopBar({ tracks, current }: { tracks: { id: number; name: string }[]; current: number | null }) {
+function LogOut({ compact = false }: { compact?: boolean }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur">
-     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-xs sm:px-6">
-      <a href="/" className="flex items-center gap-2.5" aria-label="Lapboard home">
-        <Logo />
-        <span className="font-display text-xl font-extrabold italic tracking-tight text-fg">
-          LAP<span className="text-accent">BOARD</span>
-        </span>
-      </a>
-      <nav aria-label="Main" className="order-last -mx-4 flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-0.5 sm:order-none sm:mx-0 sm:w-auto sm:px-0">
-        <NavLink href="/" label="BOARD" />
-        <NavLink href="/tracks" label="TRACKS" />
-        <NavLink href="/sessions" label="SESSIONS" />
-        <NavLink href="/upload" label="UPLOAD" />
-        <NavLink href="/settings" label="SETTINGS" />
-      </nav>
-      <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-1 font-display text-[13px] font-semibold uppercase tracking-wider text-muted">
-        {tracks.length > 1 && (
-          <label className="flex items-center gap-2">
-            <span className="sr-only">Track</span>
-            <select
-              defaultValue={current ?? ""}
-              onChange={(e) => (window.location.href = `/tracks/${e.target.value}`)}
-              className="rounded-full border border-line-strong bg-panel px-3 py-1.5 font-display text-xs font-semibold uppercase tracking-wider text-fg"
+    <form action="/api/auth/logout" method="post">
+      <button
+        type="submit"
+        aria-label={compact ? "Log out" : undefined}
+        className={`flex min-h-9 items-center gap-2.5 rounded-md text-sm text-muted transition-colors hover:bg-panel-2 hover:text-fg ${compact ? "min-w-9 justify-center" : "w-full px-2.5"}`}
+      >
+        <Icon name="logout" size={17} />
+        {!compact && "Log out"}
+      </button>
+    </form>
+  );
+}
+
+/**
+ * Navigation. Desktop: a left rail (sections, track switch, worker status, log out).
+ * Phone: a slim top bar and a five-item tab bar at the bottom, in thumb reach.
+ */
+export function TopBar({ tracks, current }: { tracks: { id: number; name: string }[]; current: number | null }) {
+  const active = useActive();
+  return (
+    <>
+      {/* desktop rail */}
+      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-line bg-bg px-3 py-5 lg:flex">
+        <a href="/" className="mb-7 flex min-h-9 items-center rounded-md px-2.5" aria-label="Lapboard home">
+          <Wordmark />
+        </a>
+        <nav aria-label="Main" className="grid gap-0.5">
+          {NAV.map((n) => {
+            const on = active(n.href);
+            return (
+              <a
+                key={n.href}
+                href={n.href}
+                aria-current={on ? "page" : undefined}
+                className={`relative flex min-h-9 items-center gap-3 rounded-md px-2.5 text-sm transition-colors ${
+                  on ? "bg-panel-2 font-medium text-fg" : "text-muted hover:bg-panel-2/60 hover:text-fg"
+                }`}
+              >
+                {on && <span aria-hidden className="absolute inset-y-2 -left-3 w-[3px] rounded-r bg-accent" />}
+                <Icon name={n.icon} size={17} className={on ? "text-accent" : ""} />
+                {n.label}
+              </a>
+            );
+          })}
+        </nav>
+        <div className="mt-6 px-2.5">
+          <TrackSwitch tracks={tracks} current={current} />
+        </div>
+        <div className="mt-auto grid gap-3 border-t border-line pt-4">
+          <div className="px-2.5">
+            <QueueTick />
+          </div>
+          <LogOut />
+        </div>
+      </aside>
+
+      {/* phone top bar */}
+      <header className="sticky top-0 z-30 flex h-13 items-center gap-3 border-b border-line bg-bg/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
+        <a href="/" aria-label="Lapboard home" className="flex min-h-9 items-center">
+          <Wordmark />
+        </a>
+        <div className="ml-auto flex min-w-0 items-center gap-2">
+          <QueueTick />
+          <LogOut compact />
+        </div>
+      </header>
+
+      {/* phone tab bar */}
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      >
+        {NAV.map((n) => {
+          const on = active(n.href);
+          return (
+            <a
+              key={n.href}
+              href={n.href}
+              aria-current={on ? "page" : undefined}
+              className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium ${on ? "text-fg" : "text-muted"}`}
             >
-              {tracks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <QueueTick />
-        <form action="/api/auth/logout" method="post">
-          <button type="submit" className="font-display font-semibold uppercase tracking-widest text-muted hover:text-crit">
-            Log out
-          </button>
-        </form>
-      </div>
-     </div>
-     <div className="checker" />
-    </header>
+              {on && <span aria-hidden className="absolute inset-x-5 top-0 h-[2px] rounded-b bg-accent" />}
+              <Icon name={n.icon} size={20} className={on ? "text-accent" : ""} />
+              {n.label}
+            </a>
+          );
+        })}
+      </nav>
+    </>
   );
 }

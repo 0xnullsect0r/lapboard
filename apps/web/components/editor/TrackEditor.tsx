@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { postJson } from "@/components/AuthForm";
-import { btnCls, btnDanger, btnGhost, inputCls } from "@/components/forms";
+import { btnActive, btnCls, btnDanger, btnGhost, inputCls } from "@/components/forms";
+import { Icon } from "@/components/ui";
 import { toast, toastNext } from "@/components/Toasts";
 import { parseCoords } from "@/lib/coords";
 import { fmtLap } from "@/lib/sectors";
@@ -24,7 +25,7 @@ import type { MapPoint } from "./EditorMap";
 
 const EditorMap = dynamic(() => import("./EditorMap"), {
   ssr: false,
-  loading: () => <div className="grid h-full place-items-center rounded-[14px] border border-line bg-panel-2 text-xs text-muted">Loading the map…</div>,
+  loading: () => <div className="grid h-full place-items-center rounded-lg border border-line bg-panel-2 text-sm text-muted">Loading the map…</div>,
 });
 
 /* ---------------------------------------------------------------- state */
@@ -72,7 +73,7 @@ const isEmpty = (s: State) => !s.finish && !s.splits.length && (s.mode === "circ
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl border border-line-strong bg-bg p-1">
+    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-md border border-line-strong bg-bg p-[3px]">
       {options.map((o) => (
         <button
           key={o.v}
@@ -80,8 +81,8 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
           role="radio"
           aria-checked={value === o.v}
           onClick={() => onChange(o.v)}
-          className={`min-h-10 rounded-lg px-3 font-display text-xs font-bold uppercase italic tracking-[0.12em] transition-colors ${
-            value === o.v ? "bg-accent text-accent-ink" : "text-muted hover:bg-panel-2 hover:text-fg"
+          className={`min-h-9 rounded-[5px] px-3 text-sm transition-colors ${
+            value === o.v ? "bg-panel-2 font-medium text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]" : "text-muted hover:text-fg"
           }`}
         >
           {o.label}
@@ -172,10 +173,10 @@ function NumField({
           className={`${inputCls} font-mono ${err ? "border-crit focus:border-crit" : ""}`}
           step={step}
         />
-        {suffix && <span className="text-xs text-muted">{suffix}</span>}
+        {suffix && <span className="text-[13px] text-muted">{suffix}</span>}
       </div>
       {err && (
-        <span id={`${id}-err`} className="text-[11px] text-crit">
+        <span id={`${id}-err`} className="text-xs text-crit">
           {err}
         </span>
       )}
@@ -465,9 +466,9 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
   const selName = list.find((x) => x.key === selected)?.name;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
+    <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       {/* map column */}
-      <div className="grid content-start gap-3 lg:sticky lg:top-24 lg:self-start">
+      <div className="grid content-start gap-3 lg:sticky lg:top-6 lg:self-start">
         <div className="flex flex-wrap items-start gap-2">
           <form onSubmit={goTo} className="grid min-w-0 flex-1 basis-72 gap-1" role="search">
             <label htmlFor="goto" className="sr-only">
@@ -481,26 +482,27 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
                 placeholder="Go to coordinates or place"
                 aria-describedby={searchErr ? "goto-err" : undefined}
                 aria-invalid={!!searchErr}
-                className={`${inputCls} min-h-10 font-mono`}
+                className={`${inputCls} font-mono`}
               />
-              <button type="submit" className={`${btnGhost} min-h-10 shrink-0`}>
+              <button type="submit" className={`${btnGhost} shrink-0`}>
                 Go
               </button>
             </div>
             {searchErr && (
-              <span id="goto-err" className="text-[11px] text-crit">
+              <span id="goto-err" className="text-xs text-crit">
                 {searchErr}
               </span>
             )}
           </form>
           <span title={geo === "denied" ? "Location is blocked for this site in the browser" : undefined}>
-            <button type="button" onClick={useLocation} disabled={geo === "denied" || geo === "busy"} className={`${btnGhost} min-h-10`}>
+            <button type="button" onClick={useLocation} disabled={geo === "denied" || geo === "busy"} className={btnGhost}>
+              <Icon name="locate" size={16} />
               {geo === "busy" ? "Locating…" : "Use my location"}
             </button>
           </span>
         </div>
-        <p aria-live="polite" className={`flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs ${place ? "border-accent bg-accent-soft text-fg" : "border-line text-muted"}`}>
-          <span aria-hidden className={`h-3 w-1.5 shrink-0 -skew-x-12 ${place ? "bg-accent" : "bg-line-strong"}`} />
+        <p aria-live="polite" className={`flex min-h-9 items-center gap-2.5 rounded-md border px-3 text-[13px] ${place ? "border-accent bg-accent-soft text-fg" : "border-line bg-panel text-muted"}`}>
+          <span aria-hidden className={`size-2 shrink-0 rounded-full ${place ? "tick-live bg-accent" : "bg-dim"}`} />
           {place ? (
             <span>
               {placeHint[place]}
@@ -512,7 +514,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
             <span>Choose what to place, or select a point on the map.</span>
           )}
         </p>
-        <div className="relative h-[60vh] min-h-80 lg:h-[calc(100dvh-14rem)]">
+        <div className="relative h-[60vh] min-h-80 lg:h-[calc(100dvh-13rem)]">
           <EditorMap
             points={mapPoints}
             selected={selected}
@@ -529,17 +531,17 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
             }}
           />
         </div>
-        <p className="text-[11px] leading-relaxed text-muted">
+        <p className="text-xs leading-relaxed text-muted">
           {lines.length ? `Cyan lines: your last ${lines.length} ${lines.length === 1 ? "drive" : "drives"} here, newest brightest. ` : isNew ? "Your driving shows here once the track has sessions. " : ""}
           Drag a point to move it, or select it and use the inputs. Arrow keys pan the map, + and − zoom.
         </p>
       </div>
 
       {/* inspector */}
-      <div className="grid content-start gap-5">
-        <section className="panel grid gap-4 p-5">
+      <div className="grid content-start gap-4">
+        <section className="panel grid gap-4 p-4">
           <div className="grid gap-1.5">
-            <label htmlFor="track-name" className="label">
+            <label htmlFor="track-name" className="text-[13px] font-medium">
               Track name
             </label>
             <input
@@ -553,20 +555,20 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
               className={`${inputCls} ${nameErr ? "border-crit" : ""}`}
             />
             {nameErr && (
-              <span id="track-name-err" className="text-[11px] text-crit">
+              <span id="track-name-err" className="text-xs text-crit">
                 {nameErr}
               </span>
             )}
           </div>
           <details className="group" open={!!notes && isNew}>
-            <summary className="label cursor-pointer select-none py-1 hover:text-fg">Notes</summary>
+            <summary className="min-h-6 cursor-pointer select-none text-[13px] font-medium text-muted hover:text-fg">Notes</summary>
             <label htmlFor="track-notes" className="sr-only">
               Notes
             </label>
             <textarea id="track-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={`${inputCls} mt-2`} />
           </details>
           <div className="grid gap-1.5">
-            <span className="label">Mode</span>
+            <span className="text-[13px] font-medium">Mode</span>
             <Seg
               label="Mode"
               value={st.mode}
@@ -578,8 +580,8 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
             />
           </div>
           <div className="grid gap-1.5">
-            <span className="label">Place</span>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+            <span className="text-[13px] font-medium">Place on the map</span>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-2">
               {(st.mode === "segment"
                 ? ([
                     ["start", st.start ? "Move start" : "Place start"],
@@ -587,11 +589,11 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
                   ] as const)
                 : ([["finish", st.finish ? "Move start/finish" : "Place start/finish"]] as const)
               ).map(([k, label]) => (
-                <button key={k} type="button" aria-pressed={place === k} onClick={() => setPlace(place === k ? null : k)} className={`${place === k ? btnActive : btnGhost} min-h-10`}>
+                <button key={k} type="button" aria-pressed={place === k} onClick={() => setPlace(place === k ? null : k)} className={`${place === k ? btnActive : btnGhost} whitespace-normal py-1.5 text-center leading-tight`}>
                   {label}
                 </button>
               ))}
-              <button type="button" aria-pressed={place === "split"} onClick={() => setPlace(place === "split" ? null : "split")} className={`${place === "split" ? btnActive : btnGhost} min-h-10`}>
+              <button type="button" aria-pressed={place === "split"} onClick={() => setPlace(place === "split" ? null : "split")} className={`${place === "split" ? btnActive : btnGhost} whitespace-normal py-1.5 text-center leading-tight`}>
                 Add split
               </button>
               <button
@@ -600,7 +602,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
                 disabled={!selected}
                 title={selected ? undefined : "Select a point first"}
                 onClick={() => setPlace(place === "move" ? null : "move")}
-                className={`${place === "move" ? btnActive : btnGhost} min-h-10`}
+                className={`${place === "move" ? btnActive : btnGhost} whitespace-normal py-1.5 text-center leading-tight`}
               >
                 Move selected
               </button>
@@ -613,23 +615,23 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
             </label>
           )}
           {canSuggest && !track?.definition && (
-            <button type="button" onClick={suggest} className={`${btnGhost} min-h-10 justify-self-start`}>
+            <button type="button" onClick={suggest} className={`${btnGhost} justify-self-start`}>
               Start from TrackAddict&apos;s points
             </button>
           )}
         </section>
 
         <section className="panel overflow-hidden" aria-labelledby="pts-title">
-          <div className="flex items-center justify-between border-b border-line px-5 py-3">
-            <h2 id="pts-title" className="tag">
+          <div className="flex items-baseline justify-between border-b border-line px-4 py-3">
+            <h2 id="pts-title" className="text-[15px] font-semibold">
               Timing points
             </h2>
-            <span className="text-xs text-muted">
+            <span className="text-xs text-muted tnum">
               Sectors: {isEmpty(st) ? "—" : sectors}
             </span>
           </div>
           {list.length === 0 ? (
-            <p className="m-5 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-muted">
+            <p className="px-4 py-5 text-sm leading-relaxed text-muted">
               {st.mode === "segment" ? "Place the start, then the finish." : "Place the start/finish line first, then add splits in driving order."}
               {!isNew && " With no points, sessions keep TrackAddict's timing."}
             </p>
@@ -659,10 +661,12 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
             </ol>
           )}
           {warnings.length > 0 && (
-            <ul className="grid gap-1.5 border-t border-line px-5 py-3 text-xs" aria-live="polite">
+            <ul className="grid gap-2 border-t border-line px-4 py-3 text-[13px]" aria-live="polite">
               {warnings.map((w) => (
                 <li key={w.text} className={`flex gap-2 ${w.level === "error" ? "text-crit" : "text-slow"}`}>
-                  <span aria-hidden className="mt-1 h-2.5 w-1 shrink-0 -skew-x-12 bg-current" />
+                  <span className="mt-px">
+                    <Icon name="alert" size={15} />
+                  </span>
                   <span>
                     <span className="sr-only">{w.level === "error" ? "Must fix: " : "Warning: "}</span>
                     {w.text}
@@ -673,11 +677,12 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
           )}
         </section>
 
-        <section className="panel p-5" aria-labelledby="pv-title">
-          <h2 id="pv-title" className="label">
-            Preview (approximate; saving re-times exactly)
+        <section className="panel p-4" aria-labelledby="pv-title">
+          <h2 id="pv-title" className="text-[15px] font-semibold">
+            Preview
           </h2>
-          <div className="mt-2 text-sm" aria-live="polite">
+          <p className="text-xs text-muted">Approximate, from your newest drive. Saving re-times exactly.</p>
+          <div className="mt-3 text-sm" aria-live="polite">
             {!newest ? (
               <span className="text-muted">{isNew ? "The preview needs a session on this track." : "No driving on this track to preview with yet."}</span>
             ) : !preview ? (
@@ -688,7 +693,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
               <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 {preview.laps.map((l) => (
                   <span key={l.num} className="whitespace-nowrap">
-                    <span className="label mr-1.5">
+                    <span className="mr-1.5 text-xs text-muted">
                       {st.mode === "segment" ? "Run" : "Lap"} {l.num}
                     </span>
                     <span className="timing text-xl">{fmtLap(l.time, 1)}</span>
@@ -708,8 +713,8 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
               {saveErr}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" disabled={busy} onClick={() => save(false)} className={btnCls}>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={busy} onClick={() => save(false)} className={!isNew && sessions > 0 ? btnGhost : btnCls}>
               {busy ? "Saving…" : isNew ? "Create track" : "Save"}
             </button>
             {!isNew && sessions > 0 && (
@@ -733,26 +738,31 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
                 dirtyRef.current = false;
                 window.location.href = backHref;
               }}
-              className={`${btnGhost} min-h-10`}
+              className="inline-flex min-h-9 items-center px-2 text-sm text-muted hover:text-fg"
             >
               Cancel
             </button>
-            {dirty && <span className="text-xs text-muted">Unsaved changes</span>}
+            {dirty && (
+              <span className="flex items-center gap-1.5 text-xs text-slow">
+                <span aria-hidden className="size-1.5 rounded-full bg-slow" />
+                Unsaved changes
+              </span>
+            )}
           </div>
         </div>
       </div>
 
-      <dialog ref={dialog} className="lb-dialog m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-line-strong bg-panel p-0 text-fg" aria-labelledby="rt-title">
+      <dialog ref={dialog} className="lb-dialog m-auto w-[min(30rem,calc(100vw-2rem))] rounded-lg border border-line-strong bg-panel p-0 text-fg shadow-[0_20px_60px_-20px_rgba(0,0,0,0.6)]" aria-labelledby="rt-title">
         <form
           method="dialog"
-          className="grid gap-4 p-6"
+          className="grid gap-4 p-5 sm:p-6"
           onSubmit={(e) => {
             e.preventDefault();
             dialog.current?.close();
             save(true);
           }}
         >
-          <h2 id="rt-title" className="font-display text-2xl font-extrabold uppercase italic">
+          <h2 id="rt-title" className="text-lg font-semibold">
             Re-time {sessions} {sessions === 1 ? "session" : "sessions"}?
           </h2>
           <p className="text-sm text-muted">Lap times and sector colours update. Sessions timed with older points keep their own laps until this finishes.</p>
@@ -764,8 +774,8 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
               </span>
             </label>
           )}
-          <div className="flex flex-wrap justify-end gap-3">
-            <button type="button" className={`${btnGhost} min-h-10`} onClick={() => dialog.current?.close()}>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button type="button" className={btnGhost} onClick={() => dialog.current?.close()}>
               Back
             </button>
             <button type="submit" className={btnCls} autoFocus>
@@ -780,8 +790,6 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
 
 const inputNarrow = inputCls.replace("w-full ", "");
 
-const btnActive =
-  "rounded-lg border border-accent bg-accent-soft px-3 py-1.5 font-display text-xs font-semibold uppercase tracking-[0.12em] text-accent disabled:opacity-50";
 
 /* ---------------------------------------------------------------- one point in the list */
 
@@ -811,15 +819,15 @@ function PointRow({
   const id = `pt-${key}`;
   const dir = p.heading == null ? "any direction" : `heading ${Math.round(p.heading)}°${p.src === "auto" ? " (from your driving)" : ""}`;
   return (
-    <li className={selected ? "bg-accent-soft/40" : ""}>
-      <div className="flex items-center gap-3 px-5 py-3">
+    <li className={selected ? "bg-panel-2/60" : ""}>
+      <div className={`flex items-center gap-3 border-l-2 py-2.5 pl-3.5 pr-4 ${selected ? "border-accent" : "border-transparent"}`}>
         <Badge kind={item.kind} label={item.short} />
         <button type="button" onClick={onSelect} aria-expanded={selected} aria-controls={`${id}-body`} className="min-w-0 flex-1 text-left">
-          <span className="block font-display text-sm font-bold uppercase italic tracking-wide">{name}</span>
-          <span className="block truncate font-mono text-[11px] text-muted">
+          <span className="block text-sm font-semibold">{name}</span>
+          <span className="block truncate font-mono text-xs text-muted">
             {p.lat.toFixed(6)}, {p.lon.toFixed(6)}
           </span>
-          <span className="block text-[11px] text-muted">
+          <span className="block text-xs text-muted">
             r {Math.round(p.radius)} m · {dir}
           </span>
         </button>
@@ -837,7 +845,7 @@ function PointRow({
         </div>
       </div>
       {selected && (
-        <div id={`${id}-body`} className="grid gap-4 px-5 pb-5">
+        <div id={`${id}-body`} className="grid gap-4 border-l-2 border-accent pb-5 pl-3.5 pr-4 pt-1">
           <div className="grid grid-cols-2 gap-3">
             <NumField id={`${id}-lat`} label="Latitude" value={+p.lat.toFixed(7)} min={-90} max={90} step={0.000001} onCommit={(v) => onChange((q) => ({ ...q, lat: v, heading: q.src === "auto" ? autoHeading(lines, v, q.lon) : q.heading }))} />
             <NumField id={`${id}-lon`} label="Longitude" value={+p.lon.toFixed(7)} min={-180} max={180} step={0.000001} onCommit={(v) => onChange((q) => ({ ...q, lon: v, heading: q.src === "auto" ? autoHeading(lines, q.lat, v) : q.heading }))} />
@@ -855,7 +863,7 @@ function PointRow({
                 step={1}
                 value={Math.min(100, p.radius)}
                 onChange={(e) => onChange((q) => ({ ...q, radius: Number(e.target.value) }))}
-                className="h-10 min-w-0 flex-1 accent-[var(--accent)]"
+                className="h-9 min-w-0 flex-1 accent-[var(--accent)]"
               />
               <input
                 type="number"
@@ -869,7 +877,7 @@ function PointRow({
                 }}
                 className={`${inputNarrow} w-20 font-mono`}
               />
-              <span className="text-xs text-muted">m</span>
+              <span className="text-[13px] text-muted">m</span>
             </div>
           </div>
           <fieldset className="grid gap-2">
@@ -907,12 +915,12 @@ function PointRow({
                     />
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
                   <button
                     type="button"
                     disabled={auto == null}
                     onClick={() => onChange((q) => ({ ...q, heading: auto, src: "auto" }))}
-                    className={`${btnGhost} min-h-8`}
+                    className={`${btnGhost} min-h-8 px-2.5 text-[13px]`}
                     title={auto == null ? "None of your recent driving passes within 25 m" : undefined}
                   >
                     Use my driving
@@ -923,7 +931,7 @@ function PointRow({
             </div>
           </fieldset>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onDelete} className={`${btnDanger} min-h-10`}>
+            <button type="button" onClick={onDelete} className={btnDanger}>
               {armed ? "Click again to delete" : `Delete ${name.toLowerCase()}`}
             </button>
           </div>
@@ -953,7 +961,7 @@ function Badge({ kind, label }: { kind: MapPoint["kind"]; label: string }) {
 
 function IconBtn({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className="grid size-10 place-items-center rounded-lg border border-line-strong text-muted hover:border-accent hover:text-accent disabled:opacity-30">
+    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className="grid size-9 place-items-center rounded-md border border-line-strong text-muted transition-colors hover:border-dim hover:bg-panel-2 hover:text-fg disabled:cursor-not-allowed disabled:opacity-35">
       <svg width="18" height="18" viewBox="0 0 20 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         {children}
       </svg>
