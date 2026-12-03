@@ -1,4 +1,6 @@
+import { ModeTag } from "@/components/ModeTag";
 import { STATUS_LABEL, Status, VIDEO_LABEL, statusTone, videoTone } from "@/components/ui";
+import { isTimed } from "@/lib/modes";
 import { getSettings } from "@/lib/db";
 import type { SessionRow } from "@/lib/data";
 import { fmtDate, fmtDuration } from "@/lib/format";
@@ -25,6 +27,8 @@ export function SessionList({ sessions, showTrack = false }: { sessions: Session
         {sessions.map((x) => {
           const when = x.started_at ?? x.created_at;
           const failed = x.status !== "ready";
+          const timed = isTimed(x.mode);
+          const lapWord = x.mode === "segment" ? "run" : "lap";
           return (
             <tr key={x.id} className="relative">
               <td className="py-2.5">
@@ -32,14 +36,16 @@ export function SessionList({ sessions, showTrack = false }: { sessions: Session
                   {fmtDate(when, s.timezone)}
                   <span className="font-normal text-muted"> · {fmtDate(when, s.timezone, { hour: "numeric", minute: "2-digit" })}</span>
                 </a>
+                {x.mode !== "circuit" && <ModeTag mode={x.mode} className="ml-2" />}
                 <div className="mt-0.5 text-xs text-muted md:hidden">
                   {showTrack && x.track ? `${x.track} · ` : ""}
-                  {x.laps_done} {x.laps_done === 1 ? "lap" : "laps"} · {fmtDuration(x.duration_s)}
+                  {timed ? `${x.laps_done} ${x.laps_done === 1 ? lapWord : `${lapWord}s`} · ` : ""}
+                  {fmtDuration(x.duration_s)}
                   {failed ? ` · ${STATUS_LABEL[x.status] ?? x.status}` : x.video_status === "ready" ? " · video" : ""}
                 </div>
               </td>
               {showTrack && <td className="hidden max-w-48 truncate text-muted md:table-cell">{x.track ?? "Unassigned"}</td>}
-              <td className="hidden num timing text-[14px] sm:table-cell">{x.laps_done}</td>
+              <td className={`hidden num timing text-[14px] sm:table-cell ${timed ? "" : "text-muted"}`}>{timed ? x.laps_done : "—"}</td>
               <td className="hidden num timing text-[14px] text-muted md:table-cell">{fmtDuration(x.duration_s)}</td>
               <td className="hidden max-w-48 truncate text-muted lg:table-cell">{x.car ?? "—"}</td>
               <td className="num timing text-[17px]">{fmtLap(x.best_lap_s)}</td>

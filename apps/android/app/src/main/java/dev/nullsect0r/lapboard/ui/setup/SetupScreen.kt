@@ -131,6 +131,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     var stab by rememberSaveable { mutableStateOf(prefs.stabilization) }
     var audio by rememberSaveable { mutableStateOf(prefs.audio) }
     var tick by remember { mutableIntStateOf(0) }
+    var armed by rememberSaveable { mutableStateOf(false) } // auto start (AutoStartArm.kt)
 
     val tracks by repo.tracks().collectAsState(emptyList())
     val sessions by repo.sessions().collectAsState(emptyList())
@@ -199,6 +200,11 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
         onStart()
     }
 
+    // Auto start: the button arms; the watcher starts recording at 10 mph.
+    val autoStart = prefs.autoStart && dev.nullsect0r.lapboard.recorder.AutoStartDetector.applies(mode)
+    LaunchedEffect(autoStart) { if (!autoStart) armed = false }
+    AutoStartWatcher(controller, armed) { config() != null && run { armed = false; start(); true } }
+
     // Volume-up starts through the recorder; follow it to the recording screen.
     AppEvents.setupConfig = { config() }
     DisposableEffect(Unit) { onDispose { AppEvents.setupConfig = { null } } }
@@ -256,7 +262,9 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
         Column {
             // A plain lambda, not ::start: a bound reference kept a stale copy from
             // before tracks loaded and started recordings with no track (integration fix).
-            PrimaryButton(blocker ?: "Start ${modeName.lowercase()}", { start() }, Modifier.fillMaxWidth(), enabled = blocker == null, height = 56.dp, large = true, icon = if (blocker == null) LbIcons.Record else null)
+            if (armed) ArmedBar(prefs.units, recState.gps.lastFix?.speedMps?.takeIf { recState.gps.hasFix }) { armed = false }
+            else if (autoStart) PrimaryButton(blocker ?: "Arm: start at ${autoStartSpeedText(prefs.units)}", { armed = true }, Modifier.fillMaxWidth(), enabled = blocker == null, height = 56.dp, large = true, icon = if (blocker == null) LbIcons.Record else null)
+            else PrimaryButton(blocker ?: "Start ${modeName.lowercase()}", { start() }, Modifier.fillMaxWidth(), enabled = blocker == null, height = 56.dp, large = true, icon = if (blocker == null) LbIcons.Record else null)
             val hint = when {
                 controller == null -> "The recorder isn't in this build yet (${RecorderAccess.error ?: "not available"})."
                 prefs.volumeKeys -> "Volume up also starts and stops recording."

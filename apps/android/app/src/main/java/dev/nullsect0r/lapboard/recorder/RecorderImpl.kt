@@ -114,6 +114,11 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         var lastSecond = 0L
         var lastMeta = 0L
         var stopping = false
+        // Phase 5: alerts, auto stop, heat (see Alerts.kt, AutoStartStop.kt, Heat.kt)
+        var alerts: Alerts? = null
+        var autoStop: AutoStopRule? = null
+        var video4k = config.video.resolution == VideoResolution.P2160
+        var heatStopped = false
     }
 
     private class PendingRow(val tNanos: Long, val fix: Fix?, val accel: Triple<Float, Float, Float>?, val brake: Boolean,
@@ -188,6 +193,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             }
             sensors.onSample = if (ss.drag != null || ss.trail != null) { t, ax, ay, az, lx, ly, lz -> onSample(t, ax, ay, az, lx, ly, lz) } else null
             writeMeta(ss, recording = true)
+            openPhase5(ss)
 
             // Foreground service first: it must be running before camera/location in the background.
             val types = RecordingService.Types(video = config.video.enabled, audio = config.video.enabled && config.video.audio)
@@ -221,6 +227,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         h.removeCallbacks(tick)
         sensors.stop()
         sensors.onSample = null
+        ss?.alerts?.shutdown()
         if (ss != null) {
             runCatching { ss.writer.close() }
             if (ss.videoOn) camera.stop()
@@ -240,6 +247,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         h.removeCallbacks(tick)
         sensors.stop()
         sensors.onSample = null
+        ss.alerts?.shutdown()
         drain(Long.MAX_VALUE, ss)
         runCatching { ss.writer.flush(); ss.writer.close() }
         val end = SystemClock.elapsedRealtimeNanos()
@@ -348,7 +356,15 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         }
         ss.drag?.let { d ->
             val evs = runCatching { d.onFix(fix) }.getOrElse { Log.w(TAG, "drag", it); emptyList() }
-            evs.forEach { ss.dragEvents += now to it }
+            evs.forEach { e ->
+                ss.dragEvents += now to e
+                // Phase 5 alerts: a beep (and the time, if spoken) per distance split and at 0-60
+                when (e) {
+                    is DragEvent.Split -> Alerts.dragSplit(e.key, e.timeS, e.speedMps)
+                    is DragEvent.SpeedSplit -> if (e.key == "0-60mph") Alerts.dragSplit(e.key, e.timeS, null)
+                    else -> Unit
+                }
+            }
             while (ss.dragEvents.size > 20) ss.dragEvents.removeAt(0)
         }
         ss.trail?.let { runCatching { it.onFix(fix) } }
@@ -358,6 +374,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                 drag = ss.drag?.let { d -> DragLive(d.state, d.runs, ss.dragEvents.toList()) },
                 trail = ss.trail?.let { tr -> TrailLive(tr.state) } ?: it.trail)
         }
+        if (ss.autoStop?.onFix(fix, ss.definition?.finish) == true) autoStopNow(ss)
     }
 
     /** Accelerometer samples (data thread) for the drag and trail engines. */
@@ -379,6 +396,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                 if (ss.best == null || done < ss.best!!) ss.best = done
             }
             ss.events += now to e
+            ss.alerts?.onEvent(e)
+            ss.autoStop?.onEvent(e)
         }
         while (ss.events.size > 20) ss.events.removeAt(0)
     }
@@ -417,9 +436,9 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
     private fun queueRow(ss: Session, tNanos: Long, fix: Fix?) {
         val live = ss.live
         val pred = live.predictedLapS
-        // Trail: the accel columns carry the level-mount gravity reading (TrailTracker.mountAccelG),
-        // zeros until the level is captured; the other modes write the car-frame G-forces.
-        val accel = ss.trail?.let { it.mountAccelG() ?: Triple(0f, 0f, 0f) } ?: sensors.accelG()
+        // Trail: the accel columns carry the phone-frame reading with gravity (TrailTracker.csvAccelG),
+        // which the worker's trail.py levels itself; the other modes write the car-frame G-forces.
+        val accel = ss.trail?.csvAccelG() ?: sensors.accelG()
         ss.pending += PendingRow(
             tNanos, fix, accel, sensors.braking(), sensors.pressurePsi(), sensors.pressureAltFt(),
             live.lap, live.sector, pred, if (pred != null && live.bestLapS != null) pred - live.bestLapS!! else null,
@@ -479,6 +498,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                         gps = if (stale) it.gps.copy(hasFix = false) else it.gps)
                 }
                 service?.update(elapsed, ss.live, ss.config.mode)
+                checkHeat(ss, thermal, elapsed)
                 if (now - ss.lastMeta > 10_000_000_000L) {
                     ss.lastMeta = now
                     runCatching { writeMeta(ss, recording = true) }
@@ -524,6 +544,41 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
     }
 
     override fun onFinalized() { h.post { finishSession() } }
+
+    // ---------------------------------------------------------------- Phase 5 hooks (data thread)
+
+    private fun openPhase5(ss: Session) {
+        ss.alerts = runCatching { Alerts.start(app) }.onFailure { Log.w(TAG, "alerts", it) }.getOrNull()
+        if (dev.nullsect0r.lapboard.Prefs(app).autoStop) ss.autoStop = AutoStopRule(ss.config.mode)
+    }
+
+    /** Auto stop fired: a plain note (not a warning) in the session, then a normal stop. */
+    private fun autoStopNow(ss: Session) {
+        Log.i(TAG, "auto stop")
+        ss.warnings += AutoStopRule.NOTE
+        _state.update { it.copy(warnings = ss.warnings.toList()) }
+        stop()
+    }
+
+    private fun checkHeat(ss: Session, thermal: Int, elapsedS: Double) {
+        if (ss.stopping) return
+        when (HeatPolicy.decide(thermal, ss.videoOn && !ss.heatStopped, ss.video4k)) {
+            HeatPolicy.Action.NONE -> Unit
+            HeatPolicy.Action.TO_1080P -> {
+                Log.w(TAG, "thermal $thermal: switching to 1080p")
+                ss.video4k = false
+                ss.warnings += HeatPolicy.switchedWarning(SessionStore.clock(elapsedS))
+                _state.update { it.copy(warnings = ss.warnings.toList()) }
+                camera.switchTo1080p()
+            }
+            HeatPolicy.Action.STOP_VIDEO -> {
+                Log.w(TAG, "thermal $thermal: stopping video")
+                ss.video4k = false
+                ss.heatStopped = true // onVideoStopped then adds "Video stopped at 12:31 (phone too hot)"
+                camera.stopVideo(HeatPolicy.STOP_REASON)
+            }
+        }
+    }
 
     private fun deviceName(): String {
         val m = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }

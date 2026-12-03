@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { all, getSettings, now, one, run, tx } from "@/lib/db";
 import { enqueue, type JobOpts } from "@/lib/jobs";
+import { DragResult, isTimed, ModeEnum, TrailResult, type Mode } from "@/lib/modes";
 import { kindOf, parseName, type FileKind } from "@/lib/names";
 import { fileSize, rawPath, removeTree, renderPath, sessionDir } from "@/lib/storage";
 import { definitionKey } from "@/lib/trackdef";
@@ -25,6 +26,8 @@ export const StartBody = z.object({
     .max(8),
   // The track the phone app timed against; null or absent = work it out.
   trackId: z.number().int().positive().nullable().optional(),
+  // The recording mode the app used; wins over the CSV's "# Lapboard Mode:" line.
+  mode: ModeEnum.optional(),
 });
 
 export interface FileRow {
@@ -84,6 +87,7 @@ export function startUpload(body: z.infer<typeof StartBody>, source: string) {
       if (!one("SELECT 1 FROM tracks WHERE id = ?", body.trackId)) throw new UploadError("That track no longer exists.");
       run("UPDATE sessions SET track_id = ?, track_set = 1 WHERE id = ?", body.trackId, id);
     }
+    if (body.mode) run("UPDATE sessions SET mode = ?, mode_set = 1 WHERE id = ?", body.mode, id);
     run("UPDATE sessions SET status = 'uploading', updated_at = ? WHERE id = ? AND status IN ('uploading','failed')", t, id);
   });
   return { session: id, title, files, chunkSize: 8 * 1024 * 1024 };
@@ -146,6 +150,10 @@ export const Analysis = z.object({
   extra: z.array(z.object({ col: z.string().max(120), min: z.number(), max: z.number() })).max(200),
   trace: z.record(z.string(), z.unknown()),
   meta: z.record(z.string(), z.unknown()).default({}),
+  // Recording mode from the CSV header (older workers send none: circuit), and its results.
+  mode: ModeEnum.optional(),
+  drag: DragResult.optional(),
+  trail: TrailResult.optional(),
 });
 export type AnalysisT = z.infer<typeof Analysis>;
 
@@ -171,10 +179,13 @@ function resolveTrack(id: string, a: AnalysisT, opts: JobOpts): { trackId: numbe
   if (cur?.track_set) return { trackId: null, requeue: false };
   const named = one<{ id: number }>("SELECT id FROM tracks WHERE name = ?", a.track);
   if (named) return { trackId: named.id, requeue: false };
-  if (!opts.matched) {
+  // Drag and trail recordings aren't timed, so a defined track's points don't apply to them.
+  if (!opts.matched && a.mode !== "drag" && a.mode !== "trail") {
     const near = proximityTrack(a.trace);
     if (near) return { trackId: near.id, requeue: a.layout.key !== definitionKey(near.definition) };
   }
+  // An untimed drag/trail recording doesn't make a track out of its file name.
+  if (a.mode === "drag" || a.mode === "trail") return { trackId: null, requeue: false };
   return { trackId: trackIdFor(a.track), requeue: false };
 }
 
@@ -207,14 +218,25 @@ function layoutFor(trackId: number, a: AnalysisT): number {
 export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { render: "queued" | "held" | "none"; requeued?: boolean } {
   const s = getSettings();
   return tx(() => {
-    const { trackId, requeue } = resolveTrack(id, a, opts);
+    const cur = one<{ mode: string; mode_set: number }>("SELECT mode, mode_set FROM sessions WHERE id = ?", id);
+    // A mode the app declared at upload stands; otherwise the CSV header's (via the worker).
+    const mode: Mode = cur?.mode_set ? (ModeEnum.safeParse(cur.mode).data ?? "circuit") : (a.mode ?? "circuit");
+    // Only circuit and segment sessions have laps (drag runs live in meta.drag).
+    const laps = isTimed(mode) ? a.laps : [];
+    const sectors = isTimed(mode) ? a.sectors : [];
+    const { trackId, requeue } = resolveTrack(id, { ...a, mode }, opts);
     const layout = trackId != null ? { id: layoutFor(trackId, a) } : { id: null };
-    const timed = a.laps.filter((l) => l.num >= 1 && l.time_s != null);
+    const timed = laps.filter((l) => l.num >= 1 && l.time_s != null);
+    const meta: Record<string, unknown> = { ...a.meta };
+    delete meta.drag;
+    delete meta.trail;
+    if (a.drag) meta.drag = a.drag;
+    if (a.trail) meta.trail = a.trail;
     const best = timed.length ? Math.min(...timed.map((l) => l.time_s!)) : null;
     const car = one<{ car_id: number | null }>("SELECT car_id FROM sessions WHERE id = ?", id)?.car_id ?? s.defaultCarId;
     run(
       `UPDATE sessions SET track_id = ?, layout_id = ?, car_id = ?, started_at = ?, duration_s = ?, distance_m = ?, vmax = ?, unit = ?,
-         best_lap_s = ?, laps_done = ?, extra = ?, meta = ?, status = 'ready', status_note = '', updated_at = ? WHERE id = ?`,
+         best_lap_s = ?, laps_done = ?, extra = ?, meta = ?, mode = ?, status = 'ready', status_note = '', updated_at = ? WHERE id = ?`,
       trackId,
       layout.id,
       car,
@@ -226,15 +248,16 @@ export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { r
       best,
       timed.length,
       JSON.stringify(a.extra),
-      JSON.stringify(a.meta),
+      JSON.stringify(meta),
+      mode,
       now(),
       id,
     );
     if (a.title) run("UPDATE sessions SET title = ? WHERE id = ?", a.title, id);
     run("DELETE FROM laps WHERE session_id = ?", id);
     run("DELETE FROM sectors WHERE session_id = ?", id);
-    for (const l of a.laps) run("INSERT INTO laps (session_id, num, time_s, start_t, end_t, vmax) VALUES (?, ?, ?, ?, ?, ?)", id, l.num, l.time_s, l.start_t, l.end_t, l.vmax);
-    for (const x of a.sectors) {
+    for (const l of laps) run("INSERT INTO laps (session_id, num, time_s, start_t, end_t, vmax) VALUES (?, ?, ?, ?, ?, ?)", id, l.num, l.time_s, l.start_t, l.end_t, l.vmax);
+    for (const x of sectors) {
       run(
         "INSERT OR REPLACE INTO sectors (session_id, lap, sector, time_s, start_t, end_t, complete) VALUES (?, ?, ?, ?, ?, ?, ?)",
         id,

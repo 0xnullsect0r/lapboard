@@ -29,8 +29,8 @@ function at(xs: number[], ys: number[], x: number): number {
  * Two laps against distance: speed traces overlaid, and the running time
  * delta (B minus A; below zero = B is ahead).
  */
-export function LapCompare({ laps, unit, reference }: { laps: LapSeries[]; unit: string; reference?: LapSeries & { label: string } }) {
-  const options = useMemo(() => [...(reference ? [{ ...reference, key: "ref" }] : []), ...laps.map((l) => ({ ...l, key: String(l.num), label: `Lap ${l.num}` }))], [laps, reference]);
+export function LapCompare({ laps, unit, reference, word = "Lap" }: { laps: LapSeries[]; unit: string; reference?: LapSeries & { label: string }; word?: string }) {
+  const options = useMemo(() => [...(reference ? [{ ...reference, key: "ref" }] : []), ...laps.map((l) => ({ ...l, key: String(l.num), label: `${word} ${l.num}` }))], [laps, reference, word]);
   const fastest = [...laps].sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9))[0];
   // A = the reference (your PB from another session) or this session's fastest
   // lap; B = the latest lap, or the fastest one if that's the latest.

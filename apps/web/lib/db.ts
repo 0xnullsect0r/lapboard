@@ -10,7 +10,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
  * Migrations only add (tables, columns, indexes) so the previous image keeps
  * running on the same file if a release has to be rolled back.
  */
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `
   CREATE TABLE app_user (
     id          INTEGER PRIMARY KEY CHECK (id = 1),
@@ -142,6 +142,13 @@ const MIGRATIONS: string[] = [
   ALTER TABLE jobs ADD COLUMN opts TEXT NOT NULL DEFAULT '{}';
   ALTER TABLE sessions ADD COLUMN track_set INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX sessions_created ON sessions(created_at);
+  `,
+  // 3: recording modes (docs/spec/modes.md). mode_set marks a mode the phone
+  // app declared with the upload, which wins over the CSV header line.
+  `
+  ALTER TABLE sessions ADD COLUMN mode TEXT NOT NULL DEFAULT 'circuit';
+  ALTER TABLE sessions ADD COLUMN mode_set INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX sessions_mode ON sessions(mode);
   `,
 ];
 
