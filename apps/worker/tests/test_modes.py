@@ -15,18 +15,21 @@ LAT0, LON0 = 45.0, -123.0
 M = 1 / 111320.0  # degrees of latitude per metre
 
 
-def write_csv(path, rows, mode=None, points=False):
-    """rows: (t, gps, north_m, speed_mps, alt_m, (ax, ay, az))."""
+def write_csv(path, rows, mode=None, points=False, extra=None):
+    """rows: (t, gps, north_m, speed_mps, alt_m, (ax, ay, az)).
+    extra: {column name: f(t)} appended after the 21 TrackAddict columns, one decimal (as the app writes them)."""
+    extra = extra or {}
     lines = ["# RaceRender Data: Lapboard test"]
     if mode:
         lines.append(f"# Lapboard Mode: {mode}")
     if points:
         lines.append("# End Point: 45.000000, -123.000000  @ -1.00 deg")
-    lines += ["# GPS: Android; Mode: Android", HEAD]
+    lines += ["# GPS: Android; Mode: Android", HEAD + "".join(f',"{k}"' for k in extra)]
     for t, gps, north, v, alt, (ax, ay, az) in rows:
         lines.append(
             f"{t:.3f},{1.8e9 + t:.3f},0,0,0,0,{gps},0.000,{LAT0 + north * M:.7f},{LON0:.7f},{alt:.1f},{alt * 3.28084:.0f},"
             f"{v / 0.44704:.1f},0.0,3.0,{ax:.3f},{ay:.3f},{az:.3f},0,14.700,0"
+            + "".join(f",{f(t):.1f}" for f in extra.values())
         )
     lines.append("# Session End")
     path.write_text("\n".join(lines) + "\n")
@@ -247,3 +250,43 @@ def test_header_mode_line_and_fallbacks(tmp_path):
     assert raw["mode"] == "raw" and raw["laps"] == []
     assert "mode" not in raw["meta"] and "drag" not in raw
     assert analyze(write_csv(tmp_path / "d.csv", rows, mode="drag"), mode="segment")["mode"] == "segment"
+
+
+# ---------------------------------------------------------------- the app's angle columns
+
+def roll_of(t):
+    return 0.0 if t < 2 else ramp(t, 21, 23, 26, 27, -15.0) + ramp(t, 28, 29, 32, 33, 10.0)
+
+
+def pitch_of(t):
+    return 0.0 if t < 2 else ramp(t, 10, 12, 16, 18, 20.0) - 2.5
+
+
+ANGLES = {"Roll (deg)": roll_of, "Pitch (deg)": pitch_of}
+
+
+@pytest.mark.parametrize("mode", ["circuit", "trail", "raw"])
+def test_app_angle_columns_come_through_as_extra_channels(tmp_path, mode):
+    """The app appends "Roll (deg)" and "Pitch (deg)" (0.0 until the level is captured) to every CSV."""
+    rows = trail_rows(WINDSCREEN)
+    plain = analyze(write_csv(tmp_path / "plain.csv", rows, mode=mode, points=mode == "circuit"))
+    a = analyze(write_csv(tmp_path / "angles.csv", rows, mode=mode, points=mode == "circuit", extra=ANGLES))
+    assert a["mode"] == mode
+    got = {e["col"]: e for e in a["extra"]}
+    assert list(got) == ["Roll (deg)", "Pitch (deg)"]
+    assert got["Roll (deg)"]["min"] == pytest.approx(-15.0) and got["Roll (deg)"]["max"] == pytest.approx(10.0)
+    assert got["Pitch (deg)"]["min"] == pytest.approx(-2.5) and got["Pitch (deg)"]["max"] == pytest.approx(17.5)
+    assert plain["extra"] == []
+    # Nothing else moves: timing, trace, trail attitude (worked out from the accelerometer, not these columns).
+    for k in ("laps", "sectors", "trace", "duration_s", "distance_m", "vmax", "layout", "meta"):
+        assert a[k] == plain[k], k
+    assert a.get("trail") == plain.get("trail")
+    if mode == "trail":
+        assert abs(a["trail"]["maxPitchDeg"] - 20) < 1.5
+
+
+def test_angle_columns_all_zero_are_not_channels(tmp_path):
+    """Level never captured: 0.0 throughout is no channel at all."""
+    zero = {"Roll (deg)": lambda t: 0.0, "Pitch (deg)": lambda t: 0.0}
+    a = analyze(write_csv(tmp_path / "z.csv", trail_rows(WINDSCREEN), mode="raw", extra=zero))
+    assert a["extra"] == []

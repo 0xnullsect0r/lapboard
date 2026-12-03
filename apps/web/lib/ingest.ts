@@ -320,8 +320,18 @@ export const ChannelConfig = z.object({
 });
 export type ChannelConfigT = z.infer<typeof ChannelConfig>;
 
+/**
+ * Columns the Lapboard app writes itself (docs/spec/recording-screen.md): known, so they never hold
+ * a render waiting for a display choice. Hidden in the video until the owner picks a readout in
+ * Settings; the session page still lists them.
+ */
+export const BUILTIN_CHANNELS: Record<string, ChannelConfigT> = {
+  "Roll (deg)": { widget: "hide", label: "LEAN", unit: "deg", decimals: 0 },
+  "Pitch (deg)": { widget: "hide", label: "PITCH", unit: "deg", decimals: 0 },
+};
+
 export function channelConfigs(): Record<string, ChannelConfigT> {
-  const out: Record<string, ChannelConfigT> = {};
+  const out: Record<string, ChannelConfigT> = { ...BUILTIN_CHANNELS };
   for (const r of all<{ col: string; config: string }>("SELECT col, config FROM channels")) out[r.col] = JSON.parse(r.config);
   return out;
 }
