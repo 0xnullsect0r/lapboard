@@ -202,7 +202,7 @@ export const DEFAULT_SETTINGS = {
   sectorMargin: 0.03,
   renderQuality: "balanced" as "fast" | "balanced" | "high",
   autoRender: true,
-  keepRawVideo: false,
+  keepRawVideo: true,
   timezone: "America/Los_Angeles",
 };
 export type Settings = typeof DEFAULT_SETTINGS;

@@ -86,7 +86,7 @@ export default async function SettingsPage() {
             </label>
             <label className="flex items-center gap-3 text-xs">
               <input type="checkbox" name="keepRawVideo" defaultChecked={s.keepRawVideo} className="accent-[var(--accent)]" />
-              Keep the original phone video after rendering (needed to re-render; about 2 GB per 15 minutes)
+              Keep the original phone video after rendering (needed to re-render after re-timing; about 2 GB per 15 minutes)
             </label>
           </JsonForm>
         </Panel>
