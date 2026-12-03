@@ -24,6 +24,12 @@ internal val RACERENDER_COLUMNS = listOf(
     "Brake (calculated)", "Barometric Pressure (PSI)", "Pressure Altitude (ft)",
 )
 
+/** Lapboard's own columns, after TrackAddict's (docs/spec/recording-screen.md): fused attitude. */
+internal val LAPBOARD_COLUMNS = listOf("Roll (deg)", "Pitch (deg)")
+
+/** Every column a Lapboard CSV has, in order. */
+internal val CSV_COLUMNS = RACERENDER_COLUMNS + LAPBOARD_COLUMNS
+
 private fun f(fmt: String, vararg args: Any?): String = String.format(Locale.ROOT, fmt, *args)
 
 // ---------------------------------------------------------------- RaceRender CSV writer
@@ -47,7 +53,7 @@ internal class RaceRenderCsvWriter(private val out: Writer, header: CsvHeader) :
             d.splits.forEachIndexed { i, p -> out.write("# Split Point ${i + 1}: ${point(p)}\n") }
         }
         out.write("# GPS: Android; Mode: Android\n")
-        out.write(RACERENDER_COLUMNS.joinToString(",") { "\"$it\"" } + "\n")
+        out.write(CSV_COLUMNS.joinToString(",") { "\"$it\"" } + "\n")
     }
 
     private fun point(p: TimingPoint) = f("%.6f, %.6f  @ %.2f deg", p.lat, p.lon, p.headingDeg ?: -1.0)
@@ -78,6 +84,8 @@ internal class RaceRenderCsvWriter(private val out: Writer, header: CsvHeader) :
             if (r.brake) "1" else "0",
             f("%.3f", r.pressurePsi ?: 0f),
             f("%.0f", r.pressureAltFt ?: 0f),
+            f("%.1f", r.rollDeg ?: 0.0),
+            f("%.1f", r.pitchDeg ?: 0.0),
         )
         out.write(cols.joinToString(","))
         out.write("\n")
@@ -153,6 +161,33 @@ internal fun readRaceRenderFixes(input: Reader): List<Fix> {
         }
     }
     return fixes
+}
+
+/**
+ * Max / min of the "Roll (deg)" and "Pitch (deg)" columns (null when the file has neither, as
+ * TrackAddict's and older Lapboard files don't). Rows of all zeros (before the level was
+ * captured) count, which only matters if the whole drive was dead level.
+ */
+internal fun readRaceRenderAttitude(input: Reader): AttitudeSummary? {
+    var idx: Map<String, Int>? = null
+    var maxR: Double? = null; var minR: Double? = null; var maxP: Double? = null; var minP: Double? = null
+    BufferedReader(input).useLines { lines ->
+        for (line in lines) {
+            if (line.isBlank() || line.startsWith("#")) continue
+            val cells = splitCsv(line)
+            if (idx == null) {
+                idx = cells.withIndex().associate { it.value to it.index }
+                if ("Roll (deg)" !in idx!! && "Pitch (deg)" !in idx!!) return null
+                continue
+            }
+            val ix = idx!!
+            if (cells.size != ix.size) continue
+            ix["Roll (deg)"]?.let { cells[it].toDoubleOrNull() }?.let { r -> maxR = maxOf(maxR ?: r, r); minR = minOf(minR ?: r, r) }
+            ix["Pitch (deg)"]?.let { cells[it].toDoubleOrNull() }?.let { p -> maxP = maxOf(maxP ?: p, p); minP = minOf(minP ?: p, p) }
+        }
+    }
+    if (maxR == null && maxP == null) return null
+    return AttitudeSummary(maxR, minR, maxP, minP)
 }
 
 internal const val MODE_PREFIX = "# Lapboard Mode:"

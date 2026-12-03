@@ -47,10 +47,10 @@ class IoTest {
         assertTrue(lines[2].matches(Regex("""# Split Point 1: 45\.\d{6}, -122\.\d{6}  @ -1\.00 deg""")), lines[2])
         assertEquals("# GPS: Android; Mode: Android", lines[4])
         val cols = lines[5].split(",").map { it.trim('"') }
-        assertEquals(RACERENDER_COLUMNS, cols)
-        assertEquals(21, cols.size)
+        assertEquals(RACERENDER_COLUMNS + listOf("Roll (deg)", "Pitch (deg)"), cols)
+        assertEquals(23, cols.size)
         val first = lines[6].split(",")
-        assertEquals(21, first.size)
+        assertEquals(23, first.size)
         assertEquals("0.000", first[0])
         assertEquals("1", first[6])
         assertTrue(first[8].matches(Regex("""45\.\d{7}""")))
@@ -156,5 +156,30 @@ class IoTest {
         assertEquals("Log-20261202-191636 Willamina Loop", Core.sessionBaseName(start, pt, "Willamina Loop", null))
         assertEquals("Log-20261202-191636 Lapboard - 1.05.000", Core.sessionBaseName(start, pt, " ", 64.9999))
         assertEquals("Log-20261203-031636 A_B - 14.07.287", Core.sessionBaseName(start, ZoneId.of("UTC"), "A/B", 847.287))
+    }
+
+    @Test
+    fun `roll and pitch columns round trip, and older files have none`() {
+        val sw = StringWriter()
+        Core.csvWriter(sw, header).use { w ->
+            fixes.take(5).forEachIndexed { i, fx ->
+                w.row(CsvRow(i.toDouble(), 0.0, 0, 0, null, null, true, fx, null, false, null, null, rollDeg = if (i == 0) null else -12.34 + i * 5, pitchDeg = 2.0 * i))
+            }
+        }
+        val text = sw.toString()
+        val row = text.lines().first { it.startsWith("0.000,") }.split(",")
+        assertEquals("0.0", row[21])
+        assertEquals("0.0", row[22])
+        val a = Core.readAttitude(StringReader(text))!!
+        assertEquals(7.7, a.maxRollDeg!!, 1e-9)
+        assertEquals(-7.3, a.minRollDeg!!, 1e-9)
+        assertEquals(8.0, a.maxPitchDeg!!, 1e-9)
+        assertEquals(0.0, a.minPitchDeg!!, 1e-9)
+        // fixes still read the same with the two extra columns
+        assertEquals(5, Core.readFixes(StringReader(text)).size)
+        // a TrackAddict-layout file (21 columns) has no attitude
+        val old = text.lines().joinToString("\n") { l -> if (l.startsWith("#")) l else l.split(",").take(21).joinToString(",") }
+        assertNull(Core.readAttitude(StringReader(old)))
+        assertEquals(5, Core.readFixes(StringReader(old)).size)
     }
 }

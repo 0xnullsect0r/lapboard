@@ -85,6 +85,94 @@ class TimingTest {
         assertEquals(ref.lapTimeS / 2, Core.referenceTimeAt(ref, ref.distancesM.last() / 2), 0.05)
     }
 
+    /** A reference over the same circle, [slowerBy] s slower per lap, with its split distances. */
+    private fun slowReference(slowerBy: Double): ReferenceLapData {
+        val slow = Circle(speedMps = c.lapS * 25.0 / (c.lapS + slowerBy))
+        val t0 = 5_000_000_000L
+        val splits = listOf(1, 2, 3).map { t0 + (slow.lapS * it / 4 * 1e9).toLong() }
+        return Core.referenceFrom(slow.fixes(0.0, slow.lapS + 2), t0, t0 + (slow.lapS * 1e9).toLong(), splits)
+    }
+
+    @Test
+    fun `reference carries split distances and sector times`() {
+        val ref = slowReference(4.0)
+        val quarter = ref.distancesM.last() / 4
+        assertEquals(3, ref.splitDistancesM.size)
+        ref.splitDistancesM.forEachIndexed { i, d -> assertEquals(quarter * (i + 1), d, 2.0) }
+        assertEquals(4, ref.sectorTimesS.size)
+        ref.sectorTimesS.forEach { assertEquals((c.lapS + 4) / 4, it, 0.05) }
+        assertEquals(ref.lapTimeS, ref.sectorTimesS.sum(), 1e-6)
+        // without split times there are no sector times
+        assertEquals(0, ReferenceLapData(ref.distancesM, ref.timesS).sectorTimesS.size)
+    }
+
+    @Test
+    fun `live sector delta by distance against the reference's sectors`() {
+        val ref = slowReference(4.0) // each sector 1 s slower than this car
+        // into lap 1 by 1.5 sectors: half-way through sector 2
+        val upTo = 5.0 + 20.0 / 360 * c.lapS + c.lapS * 1.5 / 4
+        val (timer, ev) = replay(circuit(), fixes.takeWhile { it.tNanos / 1e9 <= upTo }, ref)
+        val s1 = ev.filterIsInstance<TimingEvent.SectorCompleted>().single()
+        assertEquals(1, s1.sector)
+        assertEquals(-1.0, s1.deltaS!!, 0.1)
+        assertEquals((c.lapS + 4) / 4, s1.refS!!, 0.05)
+        val st = timer.state
+        assertEquals(2, st.sector)
+        assertEquals(-0.5, st.sectorDeltaS!!, 0.15)
+        assertEquals((c.lapS + 4) / 4, st.sectorRefS!!, 0.05)
+        assertEquals(st.sectorElapsedS!! * 25.0, st.sectorDistanceM, 3.0)
+    }
+
+    @Test
+    fun `sector delta uses this session's best sector once it has one`() {
+        // a lap at 25 m/s, then one at 20 m/s: lap 2's sectors are behind lap 1's
+        val fx = ArrayList<Fix>()
+        var ang = -20.0
+        for (i in 0..(2.0 * c.lapS).toInt()) {
+            val lapsDone = (ang + 20.0) / 360.0
+            val v = if (lapsDone < 20.0 / 360 + 1.0) 25.0 else 20.0
+            val (lat, lon) = c.at(ang)
+            fx += Fix(5_000_000_000L + i * 1_000_000_000L, lat, lon, 100.0, v, (ang + 90.0).mod(360.0), 3.0, 0L)
+            ang += Math.toDegrees(v / c.radiusM)
+            if (ang > -20.0 + 360.0 * 1.6 + 20.0) break
+        }
+        val (timer, ev) = replay(circuit(), fx, ref = null)
+        val sectors = ev.filterIsInstance<TimingEvent.SectorCompleted>()
+        // lap 1 had nothing to compare with
+        assertTrue(sectors.filter { it.lap == 1 }.all { it.deltaS == null })
+        val lap2s1 = sectors.single { it.lap == 2 && it.sector == 1 }
+        // 785 m at 20 instead of 25 m/s: 7.85 s slower
+        assertEquals(c.lapS / 4 * 25.0 / 20.0 - c.lapS / 4, lap2s1.deltaS!!, 0.3)
+        assertTrue(timer.state.sectorDeltaS!! > 0)
+        // the reference from lap 1 knows its splits
+        assertEquals(3, timer.bestLapReference()!!.splitDistancesM.size)
+    }
+
+    @Test
+    fun `no reference, no sector delta`() {
+        val upTo = 5.0 + 20.0 / 360 * c.lapS + c.lapS * 0.6
+        val (timer, ev) = replay(circuit(), fixes.takeWhile { it.tNanos / 1e9 <= upTo })
+        assertNull(timer.state.sectorDeltaS)
+        assertNull(timer.state.sectorRefS)
+        assertTrue(ev.filterIsInstance<TimingEvent.SectorCompleted>().all { it.deltaS == null })
+    }
+
+    @Test
+    fun `reference from a line with sectors`() {
+        val pts = c.fixes(0.0, c.lapS, hz = 1.0)
+        val lat = pts.map { it.lat }.toDoubleArray()
+        val lon = pts.map { it.lon }.toDoubleArray()
+        val t = pts.map { (it.tNanos - pts[0].tNanos) / 1e9 }.toDoubleArray()
+        val sec = IntArray(pts.size) { (1 + (t[it] / (c.lapS / 4)).toInt()).coerceAtMost(4) }
+        val ref = Core.referenceFromLine(lat, lon, t, sec, 4)!!
+        assertEquals(3, ref.splitDistancesM.size)
+        ref.splitDistancesM.forEachIndexed { i, d -> assertEquals(25.0 * c.lapS * (i + 1) / 4, d, 15.0) }
+        // sectors out of order: only the lap reference
+        val bad = sec.copyOf().also { it[10] = 3 }
+        assertEquals(0, Core.referenceFromLine(lat, lon, t, bad, 4)!!.splitDistancesM.size)
+        assertNull(Core.referenceFromLine(doubleArrayOf(1.0), doubleArrayOf(1.0), doubleArrayOf(0.0), intArrayOf(1), 1))
+    }
+
     @Test
     fun `missed split makes the spanning sector incomplete`() {
         val d = circuit(split2 = c.point(180.0, radiusM = 5.0, offsetM = 20.0))
