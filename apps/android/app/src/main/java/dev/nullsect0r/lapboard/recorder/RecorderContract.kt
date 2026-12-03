@@ -119,6 +119,10 @@ data class RecordingState(
     val sectors: SectorBoard = SectorBoard(),
     val driven: DrivenLine? = null,
     val drivenCount: Int = 0,
+    // Additive (live telemetry): on for this recording (Settings → Live telemetry and paired), and
+    // elapsedRealtimeNanos of the last batch the website accepted (0 = none yet).
+    val liveOn: Boolean = false,
+    val liveOkAtNanos: Long = 0L,
 )
 
 /** Drag mode: the timer's state, finished runs, and recent events (elapsedRealtimeNanos of arrival, newest last, max 20). */

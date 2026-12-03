@@ -82,6 +82,7 @@ import dev.nullsect0r.lapboard.core.DragPhase
 import dev.nullsect0r.lapboard.core.TimingEvent
 import dev.nullsect0r.lapboard.data.DragFmt
 import dev.nullsect0r.lapboard.recorder.LinePoint
+import dev.nullsect0r.lapboard.recorder.LiveSender
 import dev.nullsect0r.lapboard.recorder.RecordMode
 import dev.nullsect0r.lapboard.recorder.RecorderController
 import dev.nullsect0r.lapboard.recorder.RecordingPhase
@@ -172,7 +173,7 @@ fun RecordingScreen(
                 LapBanner(st, now, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp))
                 if (page != Page.DRAG) stopButton(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp))
                 PageDots(pages.size, pager.currentPage, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
-                StatusStrip(st, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
+                StatusStrip(st, now, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
                 val needsLine = st.config?.tapAtLine == true && st.markedFinish == null
                 if (needsLine && st.phase == RecordingPhase.RECORDING) {
                     MarkButton(enabled = st.gps.hasFix, onClick = controller::markStartFinish,
@@ -392,7 +393,7 @@ private fun GaugesPage(st: RecordingState, now: Long, metric: Boolean) {
 // ------------------------------------------------------------------ status strip
 
 @Composable
-private fun StatusStrip(st: RecordingState, modifier: Modifier) {
+private fun StatusStrip(st: RecordingState, now: Long, modifier: Modifier) {
     Row(modifier.clip(RoundedCornerShape(6.dp)).background(C.bg.copy(alpha = 0.86f)).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         val recording = st.phase == RecordingPhase.RECORDING
@@ -426,6 +427,18 @@ private fun StatusStrip(st: RecordingState, modifier: Modifier) {
         if (st.thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) {
             val severe = st.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
             StripItem("Phone", if (severe) "Hot" else "Warm", if (severe) C.crit else C.slow)
+        }
+        if (st.liveOn) {
+            // green while the website took a batch in the last 5 s
+            val ok = LiveSender.indicatorOk(st.liveOkAtNanos, now)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {
+                contentDescription = if (ok) "Live telemetry sending" else "Live telemetry not reaching the website"
+            }) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (ok) C.ok else C.dim))
+                Spacer(Modifier.width(5.dp))
+                Text("Live", style = RecorderType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), fontSize = 13.sp,
+                    color = if (ok) C.ok else C.muted)
+            }
         }
     }
 }

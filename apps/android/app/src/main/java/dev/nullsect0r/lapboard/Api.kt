@@ -160,6 +160,15 @@ class Api(private val server: String, private val token: String = "") {
         call(req("/api/device/sessions/${enc(id)}").delete().build())
     }
 
+    /**
+     * POST /api/device/live: one live telemetry batch (docs/spec/live.md). True when the server took
+     * it. Short timeouts and no OkHttp retry: a batch that doesn't make it is simply dropped.
+     */
+    fun liveBatch(body: String): Boolean {
+        val r = req("/api/device/live").post(body.toRequestBody(json)).build()
+        liveClient.newCall(r).execute().use { res -> return res.isSuccessful }
+    }
+
     class TrackConflict(val serverDefinition: String?, val serverVersion: Int) : IOException("changed on the website")
 
     class OffsetMismatch(val received: Long) : IOException("offset mismatch")
@@ -170,6 +179,17 @@ class Api(private val server: String, private val token: String = "") {
             .writeTimeout(120, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .build()
+
+        /** Live batches: 3 s for the whole call, no retry on a dropped connection. */
+        val liveClient: OkHttpClient by lazy {
+            client.newBuilder()
+                .callTimeout(3, TimeUnit.SECONDS)
+                .connectTimeout(3, TimeUnit.SECONDS)
+                .readTimeout(3, TimeUnit.SECONDS)
+                .writeTimeout(3, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
+                .build()
+        }
 
         fun parseTrack(o: JSONObject): ServerTrack {
             val raw = if (o.isNull("definition")) null else o.opt("definition")

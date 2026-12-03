@@ -128,6 +128,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         var drivenCount = 0
         var distanceM = 0.0
         var distFix: Fix? = null
+        /** Live telemetry to the website (null when off or not paired). */
+        var sender: LiveSender? = null
     }
 
     private class PendingRow(val tNanos: Long, val fix: Fix?, val accel: Triple<Float, Float, Float>?, val brake: Boolean,
@@ -204,6 +206,12 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             sensors.onSample = if (ss.drag != null || ss.trail != null) { t, ax, ay, az, lx, ly, lz -> onSample(t, ax, ay, az, lx, ly, lz) } else null
             writeMeta(ss, recording = true)
             openPhase5(ss)
+            // liveId = the id this session uploads as (the server keeps "Log-YYYYMMDD-HHMMSS" of the base name)
+            ss.sender = runCatching {
+                LiveSender.create(app, LiveMeta(id, startUtc, config.mode.wire, config.track?.id, trackName)) { t ->
+                    _state.update { st -> if (st.sessionId == id) st.copy(liveOkAtNanos = t) else st }
+                }
+            }.onFailure { Log.w(TAG, "live", it) }.getOrNull()
 
             // Foreground service first: it must be running before camera/location in the background.
             val types = RecordingService.Types(video = config.video.enabled, audio = config.video.enabled && config.video.audio)
@@ -221,7 +229,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                 ss.t0 = startNanos
             }
             _state.update {
-                it.copy(phase = RecordingPhase.RECORDING, sessionId = id, videoActive = false, warnings = ss.warnings.toList(), error = null)
+                it.copy(phase = RecordingPhase.RECORDING, sessionId = id, videoActive = false, warnings = ss.warnings.toList(), error = null,
+                    liveOn = ss.sender != null)
             }
             ss.nextTick = SystemClock.uptimeMillis() + TICK_MS
             h.postAtTime(tick, ss.nextTick)
@@ -238,6 +247,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         sensors.stop()
         sensors.onSample = null
         ss?.alerts?.shutdown()
+        if (ss != null) endLive(ss)
         if (ss != null) {
             runCatching { ss.writer.close() }
             if (ss.videoOn) camera.stop()
@@ -258,6 +268,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         sensors.stop()
         sensors.onSample = null
         ss.alerts?.shutdown()
+        endLive(ss)
         drain(Long.MAX_VALUE, ss)
         if (sensors.attitude().summary.levelWhileMoving) ss.warnings += LEVEL_WHILE_MOVING
         runCatching { ss.writer.flush(); ss.writer.close() }
@@ -373,6 +384,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             val evs = runCatching { d.onFix(fix) }.getOrElse { Log.w(TAG, "drag", it); emptyList() }
             evs.forEach { e ->
                 ss.dragEvents += now to e
+                ss.sender?.onEvent(LiveBatch.dragEvent(e))
                 // Phase 5 alerts: a beep (and the time, if spoken) per distance split and at 0-60
                 when (e) {
                     is DragEvent.Split -> Alerts.dragSplit(e.key, e.timeS, e.speedMps)
@@ -383,6 +395,10 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             while (ss.dragEvents.size > 20) ss.dragEvents.removeAt(0)
         }
         ss.trail?.let { runCatching { it.onFix(fix) } }
+        ss.sender?.let { snd ->
+            val roll = if (ss.trail != null) ss.trail?.state?.rollDeg else sensors.attitude().rollDeg
+            snd.onFix(LiveBatch.point(fix, roll))
+        }
         queueRow(ss, fix.tNanos, fix)
         // the driven line for the map: a point every 3 m, tagged with the lap and sector
         val lastPt = ss.driven.last()
@@ -418,6 +434,9 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                 if (ss.best == null || done < ss.best!!) ss.best = done
             }
             ss.board = SectorRules.onEvent(ss.board, e, now, ss.reference?.sectorHistory.orEmpty(), ss.sectorTimes)
+            ss.sender?.onEvent(LiveBatch.timingEvent(e,
+                tone = if (e is TimingEvent.SectorCompleted) ss.board.last?.tone else null,
+                best = done != null && ss.best == done))
             ss.events += now to e
             ss.alerts?.onEvent(e)
             ss.autoStop?.onEvent(e)
@@ -524,6 +543,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                         gps = if (stale) it.gps.copy(hasFix = false) else it.gps)
                 }
                 service?.update(elapsed, ss.live, ss.config.mode)
+                ss.sender?.let { snd -> runCatching { snd.tick(liveSnapshot(ss)) }.onFailure { Log.w(TAG, "live", it) } }
                 checkHeat(ss, thermal, elapsed)
                 if (now - ss.lastMeta > 10_000_000_000L) {
                     ss.lastMeta = now
@@ -547,6 +567,21 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             if (ss.nextTick < up) ss.nextTick = up + 1 // fell behind (GC, busy CPU): skip, don't burst
             h.postAtTime(this, ss.nextTick)
         }
+    }
+
+    // ---------------------------------------------------------------- live telemetry (data thread)
+
+    /** The timer's state (only when laps are timed) and, in trail mode, the pitch. */
+    private fun liveSnapshot(ss: Session) = LiveSnapshot(
+        live = if (ss.timer != null) ss.live else null,
+        pitchDeg = ss.trail?.state?.pitchDeg,
+    )
+
+    /** The last batch (`ended: true`); live is best effort, so nothing here can fail the stop. */
+    private fun endLive(ss: Session) {
+        val snd = ss.sender ?: return
+        ss.sender = null
+        runCatching { snd.finish(liveSnapshot(ss)) }.onFailure { Log.w(TAG, "live end", it) }
     }
 
     // ---------------------------------------------------------------- camera callbacks (main thread)

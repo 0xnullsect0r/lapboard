@@ -116,6 +116,10 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                 ToggleRow("Include video", p.includeVideo, { v -> set { p.includeVideo = v } }, "Off: telemetry only, so laps and sectors but no overlay video.")
                 Divider()
                 ToggleRow("Delete video after the render", p.deleteAfterRender, { v -> set { p.deleteAfterRender = v } }, "Once the website's overlay video is ready. The CSV and laps stay.")
+                Divider()
+                ToggleRow("Live telemetry", p.liveTelemetry, { v -> set { p.liveTelemetry = v } },
+                    if (p.paired) "Follow the drive on the website's Live page while you record. Uses mobile data, about 1 KB/s."
+                    else "Pair first. Follows the drive on the website's Live page, about 1 KB/s of data.")
             }
 
             Group("Recording", "Defaults for the Record tab and the in-car screen.") {

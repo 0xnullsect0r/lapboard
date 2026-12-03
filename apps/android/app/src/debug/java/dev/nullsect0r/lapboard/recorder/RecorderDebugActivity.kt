@@ -99,7 +99,9 @@ class RecorderDebugActivity : ComponentActivity() {
             "trail" -> RecordMode.TRAIL; else -> RecordMode.RAW
         }
         val tap = i.getBooleanExtra("tap_at_line", false)
-        val track = if (mode == RecordMode.CIRCUIT || mode == RecordMode.SEGMENT) Track(null, i.getStringExtra("track") ?: "Replay Loop", if (tap) null else def) else null
+        // --el track_id N: the server's track id (the website's live map then draws its timing points)
+        val trackId = i.getLongExtra("track_id", -1L).takeIf { it > 0 }
+        val track = if (mode == RecordMode.CIRCUIT || mode == RecordMode.SEGMENT) Track(trackId,i.getStringExtra("track") ?: "Replay Loop", if (tap) null else def) else null
         val cfg = RecordingConfig(
             mode = mode, track = track,
             video = VideoConfig(

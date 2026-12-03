@@ -76,6 +76,11 @@ class Prefs(context: Context) {
         get() = bool("autoStop", false)
         set(v) = setBool("autoStop", v)
 
+    /** Live telemetry: post the drive to the website's Live page once a second while recording. */
+    var liveTelemetry: Boolean
+        get() = bool("liveTelemetry", false)
+        set(v) = setBool("liveTelemetry", v)
+
     /** Setup screen: chosen track (local id), or -1 for none. */
     var selectedTrack: Long
         get() = p.getLong("selectedTrack", -1)
