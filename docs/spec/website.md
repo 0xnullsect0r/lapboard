@@ -131,11 +131,57 @@ Header: eyebrow (track link · date), title, right: status · id.
 5. **New data fields** panel (only when unconfigured extra CSV columns exist).
 6. **Laps** panel: OUT/LAP n/IN rows, time, delta to session best, sector strip, top speed.
    Segment sessions say RUN instead of LAP.
-7. **Compare laps** panel: A/B selects (PB reference from another session first), speed traces,
+7. **Speed map and corners** panel (timed sessions with at least one timed lap; TrackAddict's
+   analysis map). Code: `lib/corners.ts` (pure), `lib/lapanalysis.ts` (server), `components/speedmap/`.
+   - Controls: **Lap** select (this session's timed laps, plus the track's PB lap from another
+     session as "PB Dec 1"), **Compare** select (None or any other lap; default the best lap, or
+     the next fastest when the selected lap is the best), **Colour** segmented control: Speed /
+     Braking / throttle / Lean (Lean only when the trace has a roll channel, i.e. Lapboard app CSVs).
+   - Map (Leaflet, Esri satellite default, Street toggle, scale bar): the selected lap's line on a
+     dark casing, coloured per segment. Speed: red → orange → yellow → pale green, slow → fast,
+     lightness rising the whole way (reads in greyscale / red-green colour blindness); range is the
+     lap's 2nd percentile .. max, or the corner window's min .. max when zoomed in. Braking /
+     throttle: longitudinal g from the speed's time derivative; ≤ −0.1 g red (deeper to 0.6 g),
+     ≥ +0.1 g green (deeper to 0.4 g), grey between. Lean: blue left, amber right, near-white upright.
+     Legend under the map with the numbers. Hover (tap on phones) shows the nearest point: speed,
+     distance into the lap, lap clock, gap to the best lap at that point (matched by share of the
+     lap), and g or lean in those modes.
+   - Corners: found on the best lap (the PB from another session when there is one, else the
+     session's fastest) from the heading change per metre (2 m grid; a bend reaches 0.3 °/m, its
+     ends are where it drops below 0.12 °/m; same-direction bends within 40 m merge; at least 25°
+     of heading change). Numbered C1..Cn in driving order, markers on the map outside each bend.
+     Every other lap is mapped onto them by position (nearest point within 30 m, travelling the same
+     way, searching forward), so a corner keeps its number across laps and sessions; a lap that
+     never passes (detour, ended early) shows "Not driven on this lap".
+   - Per corner and lap: entry speed (where braking starts, else at the window start), braking
+     point (first of a ≥ 10 m run of ≤ −0.1 g before the slowest point, gaps ≤ 8 m bridged),
+     braking distance / time / peak g, slowest speed and where, exit speed, time through the
+     window (from just before the best lap's braking point to 40 m past turn-out, same places on
+     every lap).
+   - Side column (below the map on phones), whole lap: lap time, gap to best (or corner count on
+     the best lap), slowest and fastest speed, the three corners that lost and gained most against
+     the best lap (buttons), how to zoom; a note when the trace is coarse (> 15 m between points).
+   - **Corners** table: Corner (button) | Turn (left/right and degrees) | Entry | Braking (distance)
+     | Min | Exit | Time | vs best | vs the comparison lap, gaps green (quicker by ≥ 0.05 s) / red;
+     row click zooms in. Turn and the comparison column hide on phones, Braking below md.
+   - Corner view (marker or row): the map fits the corner window; markers for the braking point
+     ("Brake 75"), slowest point ("Min 41") and exit ("Out 48"), with the comparison lap's line
+     dashed white on top and its braking / slowest points as hollow rings (toggle "Show Lap 1's
+     line and trace"). Side column: "Corner 4 of 32", direction, angle, distance into the lap;
+     previous / next / Whole lap buttons (← / → keys, Esc); time through and the gap to the
+     comparison lap (and to the best lap when that is a third lap); a table of entry, brakes before
+     turn-in, braking distance and time, peak braking, slowest, exit for both laps with the
+     difference; a speed-by-distance chart of the window, selected lap cyan and comparison dashed
+     muted, braking zone shaded, slowest points marked, pointer / arrow-key readout.
+   - Data: the stored trace, nothing new in the database. The worker stores it at 4 Hz for phone
+     GPS (≈ 1 Hz fixes, so PCHIP already oversamples) and at 10 Hz when the fixes come faster than
+     2.5 Hz, plus a `roll` channel when the CSV has "Roll (deg)". Older sessions work as they are
+     (no lean); Re-analyse refreshes a session's trace.
+8. **Compare laps** panel: A/B selects (PB reference from another session first), speed traces,
    running delta, hover readout.
-8. **Details** panel: Title, **Track** select (all tracks + "None"; changing it re-times the
+9. **Details** panel: Title, **Track** select (all tracks + "None"; changing it re-times the
    session — confirm), Car select, Notes; Save.
-9. **Files** panel: each file with size and download, Re-analyze, Delete original video (only
+10. **Files** panel: each file with size and download, Re-analyze, Delete original video (only
    when rendered), Delete session (double-confirm); job log (collapsed).
 
 ## Upload `/upload`

@@ -216,6 +216,8 @@ export interface Trace {
   glat?: number[];
   glong?: number[];
   dist?: number[];
+  /** degrees, + = right side down (Lapboard app CSVs only) */
+  roll?: number[];
 }
 
 export function sessionTrace(id: string): Trace | null {

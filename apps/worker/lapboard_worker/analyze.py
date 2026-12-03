@@ -14,7 +14,8 @@ from .drag import analyze_drag
 from .overlay import Telemetry, title_from
 from .trail import analyze_trail
 
-TRACE_HZ = 4
+TRACE_HZ = 4      # default: twice a phone's 1 Hz GPS
+TRACE_HZ_FAST = 10  # for GPS faster than 2.5 Hz (external receivers), so corners keep their detail
 MODES = ("circuit", "segment", "drag", "trail", "raw")
 TIMED_MODES = ("circuit", "segment")
 
@@ -72,6 +73,16 @@ def fixes(tel):
     return tg[keep], np.maximum(speed[g][keep], 0) * to_ms, alt[g][keep]
 
 
+def trace_hz(tel):
+    """Trace rate: 4 Hz for a phone's ~1 Hz GPS (PCHIP already oversamples it), 10 Hz
+    when the fixes come faster than 2.5 Hz, so the corner view keeps their detail."""
+    tg, _, _ = fixes(tel)
+    if len(tg) < 3:
+        return TRACE_HZ
+    rate = 1.0 / float(np.median(np.diff(tg)))
+    return TRACE_HZ_FAST if rate > 2.5 else TRACE_HZ
+
+
 def analyze(csv_path, name=None, definition=None, track=None, mode=None):
     """definition: a Lapboard track definition; when given, laps and sectors are timed
     from its points instead of TrackAddict's columns. track: the track name to report.
@@ -84,15 +95,16 @@ def analyze(csv_path, name=None, definition=None, track=None, mode=None):
     dur = float(tel.t[-1])
     speed_ms = 0.44704 if tel.unit == "MPH" else 0.27778
 
-    # Trace at TRACE_HZ; distance integrates the smoothed speed.
-    tt = np.arange(0.0, dur, 1.0 / TRACE_HZ)
+    # Trace at trace_hz(); distance integrates the smoothed speed.
+    hz = trace_hz(tel)
+    tt = np.arange(0.0, dur, 1.0 / hz)
     if len(tt) < 2:
         tt = np.array([0.0, dur])
     spd = np.maximum(tel.spd_f(tt), 0)
     dist = np.concatenate([[0.0], np.cumsum((spd[1:] + spd[:-1]) / 2 * np.diff(tt) * speed_ms)])
     gi = np.clip((tt / 0.05).astype(int), 0, len(tel.gt) - 1)
     trace = {
-        "hz": TRACE_HZ,
+        "hz": hz,
         "t": [round(float(x), 2) for x in tt],
         "lat": [round(float(x), 6) for x in tel.lat_f(tt)],
         "lon": [round(float(x), 6) for x in tel.lon_f(tt)],
@@ -102,6 +114,11 @@ def analyze(csv_path, name=None, definition=None, track=None, mode=None):
         "glong": [round(float(x), 3) for x in tel.g_long[gi]],
         "dist": [round(float(x), 1) for x in dist],
     }
+    # Lean (the Lapboard app's fused attitude; written as 0.0 when unknown): for the
+    # session page's lean colouring. Absent from TrackAddict's own logs.
+    roll = tel.columns.get("Roll (deg)")
+    if roll is not None and np.ptp(roll) > 0:
+        trace["roll"] = [round(float(x), 1) for x in np.interp(tt, tel.t, roll)]
 
     header = _meta(csv_path)
     mode = session_mode(header, definition, mode)
