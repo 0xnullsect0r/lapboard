@@ -182,16 +182,27 @@ fun RecordingScreen(
                 Box(Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp).clip(RoundedCornerShape(8.dp)).background(C.panel)) {
                     if (mode == RecordMode.DRAG || mode == RecordMode.TRAIL) {
                         // the timing panel fills the pane; the camera (if on) is a thumbnail
-                        if (mode == RecordMode.DRAG) DragPanel(st, now, metric, Modifier.fillMaxSize().padding(bottom = 84.dp))
-                        else TrailPanel(st, Modifier.fillMaxSize().padding(bottom = 84.dp))
-                        if (showCamera) Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).size(width = 128.dp, height = 72.dp)
-                            .clip(RoundedCornerShape(6.dp))) { CameraPreview(controller) }
-                        HoldToStop(
-                            enabled = st.phase == RecordingPhase.RECORDING || st.phase == RecordingPhase.STARTING,
-                            stopping = st.phase == RecordingPhase.STOPPING || st.phase == RecordingPhase.STOPPED,
-                            onStop = controller::stop,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
-                        )
+                        val stop: @Composable (Modifier) -> Unit = { m ->
+                            HoldToStop(
+                                enabled = st.phase == RecordingPhase.RECORDING || st.phase == RecordingPhase.STARTING,
+                                stopping = st.phase == RecordingPhase.STOPPING || st.phase == RecordingPhase.STOPPED,
+                                onStop = controller::stop,
+                                modifier = m,
+                            )
+                        }
+                        if (mode == RecordMode.DRAG) {
+                            DragPanel(st, now, metric, Modifier.fillMaxSize()) {
+                                // the camera (if on) is a thumbnail above the stop button
+                                if (showCamera) Box(Modifier.padding(bottom = 8.dp).size(width = 128.dp, height = 72.dp)
+                                    .clip(RoundedCornerShape(6.dp))) { CameraPreview(controller) }
+                                stop(Modifier.padding(bottom = 2.dp))
+                            }
+                        } else {
+                            TrailPanel(st, Modifier.fillMaxSize().padding(bottom = 84.dp))
+                            if (showCamera) Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).size(width = 128.dp, height = 72.dp)
+                                .clip(RoundedCornerShape(6.dp))) { CameraPreview(controller) }
+                            stop(Modifier.align(Alignment.BottomStart).padding(16.dp))
+                        }
                     } else {
                     if (showCamera) CameraPreview(controller)
                     else TraceMap(trace, st.config?.track?.definition,

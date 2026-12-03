@@ -440,6 +440,8 @@ fun <T> Segmented(
     enabled: (T) -> Boolean = { true },
     compact: Boolean = false,
     equalWidth: Boolean = false,
+    /** Let long labels take two lines (centred) instead of clipping. */
+    wrap: Boolean = false,
 ) {
     val c = Lb.c
     Row(
@@ -463,7 +465,7 @@ fun <T> Segmented(
                     .background(if (on) c.accentSoft else Color.Transparent)
                     .drawBehind { if (on) drawRect(c.accent, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
                     .selectable(on, enabled = ok, role = Role.RadioButton) { onPick(v) }
-                    .padding(horizontal = if (compact) 12.dp else 16.dp),
+                    .padding(horizontal = if (wrap) 4.dp else if (compact) 12.dp else 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -472,7 +474,9 @@ fun <T> Segmented(
                         on -> c.fg
                         else -> c.muted
                     },
-                    style = LbType.control.copy(fontSize = if (compact) 14.sp else 15.sp), maxLines = 1,
+                    style = LbType.control.copy(fontSize = if (compact) 14.sp else 15.sp, lineHeight = if (wrap) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified), maxLines = if (wrap) 2 else 1,
+                    textAlign = if (wrap) androidx.compose.ui.text.style.TextAlign.Center else null,
+                    modifier = if (wrap) Modifier.padding(vertical = 4.dp) else Modifier,
                 )
             }
         }
@@ -630,12 +634,13 @@ fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, sub:
 
 /** A label with a segmented control under it. */
 @Composable
-fun <T> ChoiceRow(title: String, options: List<Pair<String, T>>, value: T, sub: String? = null, onPick: (T) -> Unit) {
+fun <T> ChoiceRow(title: String, options: List<Pair<String, T>>, value: T, sub: String? = null, fill: Boolean = false, onPick: (T) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Text(title, color = Lb.c.fg, style = LbType.bodyStrong)
         if (sub != null) Text(sub, color = Lb.c.muted, style = LbType.bodySmall)
         Spacer(Modifier.height(8.dp))
-        Segmented(options, value, onPick, compact = true)
+        if (fill) Segmented(options, value, onPick, Modifier.fillMaxWidth(), compact = true, equalWidth = true, wrap = true)
+        else Segmented(options, value, onPick, compact = true)
     }
 }
 

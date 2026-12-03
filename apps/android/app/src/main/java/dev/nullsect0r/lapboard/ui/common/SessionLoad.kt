@@ -44,7 +44,12 @@ fun rememberSessionData(s: SessionEntity?, tracks: List<TrackEntity>, onAnalysed
             }.getOrElse { Loaded.Failed(it.message ?: "Couldn't read the CSV.") }
         }
         (value as? Loaded.Ready)?.data?.takeIf { it.analysis != null }?.let { d ->
-            onAnalysed?.invoke(s.id, d.bestLap?.timeS, d.timedLaps.size)
+            // drag: the list's count is runs and there's no best lap; trail has neither
+            when (d.mode) {
+                RecordMode.DRAG -> onAnalysed?.invoke(s.id, null, d.dragRuns?.size ?: 0)
+                RecordMode.TRAIL -> onAnalysed?.invoke(s.id, null, 0)
+                else -> onAnalysed?.invoke(s.id, d.bestLap?.timeS, d.timedLaps.size)
+            }
         }
     }
 }

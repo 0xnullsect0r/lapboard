@@ -218,7 +218,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 
     val modeSection: @Composable () -> Unit = {
         Section("Mode") {
-            Segmented(available.map { it.second to it.first }, mode, { mode = it; modeNote = null }, Modifier.fillMaxWidth(), compact = true, equalWidth = true)
+            Segmented(available.map { it.second to it.first }, mode, { mode = it; modeNote = null }, Modifier.fillMaxWidth(), compact = true, equalWidth = true, wrap = true)
             Spacer(Modifier.height(8.dp))
             Text(modeNote ?: modeHint(mode), color = Lb.c.muted, style = LbType.bodySmall)
         }

@@ -48,7 +48,8 @@ private const val MINUS = "−"
 
 /** "Ready: launch when you like" / "Stop for a second to stage" / "Run 2" and its colour. */
 internal fun dragStatus(st: RecordingState): Pair<String, Color> {
-    val d = st.drag?.state ?: return (if (st.gps.hasFix) "Stop for a second to stage" else "Waiting for GPS") to C.muted
+    val d = st.drag?.state
+    if (d == null || (!st.gps.hasFix && d.phase != DragPhase.RUNNING)) return (if (st.gps.hasFix) "Stop for a second to stage" else "Waiting for GPS") to C.muted
     return when (d.phase) {
         DragPhase.STAGED -> "Ready: launch when you like" to C.ok
         DragPhase.RUNNING -> "Run ${d.run}" to C.fg
@@ -70,7 +71,7 @@ internal fun dragElapsed(st: RecordingState, now: Long): Double? {
  * one) as it's reached: time from launch and the trap speed, plus 0-60 and 0-100 km/h.
  */
 @Composable
-internal fun DragPanel(st: RecordingState, now: Long, metric: Boolean, modifier: Modifier = Modifier) {
+internal fun DragPanel(st: RecordingState, now: Long, metric: Boolean, modifier: Modifier = Modifier, stop: @Composable () -> Unit = {}) {
     val d = st.drag
     val run: DragRun? = d?.state?.current ?: d?.state?.lastRun
     val (status, statusColor) = dragStatus(st)
@@ -93,24 +94,36 @@ internal fun DragPanel(st: RecordingState, now: Long, metric: Boolean, modifier:
         Spacer(Modifier.height(10.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(C.lineStrong))
         val bests = DragFmt.bests(d?.runs.orEmpty())
-        val rows = DragFmt.distances.map { (k, label) -> Triple(label, run?.splits?.get(k)?.timeS, run?.splits?.get(k)?.speedMps) to k } +
-            listOf("0-60mph" to "0-60 mph", (if (metric) "0-100kmh" to "0-100 km/h" else "0-100mph" to "0-100 mph"))
-                .map { (k, label) -> Triple(label, run?.speedSplits?.get(k), null as Double?) to k }
-        Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.SpaceEvenly) {
-            rows.forEach { (r, key) ->
-                val (label, time, trap) = r
-                val best = time != null && bests[key]?.let { abs(it - time) < 0.0005 } == true && (d?.runs?.size ?: 0) > 1
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Text(label, style = RecorderType.label, fontSize = 19.sp, color = if (time == null) C.dim else C.muted,
-                        modifier = Modifier.width(120.dp).padding(bottom = 4.dp))
-                    Text(DragFmt.time(time), style = RecorderType.timing, fontSize = 40.sp,
-                        color = when { time == null -> C.dim; best -> C.pb; else -> C.fg }, maxLines = 1,
-                        modifier = Modifier.weight(1f))
-                    if (trap != null) Text(
-                        speedText(trap, metric) + (if (metric) " km/h" else " mph"),
-                        style = RecorderType.timing, fontSize = 30.sp, color = C.muted, maxLines = 1, textAlign = TextAlign.End,
-                    )
+        val many = (d?.runs?.size ?: 0) > 1
+        fun isBest(key: String, time: Double?) = many && time != null && bests[key]?.let { abs(it - time) < 0.0005 } == true
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            // distance splits: time from launch and trap speed
+            Column(Modifier.weight(1.75f).fillMaxHeight().padding(end = 16.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+                DragFmt.distances.forEach { (key, label) ->
+                    val s = run?.splits?.get(key)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        Text(label, style = RecorderType.label, fontSize = 18.sp, color = if (s == null) C.dim else C.muted,
+                            modifier = Modifier.width(96.dp).padding(bottom = 4.dp))
+                        Text(DragFmt.time(s?.timeS), style = RecorderType.timing, fontSize = 34.sp,
+                            color = when { s == null -> C.dim; isBest(key, s.timeS) -> C.pb; else -> C.fg }, maxLines = 1,
+                            modifier = Modifier.weight(1f))
+                        if (s != null) Text(speedText(s.speedMps, metric) + (if (metric) " km/h" else " mph"),
+                            style = RecorderType.timing, fontSize = 26.sp, color = C.muted, maxLines = 1, textAlign = TextAlign.End)
+                    }
                 }
+            }
+            Box(Modifier.fillMaxHeight().width(1.dp).background(C.line))
+            // speed splits, then the stop button
+            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, top = 8.dp)) {
+                listOf("0-60mph" to "0-60 mph", (if (metric) "0-100kmh" to "0-100 km/h" else "0-100mph" to "0-100 mph")).forEach { (key, label) ->
+                    val t = run?.speedSplits?.get(key)
+                    Text(label, style = RecorderType.label, fontSize = 18.sp, color = if (t == null) C.dim else C.muted)
+                    Text(DragFmt.time(t), style = RecorderType.timing, fontSize = 34.sp,
+                        color = when { t == null -> C.dim; isBest(key, t) -> C.pb; else -> C.fg }, maxLines = 1,
+                        modifier = Modifier.padding(bottom = 6.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                stop()
             }
         }
     }
@@ -123,7 +136,7 @@ internal fun DragTimerBox(st: RecordingState, now: Long, modifier: Modifier) {
     val elapsed = dragElapsed(st, now)
     val (label, value, color) = when {
         elapsed != null -> Triple("Run ${d!!.run}", lapTenths(elapsed), C.fg)
-        d?.phase == DragPhase.STAGED -> Triple("Staged", "Ready", C.ok)
+        d?.phase == DragPhase.STAGED && st.gps.hasFix -> Triple("Staged", "Ready", C.ok)
         else -> {
             val last = d?.lastRun
             val q = last?.splits?.get("quarter") ?: last?.splits?.get("eighth")
