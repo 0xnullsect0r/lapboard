@@ -35,7 +35,7 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
       title={track.name}
       meta={
         full?.definition
-          ? `Timed by Lapboard · ${full.definition.mode === "segment" ? "point to point · " : ""}${full.definition.splits.length + 1} sectors`
+          ? `Timed by Lapboard · ${full.definition.mode === "segment" ? "point to point · " : ""}${full.definition.splits.length + 1} sector${full.definition.splits.length ? "s" : ""}`
           : "Timed by TrackAddict's points"
       }
       right={
@@ -103,7 +103,7 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
           sub={theoretical && best ? `${fmtDelta(theoretical - best.time_s)} · best sectors summed` : `Needs every sector timed (${stats.length}/${nSec})`}
         />
         <Readout size="md" label="Sessions" value={sessions.length} sub={`${laps} timed ${laps === 1 ? "lap" : "laps"}`} />
-        <Readout size="md" label="Last driven" value={fmtDate(sessions[0]?.started_at, s.timezone)} sub={`${nSec} sectors`} />
+        <Readout size="md" label="Last driven" value={fmtDate(sessions[0]?.started_at, s.timezone)} sub={`${nSec} sector${nSec === 1 ? "" : "s"}`} />
       </dl>
 
       <div className="mt-10 grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_380px]">
