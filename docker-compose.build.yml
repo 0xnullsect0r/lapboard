@@ -1,0 +1,10 @@
+# Build web and worker from this checkout instead of pulling GHCR images.
+services:
+  web:
+    image: lapboard-web:local
+    build: { context: ., dockerfile: infra/Dockerfile.web }
+  worker:
+    image: lapboard-worker:local
+    build: { context: ., dockerfile: infra/Dockerfile.worker }
+  updater:
+    profiles: [never]

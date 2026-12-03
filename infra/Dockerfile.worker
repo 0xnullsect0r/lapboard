@@ -1,0 +1,15 @@
+# LAPBOARD worker: telemetry analysis + overlay rendering (pycairo, ffmpeg/libx264).
+#   docker build -f infra/Dockerfile.worker .
+FROM debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-numpy python3-scipy python3-cairo ffmpeg fontconfig ca-certificates tini \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+COPY apps/worker/fonts/*.ttf /usr/share/fonts/truetype/fira/
+RUN fc-cache -f && fc-list | grep -q "Fira Sans Condensed"
+RUN useradd -u 1000 -m worker && mkdir -p /scratch && chown worker /scratch
+WORKDIR /app
+COPY apps/worker/lapboard_worker ./lapboard_worker
+ENV PYTHONUNBUFFERED=1 LAPBOARD_URL=http://web:3000 LAPBOARD_DATA=/data WORKER_SCRATCH=/scratch RENDER_ENCODER=libx264
+USER worker
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python3", "-m", "lapboard_worker.worker"]

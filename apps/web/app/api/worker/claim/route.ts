@@ -1,0 +1,65 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { all, getSettings, one, run, now } from "@/lib/db";
+import { channelConfigs } from "@/lib/ingest";
+import { claim } from "@/lib/jobs";
+import { rawPath, relToData, renderPath } from "@/lib/storage";
+import { isWorker } from "@/lib/tokens";
+
+export const runtime = "nodejs";
+
+const Body = z.object({ worker: z.string().min(1).max(80), kinds: z.array(z.enum(["analyze", "render"])).min(1) });
+
+/**
+ * A worker asks for the next job. The answer carries everything the job
+ * needs: file locations (a path under the shared data volume, and a URL for
+ * workers elsewhere), and for renders the overlay settings, extra-channel
+ * display choices and the sector history for personal-best colours.
+ */
+export async function POST(req: Request) {
+  if (!isWorker(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const body = Body.safeParse(await req.json().catch(() => null));
+  if (!body.success) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  const job = claim(body.data.worker, body.data.kinds);
+  if (!job) return NextResponse.json({ job: null });
+
+  const s = getSettings();
+  const session = one<{ id: string; title: string; track_id: number | null; layout_id: number | null; started_at: number | null; unit: string }>(
+    "SELECT id, title, track_id, layout_id, started_at, unit FROM sessions WHERE id = ?",
+    job.session_id,
+  )!;
+  const files = all<{ kind: string; name: string; size: number; received: number }>(
+    "SELECT kind, name, size, received FROM files WHERE session_id = ? AND kind != 'render'",
+    job.session_id,
+  ).map((f) => ({
+    ...f,
+    local: relToData(rawPath(job.session_id, f.kind)),
+    url: `/api/worker/files/${encodeURIComponent(job.session_id)}/${f.kind}`,
+  }));
+
+  const out: Record<string, unknown> = { job: { id: job.id, kind: job.kind, attempt: job.attempts }, session, files };
+  if (job.kind === "render") {
+    run("UPDATE sessions SET video_status = 'rendering', updated_at = ? WHERE id = ?", now(), job.session_id);
+    const track = session.track_id ? one<{ name: string }>("SELECT name FROM tracks WHERE id = ?", session.track_id)?.name : null;
+    const hist = session.layout_id
+      ? all<{ sector: number; time_s: number }>(
+          `SELECT x.sector, x.time_s FROM sectors x JOIN sessions s ON s.id = x.session_id
+           WHERE s.layout_id = ? AND x.complete = 1 AND s.id != ? AND COALESCE(s.started_at, 0) < COALESCE(?, 9e18)`,
+          session.layout_id,
+          session.id,
+          session.started_at,
+        )
+      : [];
+    const history: Record<string, number[]> = {};
+    for (const h of hist) (history[String(h.sector)] ??= []).push(h.time_s);
+    out.render = {
+      track,
+      quality: s.renderQuality,
+      sectorMargin: s.sectorMargin,
+      channels: channelConfigs(),
+      history,
+      output: { local: relToData(renderPath(job.session_id)), upload: `/api/worker/upload/${job.id}` },
+    };
+  }
+  return NextResponse.json(out);
+}

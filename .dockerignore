@@ -1,0 +1,9 @@
+**/node_modules
+**/.next
+**/.data
+**/.env*
+!.env.example
+apps/android
+**/__pycache__
+.git
+data

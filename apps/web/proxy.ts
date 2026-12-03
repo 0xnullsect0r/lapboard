@@ -1,0 +1,99 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE, verifySession } from "@/lib/jwt";
+
+/**
+ * Fleetboard's gate: every page and API route needs the session JWT, except
+ * /login and /api/auth/* (whose handlers enforce their own rules). While the
+ * default credential is active (mc), everything funnels to /first-run.
+ *
+ * Lapboard adds two token-only API areas whose handlers check a Bearer token
+ * themselves: /api/device/* (the phone app) and /api/worker/* (the renderer).
+ * The epoch check (signed out by a password change) runs in the handlers and
+ * pages, since it needs the database.
+ *
+ * Every response also gets a per-request nonce CSP.
+ */
+const OPEN_PREFIXES = ["/api/auth/", "/api/device/", "/api/worker/"];
+const OPEN_EXACT = new Set(["/api/health", "/manifest.webmanifest", "/icon.svg", "/favicon.svg"]);
+
+function csp(nonce: string): string {
+  const dev = process.env.NODE_ENV !== "production";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    // React style={{}} attributes need inline styles; no script can run from them.
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+/** Cookie-authenticated writes must come from this site's own pages. */
+function crossSiteWrite(req: NextRequest): boolean {
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return false;
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  try {
+    return new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
+}
+
+export async function proxy(req: NextRequest) {
+  const { pathname, search } = req.nextUrl;
+  const nonce = btoa(crypto.randomUUID());
+  const policy = csp(nonce);
+
+  const pass = () => {
+    const headers = new Headers(req.headers);
+    headers.set("x-nonce", nonce);
+    headers.set("content-security-policy", policy);
+    const res = NextResponse.next({ request: { headers } });
+    res.headers.set("content-security-policy", policy);
+    return res;
+  };
+  const to = (path: string) => NextResponse.redirect(new URL(path, req.url));
+  const isApi = pathname.startsWith("/api/");
+
+  if (OPEN_EXACT.has(pathname)) return pass();
+  if (OPEN_PREFIXES.some((p) => pathname.startsWith(p))) {
+    if (pathname.startsWith("/api/auth/") && crossSiteWrite(req)) {
+      return NextResponse.json({ error: "cross-site request refused" }, { status: 403 });
+    }
+    return pass();
+  }
+
+  const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+  if (pathname === "/login") {
+    if (session) return to(session.mc ? "/first-run" : "/");
+    return pass();
+  }
+  if (!session) {
+    if (isApi) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const login = new URL("/login", req.url);
+    if (pathname !== "/") login.searchParams.set("next", pathname + search);
+    return NextResponse.redirect(login);
+  }
+  if (session.mc && pathname !== "/first-run") {
+    return isApi ? NextResponse.json({ error: "credential change required" }, { status: 403 }) : to("/first-run");
+  }
+  if (!session.mc && pathname === "/first-run") return to("/");
+  if (isApi && crossSiteWrite(req)) return NextResponse.json({ error: "cross-site request refused" }, { status: 403 });
+  return pass();
+}
+
+export const config = {
+  // Uploads stream straight to their handler: the proxy would otherwise
+  // buffer (and cap) each request body.
+  matcher: ["/((?!_next/static|_next/image|api/device/uploads|api/worker/upload).*)"],
+};

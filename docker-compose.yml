@@ -1,0 +1,76 @@
+# LAPBOARD. All configuration comes from .env (see .env.example).
+#   docker compose up -d
+# Runs the published images and follows LAPBOARD_TAG (default "latest"); the
+# updater recreates web and worker when a new release is pushed.
+# To build from this checkout instead:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+name: lapboard
+
+services:
+  web:
+    image: ghcr.io/0xnullsect0r/lapboard-web:${LAPBOARD_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN in .env}
+      BOOTSTRAP_PASSWORD: ${BOOTSTRAP_PASSWORD:-}
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      TZ: ${TZ:-America/Los_Angeles}
+    volumes:
+      - ${DATA_PATH:-./data}:/data
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${APP_PORT:-3080}:3000"
+    networks: [lapboard]
+
+  # Renders overlay videos on the CPU. It shares /data with web, so nothing is
+  # copied over the network. WORKER_CPUS caps how much of the host it uses.
+  worker:
+    image: ghcr.io/0xnullsect0r/lapboard-worker:${LAPBOARD_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN in .env}
+      WORKER_NAME: ${WORKER_NAME:-server}
+      RENDER_JOBS: ${RENDER_JOBS:-0}
+    cpus: ${WORKER_CPUS:-0}
+    volumes:
+      - ${DATA_PATH:-./data}:/data
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [lapboard]
+
+  updater:
+    image: docker:27-cli
+    restart: unless-stopped
+    working_dir: /srv/lapboard
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./docker-compose.yml:/srv/lapboard/docker-compose.yml:ro
+      - ./.env:/srv/lapboard/.env:ro
+    environment:
+      UPDATE_INTERVAL: ${UPDATE_INTERVAL:-300}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "updater: checking GHCR every $${UPDATE_INTERVAL}s"
+        while :; do
+          sleep "$${UPDATE_INTERVAL}"
+          if ! docker compose pull --quiet web worker >/dev/null 2>&1; then
+            echo "updater: pull failed (GHCR unreachable or packages private?)"
+            continue
+          fi
+          for svc in web worker; do
+            cid="$$(docker compose ps -q "$$svc")"
+            [ -n "$$cid" ] || continue
+            ref="$$(docker inspect -f '{{.Config.Image}}' "$$cid")"
+            if [ "$$(docker inspect -f '{{.Image}}' "$$cid")" != "$$(docker image inspect -f '{{.Id}}' "$$ref")" ]; then
+              echo "updater: new image for $$svc ($$ref), recreating"
+              docker compose up -d --no-deps "$$svc"
+            fi
+          done
+        done
+    networks: [lapboard]
+
+networks:
+  lapboard: {}
