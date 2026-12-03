@@ -184,6 +184,8 @@ function resolveTrack(id: string, a: AnalysisT, opts: JobOpts): { trackId: numbe
     const near = proximityTrack(a.trace);
     if (near) return { trackId: near.id, requeue: a.layout.key !== definitionKey(near.definition) };
   }
+  // An untimed drag/trail recording doesn't make a track out of its file name.
+  if (a.mode === "drag" || a.mode === "trail") return { trackId: null, requeue: false };
   return { trackId: trackIdFor(a.track), requeue: false };
 }
 
