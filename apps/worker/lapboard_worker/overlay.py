@@ -318,7 +318,8 @@ def point_passes(tel, p, step=0.05):
             diff = abs((hd - float(h) + 180) % 360 - 180)
             ok = diff <= HEADING_TOLERANCE
         # ignore crawling through a point at a standstill (pit, parking)
-        if ok and float(tel.spd_f(tc)) < 3:
+        to_ms = 0.44704 if tel.unit == "MPH" else 0.27778
+        if ok and float(tel.spd_f(tc)) * to_ms < 3:   # 3 m/s, same rule as the app's :core
             ok = False
         if ok and (not out or tc - out[-1] >= MIN_GAP):
             out.append(tc)
