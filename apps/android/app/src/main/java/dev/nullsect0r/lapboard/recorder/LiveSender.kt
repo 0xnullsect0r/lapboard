@@ -170,7 +170,7 @@ internal class LiveSender(
     fun onEvent(e: LiveEvent?) {
         if (ended || e == null) return
         events += e
-        if (events.size > MAX_HELD_EVENTS) events.subList(0, events.size - MAX_HELD_EVENTS).clear()
+        if (events.size > RESEND_EVENTS) events.subList(0, events.size - RESEND_EVENTS).clear()
     }
 
     /** Once a second while recording. */
@@ -188,8 +188,9 @@ internal class LiveSender(
 
     /** The next batch's body, taking what's waiting (for tests and [post]). */
     fun nextBatch(snap: LiveSnapshot, end: Boolean): JSONObject {
-        val evs = events.take(LiveBatch.MAX_EVENTS)
-        events.subList(0, evs.size).clear()
+        // The newest events go in every batch, so one lost to a dropped batch arrives with the
+        // next; the server ignores ones it already has (same type, lap/run and sector/split).
+        val evs = events.toList()
         val body = LiveBatch.build(meta, seq++, points.toList(), snap, evs, end)
         points.clear()
         return body
@@ -197,8 +198,8 @@ internal class LiveSender(
 
     private fun post(snap: LiveSnapshot, end: Boolean) {
         if (!runCatching(online).getOrDefault(false)) {
-            // offline: drop this second's data (the upload brings it all later)
-            points.clear(); events.clear()
+            // offline: drop this second's fixes (the upload brings it all later); events are resent
+            points.clear()
             if (!end) return
         }
         val body = nextBatch(snap, end).toString()
@@ -218,7 +219,8 @@ internal class LiveSender(
         private const val TAG = "LapboardLive"
         /** Held between ticks while a slow post finishes (then capped to 25 when sent). */
         private const val MAX_HELD_POINTS = 250
-        private const val MAX_HELD_EVENTS = 60
+        /** Events repeated in every batch until newer ones push them out (≤ LiveBatch.MAX_EVENTS). */
+        const val RESEND_EVENTS = 10
         /** The status strip's "Live" is green when a batch got through in the last 5 s. */
         const val OK_WINDOW_NANOS = 5_000_000_000L
 

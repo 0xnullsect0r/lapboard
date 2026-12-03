@@ -115,7 +115,8 @@ class LiveBatchTest {
         s.tick(LiveSnapshot(live))
         assertEquals(listOf(0L, 1L, 2L), sent.map { it.getLong("seq") })
         assertEquals(listOf(3, 2, 0), sent.map { it.getJSONArray("points").length() })
-        assertEquals(listOf(1, 0, 0), sent.map { it.getJSONObject("state").getJSONArray("events").length() })
+        // events repeat in every batch (a dropped batch loses none); the server keeps one copy
+        assertEquals(listOf(1, 1, 1), sent.map { it.getJSONObject("state").getJSONArray("events").length() })
         assertTrue(sent.none { it.getBoolean("ended") })
     }
 
@@ -133,13 +134,25 @@ class LiveBatchTest {
         assertEquals(1, sent.last().getJSONArray("points").length())
     }
 
-    @Test fun eventsOverTheCapWaitForTheNextBatch() {
+    @Test fun onlyTheNewestEventsAreRepeated() {
         val sent = ArrayList<JSONObject>()
         val s = sender(sent)
         repeat(25) { s.onEvent(LiveEvent.Sector(1, 1, it.toDouble(), null)) }
         s.tick(LiveSnapshot(live)); s.tick(LiveSnapshot(live))
-        assertEquals(listOf(20, 5), sent.map { it.getJSONObject("state").getJSONArray("events").length() })
-        assertEquals(20.0, sent[1].getJSONObject("state").getJSONArray("events").getJSONObject(0).getDouble("timeS"), 0.0)
+        assertEquals(listOf(LiveSender.RESEND_EVENTS, LiveSender.RESEND_EVENTS), sent.map { it.getJSONObject("state").getJSONArray("events").length() })
+        assertEquals(15.0, sent[1].getJSONObject("state").getJSONArray("events").getJSONObject(0).getDouble("timeS"), 0.0)
+    }
+
+    @Test fun anEventFromAnOfflineSecondGoesOutWithTheNextBatch() {
+        val sent = ArrayList<JSONObject>()
+        var up = false
+        val s = LiveSender(meta, send = { b -> sent += JSONObject(b); true }, online = { up }, onOk = {}, scope = CoroutineScope(Dispatchers.Unconfined))
+        s.onEvent(LiveEvent.Lap(1, 90.0, true))
+        s.tick(LiveSnapshot(live))
+        assertTrue(sent.isEmpty())
+        up = true
+        s.tick(LiveSnapshot(live))
+        assertEquals(1, sent.single().getJSONObject("state").getJSONArray("events").length())
     }
 
     @Test fun offlineDropsBatchesButStillEnds() {

@@ -32,7 +32,9 @@ about 1 KB/s), the recorder posts a batch once a second:
 ```
 
 Response `{ ok: true }`. Failures are dropped by the app (no retries, no queueing: live is
-best-effort; the full data arrives with the normal upload). The app sends on a background
+best-effort; the full data arrives with the normal upload). Exception: the newest 10 timing events are repeated in
+every batch, so a lap or sector from a dropped batch still arrives; the server keeps the first copy
+of each (type + lap/run + sector/split). The app sends on a background
 coroutine with a 3 s timeout; network trouble never affects recording.
 
 ## Server

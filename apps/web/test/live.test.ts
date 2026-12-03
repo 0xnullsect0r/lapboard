@@ -128,6 +128,17 @@ describe("live hub", () => {
     expect(s.events.map((e) => e.type)).toEqual(["lap", "sector"]);
     expect(s.events[0].t).toBe(pt(3)[0]);
   });
+
+  it("keeps one copy of events the phone repeats across batches", async () => {
+    const live = await import("@/lib/live");
+    const lap = { type: "lap", lap: 1, timeS: 808.9, best: true };
+    const s1 = { type: "sector", lap: 2, sector: 1, timeS: 141.2, colour: "pb" };
+    const s2 = { type: "sector", lap: 2, sector: 2, timeS: 120.4, colour: "green" };
+    live.ingestBatch(await parse(batch(1, { state: { lap: 2, sector: 2, events: [lap, s1] } })), T0);
+    live.ingestBatch(await parse(batch(2, { state: { lap: 2, sector: 3, events: [lap, s1, s2] } })), T0 + 1000);
+    const s = live.liveSnapshot("Log-20261203-171500")!;
+    expect(s.events.map((e) => `${e.type}:${"sector" in e ? e.sector : ""}`)).toEqual(["lap:", "sector:1", "sector:2"]);
+  });
 });
 
 describe("share links", () => {

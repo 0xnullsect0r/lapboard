@@ -235,6 +235,9 @@ export function ingestBatch(b: LiveBatchT, now = Date.now()): IngestResult {
   e.state = state;
   emit(e.id, { event: "state", data: { state } });
   for (const ev of events) {
+    // The phone repeats its recent events in every batch (so a dropped batch loses none): keep the first copy.
+    const key = eventKey(ev);
+    if (e.events.some((x) => eventKey(x) === key)) continue;
     const full: LiveEvent = { ...ev, t: eventTime(e, ev, added, now) };
     e.events.push(full);
     emit(e.id, { event: "event", data: full });
@@ -365,4 +368,10 @@ export function shareValid(id: string, token: string | null | undefined, now = D
   if (isActive({ ended, lastSeen }, now)) return true;
   const end = e?.endedAt ?? (r.ended_at != null ? r.ended_at * 1000 : lastSeen);
   return now - end < RECENT_MS;
+}
+
+/** Identity of a timing event: a lap, a sector of a lap, or a drag split of a run. */
+function eventKey(ev: LiveEventInT): string {
+  const o = ev as Record<string, unknown>;
+  return [o.type, o.lap ?? o.run ?? "", o.sector ?? o.key ?? ""].join("|");
 }
