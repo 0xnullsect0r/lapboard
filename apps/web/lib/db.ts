@@ -169,6 +169,16 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX live_sessions_seen ON live_sessions(last_seen);
   `,
+  // 5: a track's planned route (docs/spec/navigation.md). Separate from the timing
+  // definition: saving a route never bumps def_version or changes lap times.
+  // route is the JSON in lib/routes.ts; updated_at is unix seconds.
+  `
+  CREATE TABLE track_routes (
+    track_id   INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    route      TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 declare global {

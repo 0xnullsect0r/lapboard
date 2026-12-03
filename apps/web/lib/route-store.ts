@@ -1,0 +1,127 @@
+import "server-only";
+import { all, now, one, run } from "@/lib/db";
+import { lapLine } from "@/lib/corners";
+import { getSessionRow, sessionLaps, sessionTrace } from "@/lib/data";
+import { isSafeId } from "@/lib/names";
+import {
+  buildRoute,
+  detectRouteCorners,
+  type LatLon,
+  overpassQuery,
+  parseOverpass,
+  roadNamesFor,
+  type Route,
+  RouteError,
+  routeFromLine,
+  type RouteInputT,
+  sideRoadsFor,
+} from "@/lib/routes";
+
+/** Overpass: one request per fetch, server-side. OVERPASS_URL overrides the public instance. */
+export const OVERPASS_URL = () => process.env.OVERPASS_URL ?? "https://overpass-api.de/api/interpreter";
+export const OVERPASS_TIMEOUT_MS = 60_000;
+export const OVERPASS_UA = "Lapboard route tool";
+
+const trackExists = (id: number) => Number.isInteger(id) && !!one("SELECT 1 AS x FROM tracks WHERE id = ?", id);
+
+export function getRoute(trackId: number): Route | null {
+  if (!Number.isInteger(trackId)) return null;
+  const r = one<{ route: string }>("SELECT route FROM track_routes WHERE track_id = ?", trackId);
+  if (!r) return null;
+  try {
+    return JSON.parse(r.route) as Route;
+  } catch {
+    return null;
+  }
+}
+
+/** track id → the route's updatedAt, for every track with a route. */
+export function routeUpdatedMap(): Map<number, number> {
+  return new Map(all<{ track_id: number; updated_at: number }>("SELECT track_id, updated_at FROM track_routes").map((r) => [r.track_id, r.updated_at]));
+}
+
+/** A save time that always moves forward, so the app sees two saves in one second as a change. */
+function nextStamp(trackId: number): number {
+  const prev = one<{ updated_at: number }>("SELECT updated_at FROM track_routes WHERE track_id = ?", trackId)?.updated_at ?? 0;
+  return Math.max(now(), prev + 1);
+}
+
+function store(trackId: number, route: Route): Route {
+  run(
+    "INSERT INTO track_routes (track_id, route, updated_at) VALUES (?, ?, ?) ON CONFLICT(track_id) DO UPDATE SET route = excluded.route, updated_at = excluded.updated_at",
+    trackId,
+    JSON.stringify(route),
+    route.updatedAt,
+  );
+  return route;
+}
+
+/** Validated PUT body → resampled route with corners, stored. 404 for an unknown track. */
+export function putRoute(trackId: number, input: RouteInputT): Route {
+  if (!trackExists(trackId)) throw new RouteError("not found", 404);
+  return store(trackId, buildRoute(input, nextStamp(trackId)));
+}
+
+export function deleteRoute(trackId: number): boolean {
+  if (!trackExists(trackId)) throw new RouteError("not found", 404);
+  return Number(run("DELETE FROM track_routes WHERE track_id = ?", trackId).changes) > 0;
+}
+
+/** The route from one lap's driven line (smoothed, resampled), source "lap". */
+export function routeFromSession(trackId: number, sessionId: string, lapNum: number): Route {
+  if (!trackExists(trackId)) throw new RouteError("not found", 404);
+  if (!isSafeId(sessionId)) throw new RouteError("No such session.", 404);
+  const row = getSessionRow(sessionId);
+  const trace = row ? sessionTrace(sessionId) : null;
+  if (!row || !trace) throw new RouteError("That session has no GPS trace.", 404);
+  const lap = sessionLaps(sessionId).find((l) => l.num === lapNum);
+  if (!lap) throw new RouteError(`That session has no lap ${lapNum}.`, 404);
+  const line = lapLine(trace, lap, row.unit);
+  if (!line) throw new RouteError(`Lap ${lapNum} is unfinished or too short to make a route from.`, 400);
+  return store(trackId, routeFromLine(line.lat, line.lon, nextStamp(trackId)));
+}
+
+/**
+ * Fills sideRoads and roadNames from OpenStreetMap (one Overpass request, 60 s timeout) and
+ * recomputes the corners, since a change of road is a corner. Errors are RouteError 502 with the
+ * reason; the stored route is untouched then.
+ */
+export async function fetchSideRoads(trackId: number, fetcher: typeof fetch = fetch): Promise<Route> {
+  if (!trackExists(trackId)) throw new RouteError("not found", 404);
+  const route = getRoute(trackId);
+  if (!route) throw new RouteError("This track has no route yet.", 404);
+  let json: unknown;
+  try {
+    const res = await fetcher(OVERPASS_URL(), {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": OVERPASS_UA, accept: "application/json" },
+      body: new URLSearchParams({ data: overpassQuery(route.points) }).toString(),
+      signal: AbortSignal.timeout(OVERPASS_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const why = res.status === 429 ? "too many requests, try again in a minute" : res.status === 504 ? "the server is busy, try again later" : `HTTP ${res.status}`;
+      throw new RouteError(`OpenStreetMap (Overpass) refused: ${why}.`, 502);
+    }
+    json = await res.json();
+  } catch (e) {
+    if (e instanceof RouteError) throw e;
+    const name = (e as Error)?.name;
+    if (name === "TimeoutError" || name === "AbortError") throw new RouteError("OpenStreetMap (Overpass) took longer than 60 s to answer.", 502);
+    if (e instanceof SyntaxError) throw new RouteError("OpenStreetMap (Overpass) sent something that isn't JSON.", 502);
+    throw new RouteError(`Couldn't reach OpenStreetMap (Overpass): ${(e as Error)?.message ?? "network error"}.`, 502);
+  }
+  const ways = parseOverpass(json);
+  if (!ways.length) throw new RouteError("OpenStreetMap has no roads near this route.", 502);
+  const roadNames = roadNamesFor(route.points, ways);
+  const next: Route = {
+    ...route,
+    roadNames,
+    sideRoads: sideRoadsFor(route.points, ways),
+    corners: detectRouteCorners(route.points, roadNames),
+    updatedAt: nextStamp(trackId),
+  };
+  return store(trackId, next);
+}
+
+/** A light copy for drawing (the timing editor, list thumbnails): just the line. */
+export const routeLine = (trackId: number): LatLon[] | null => getRoute(trackId)?.points ?? null;
