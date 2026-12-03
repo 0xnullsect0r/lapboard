@@ -29,6 +29,9 @@ import java.io.File
  *   ... --es mode circuit --ez track_from_replay true --ef replay_start 60
  *   ... --es mode circuit --ez tap_at_line true
  *   adb shell am start -n ... --ez stop true      (stop the running recording)
+ *   ... --es replay drive.csv --ef speed 20 --ez autostart false --ez hold true
+ *       (only install the replay as the GPS, then record through the normal Record screen;
+ *        the replay holds at its first fix until that recording starts)
  *
  * `replay` is a file name in the app's `files/replay/` (push to /data/local/tmp, then
  * `adb shell run-as dev.nullsect0r.lapboard cp /data/local/tmp/x.csv files/replay/`), or absolute. Without
@@ -64,7 +67,8 @@ class RecorderDebugActivity : ComponentActivity() {
                 ?: File(getExternalFilesDir(null), "replay/$replay")
             val speed = i.getFloatExtra("speed", 1f).toDouble()
             val start = i.getFloatExtra("replay_start", 0f).toDouble()
-            LocationSourceOverride.factory = { ReplayLocationSource(f, speed, start) }
+            val hold = i.getBooleanExtra("hold", false)
+            LocationSourceOverride.factory = { ReplayLocationSource(f, speed, start, hold) }
             if (i.getBooleanExtra("track_from_replay", false)) def = ReplayCsv.definition(f)
         } else LocationSourceOverride.factory = null
 

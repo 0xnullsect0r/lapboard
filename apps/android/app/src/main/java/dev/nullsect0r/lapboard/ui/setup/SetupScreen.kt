@@ -187,7 +187,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     }
 
     // Volume-up starts through the recorder; follow it to the recording screen.
-    AppEvents.setupConfig = ::config
+    AppEvents.setupConfig = { config() }
     DisposableEffect(Unit) { onDispose { AppEvents.setupConfig = { null } } }
     LaunchedEffect(recState.phase) {
         if (recState.phase == dev.nullsect0r.lapboard.recorder.RecordingPhase.STARTING || recState.phase == dev.nullsect0r.lapboard.recorder.RecordingPhase.RECORDING) onStart()
@@ -240,7 +240,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 
     val startButton: @Composable () -> Unit = {
         Column {
-            PrimaryButton(blocker ?: "Start ${modeName.lowercase()}", ::start, Modifier.fillMaxWidth(), enabled = blocker == null, height = 64.dp, textSize = 24)
+            PrimaryButton(blocker ?: "Start ${modeName.lowercase()}", { start() }, Modifier.fillMaxWidth(), enabled = blocker == null, height = 64.dp, textSize = 24)
             val hint = when {
                 controller == null -> "The recorder isn't in this build yet (${RecorderAccess.error ?: "not available"})."
                 prefs.volumeKeys -> "Volume up also starts and stops recording."

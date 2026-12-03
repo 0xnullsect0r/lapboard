@@ -219,7 +219,6 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
 private fun RecordingRoute(nav: NavHostController) {
     val ctx = LocalContext.current
     val repo = remember { Repo.get(ctx) }
-    val scope = rememberCoroutineScope()
     val controller = remember { RecorderAccess.controller(ctx) }
     // Landscape and screen-on while the recording screen is in front.
     DisposableEffect(Unit) {
@@ -243,7 +242,9 @@ private fun RecordingRoute(nav: NavHostController) {
         controller = controller,
         onStopped = { id ->
             val st = controller.state.value
-            scope.launch { repo.onRecordingStopped(id, st) }
+            // Not the screen's scope: navigating to the summary disposes it and would cancel the
+            // index + auto-upload half-way (the session then never uploaded).
+            repo.appScope.launch { repo.onRecordingStopped(id, st) }
             nav.navigate(Routes.summary(id)) { popUpTo(Routes.RECORD) }
         },
         metric = repo.prefs.units == dev.nullsect0r.lapboard.data.Units.KMH,

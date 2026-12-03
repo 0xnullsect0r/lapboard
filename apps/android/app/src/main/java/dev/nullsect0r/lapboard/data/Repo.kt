@@ -21,7 +21,9 @@ import dev.nullsect0r.lapboard.core.Track
 import dev.nullsect0r.lapboard.core.TrackDefinition
 import dev.nullsect0r.lapboard.recorder.RecordMode
 import dev.nullsect0r.lapboard.recorder.SessionMeta
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -42,6 +44,9 @@ class Repo private constructor(context: Context) {
     val db = LapboardDb.get(ctx)
     val store = SessionFolders(dev.nullsect0r.lapboard.recorder.SessionStore.root(ctx))
     private val scanLock = Mutex()
+
+    /** For work that must outlive the screen that started it (the recording screen leaves as soon as it stops). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Last server error for the Sessions / Tracks headers (null = fine). */
     val serverError = MutableStateFlow<String?>(null)
