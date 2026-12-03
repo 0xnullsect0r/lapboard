@@ -4,6 +4,7 @@ channels (OBD-II etc.). Lap and sector timing is overlay.Telemetry's, so the
 website and the overlay video always agree."""
 import json
 import math
+import os
 import re
 import sys
 
@@ -29,7 +30,13 @@ def _meta(path):
     return meta
 
 
-def analyze(csv_path, name=None):
+def analyze(csv_path, name=None, definition=None, track=None):
+    """definition: a Lapboard track definition; when given, laps and sectors are timed
+    from its points instead of TrackAddict's columns. track: the track name to report."""
+    if definition and definition.get("finish"):
+        os.environ["RACERENDER_TRACKDEF"] = json.dumps(definition)
+    else:
+        os.environ.pop("RACERENDER_TRACKDEF", None)
     tel = Telemetry(csv_path)
     dur = float(tel.t[-1])
     speed_ms = 0.44704 if tel.unit == "MPH" else 0.27778
@@ -70,8 +77,8 @@ def analyze(csv_path, name=None):
     n_sec = len(tel.splits) + 1
     sectors = []
     for (ta, la, sa), (tb, lb, sb) in zip(tel.sector_marks, tel.sector_marks[1:]):
-        if la < 1 or sa < 1:
-            continue
+        if la < 1 or sa < 1 or sa > n_sec:
+            continue  # out lap, or the idle stretch after a segment finish
         ok = (lb == la and sb == sa + 1) or (lb == la + 1 and sb == 1 and sa == n_sec)
         sectors.append({
             "lap": int(la), "sector": int(sa), "start_t": round(float(ta), 3), "end_t": round(float(tb), 3),
@@ -88,8 +95,9 @@ def analyze(csv_path, name=None):
     started = float(tel.utc[0]) if tel.utc is not None and math.isfinite(float(tel.utc[0])) and tel.utc[0] > 1e9 else None
     meta = _meta(csv_path)
     meta["g_source"] = tel.g_source
+    meta["timing"] = tel.timing_source
     return {
-        "track": title_from(name or csv_path),
+        "track": track or title_from(name or csv_path),
         "started_at": int(started) if started else None,
         "duration_s": round(dur, 3),
         "distance_m": round(float(dist[-1]), 1),

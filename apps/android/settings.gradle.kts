@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Lapboard"
-include(":app")
+include(":app", ":core")

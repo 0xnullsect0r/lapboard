@@ -248,6 +248,18 @@ class Telemetry:
             t0, t1 = 0, self.t[-1]
         self.map_t0, self.map_t1 = t0, t1
         self.vmax = float(np.max(self.spd_f(tt)))
+        self.timing_source = "trackaddict"
+
+        # Lapboard track definition: time laps from its own points instead of
+        # TrackAddict's Lap/Sector columns.
+        defn = os.environ.get("RACERENDER_TRACKDEF")
+        if defn:
+            try:
+                d = json.load(open(defn)) if os.path.exists(defn) else json.loads(defn)
+            except (OSError, json.JSONDecodeError):
+                d = None
+            if d and d.get("finish"):
+                apply_definition(self, d)
 
     def value(self, name, t):
         return float(np.interp(t, self.t, self.columns[name]))
@@ -266,6 +278,124 @@ class Telemetry:
             brake=bool(self.brake[i] > 0.5), lap=int(self.lap[i]), sector=int(self.sector[i]),
             utc=float(self.utc[i]) + (t - float(self.t[i])),
         )
+
+
+# ---------------------------------------------------------------- Lapboard timing points
+
+HEADING_TOLERANCE = 45.0   # degrees either side of a point's heading
+MIN_GAP = 8.0              # seconds: one pass of a point can't trigger twice
+
+
+def point_passes(tel, p, step=0.05):
+    """Times the car passes timing point p ({lat, lon, radius, heading?}): the moment
+    of closest approach during each visit inside its radius, refined to 2 ms."""
+    tt = np.arange(0.0, float(tel.t[-1]), step)
+    if len(tt) < 3:
+        return []
+    lat0 = math.radians(p["lat"])
+    kx = math.cos(lat0)
+    dist = np.hypot((tel.lon_f(tt) - p["lon"]) * kx, tel.lat_f(tt) - p["lat"]) * 111320.0
+    inside = dist <= float(p.get("radius") or 20)
+    out = []
+    i = 0
+    n = len(tt)
+    while i < n:
+        if not inside[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and inside[j]:
+            j += 1
+        k = i + int(np.argmin(dist[i:j]))
+        # refine around the coarse minimum
+        fine = np.arange(max(0.0, tt[k] - step), min(float(tel.t[-1]), tt[k] + step), 0.002)
+        fd = np.hypot((tel.lon_f(fine) - p["lon"]) * kx, tel.lat_f(fine) - p["lat"])
+        tc = float(fine[int(np.argmin(fd))]) if len(fine) else float(tt[k])
+        ok = True
+        h = p.get("heading")
+        if h is not None and h != "":
+            hd = math.degrees(float(tel.hd_f(tc))) % 360
+            diff = abs((hd - float(h) + 180) % 360 - 180)
+            ok = diff <= HEADING_TOLERANCE
+        # ignore crawling through a point at a standstill (pit, parking)
+        if ok and float(tel.spd_f(tc)) < 3:
+            ok = False
+        if ok and (not out or tc - out[-1] >= MIN_GAP):
+            out.append(tc)
+        i = j
+    return out
+
+
+def apply_definition(tel, d):
+    """Re-time a Telemetry from a Lapboard track definition:
+    {mode: circuit|segment, finish: {lat, lon, radius, heading}, start: {...} (segment),
+     splits: [{lat, lon, radius, heading}, ...]}"""
+    mode = d.get("mode", "circuit")
+    splits = d.get("splits") or []
+    fin = d["finish"]
+    events = [(t, "F", 0) for t in point_passes(tel, fin)]
+    if mode == "segment" and d.get("start"):
+        events += [(t, "S", 0) for t in point_passes(tel, d["start"])]
+    for i, sp in enumerate(splits):
+        events += [(t, "X", i + 1) for t in point_passes(tel, sp)]
+    events.sort()
+
+    marks = [(0.0, 0, 0)]
+    lap_starts = {0: 0.0}
+    lap_times = {}
+    lap, sector, running = 0, 0, False
+    for t, kind, i in events:
+        if mode == "segment":
+            if kind == "S" and not running:
+                lap += 1
+                sector, running = 1, True
+                lap_starts[lap] = t
+                marks.append((t, lap, 1))
+            elif kind == "X" and running and i + 1 > sector:
+                sector = i + 1
+                marks.append((t, lap, sector))
+            elif kind == "F" and running:
+                lap_times[lap] = t - lap_starts[lap]
+                running = False
+                # closes the run's last sector; the idle stretch after it isn't a lap
+                marks.append((t, lap, len(splits) + 2))
+        else:
+            if kind == "F":
+                if lap >= 1:
+                    lap_times[lap] = t - lap_starts[lap]
+                lap += 1
+                sector = 1
+                lap_starts[lap] = t
+                marks.append((t, lap, 1))
+            elif kind == "X" and lap >= 1 and i + 1 > sector:
+                sector = i + 1
+                marks.append((t, lap, sector))
+
+    tel.sector_marks = marks
+    tel.lap_starts = lap_starts
+    tel.lap_times = lap_times
+    tel.finish = (fin["lat"], fin["lon"])
+    tel.splits = {i + 1: (sp["lat"], sp["lon"]) for i, sp in enumerate(splits)}
+    # per-row lap/sector for the overlay's live panel
+    mt = np.array([m[0] for m in marks])
+    idx = np.clip(np.searchsorted(mt, tel.t, side="right") - 1, 0, len(marks) - 1)
+    tel.lap = np.array([marks[k][1] for k in idx], dtype=int)
+    tel.sector = np.array([marks[k][2] for k in idx], dtype=int)
+    tel.layout_key = "def:" + definition_key(d)
+    tel.timing_source = "lapboard"
+    first = min(lap_times) if lap_times else None
+    if first is not None:
+        tel.map_t0, tel.map_t1 = lap_starts[first], lap_starts[first] + lap_times[first]
+    else:
+        tel.map_t0, tel.map_t1 = 0, float(tel.t[-1])
+
+
+def definition_key(d):
+    """Stable id for a set of timing points (sector times are only comparable within one)."""
+    r5 = lambda p: f"{p['lat']:.5f},{p['lon']:.5f}" if p else "-"
+    parts = [d.get("mode", "circuit"), r5(d.get("start")) if d.get("mode") == "segment" else "", r5(d["finish"])]
+    parts += [r5(sp) for sp in d.get("splits") or []]
+    return "|".join(parts)
 
 
 # ---------------------------------------------------------------- drawing helpers

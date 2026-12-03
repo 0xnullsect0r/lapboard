@@ -104,7 +104,8 @@ def do_analyze(c, tmp):
 
     csv = next(f for f in c["files"] if f["kind"] == "csv")
     path = fetch(csv, tmp)
-    result = analyze(path, csv["name"])
+    t = c.get("track") or {}
+    result = analyze(path, csv["name"], definition=t.get("definition"), track=t.get("name"))
     r = api("POST", f"/api/worker/jobs/{c['job']['id']}/analysis", result, timeout=300)
     log(f"analysed {c['session']['id']}: {len([l for l in result['laps'] if l['time_s']])} timed laps, render {r.get('render')}")
 
@@ -122,11 +123,18 @@ def do_render(c, tmp, hb):
     from . import overlay
 
     title = rc.get("track") or overlay.title_from(csv["name"])
-    tel = overlay.Telemetry(cpath)
     hist_path = os.path.join(tmp, "history.json")
     channels_path = os.path.join(tmp, "channels.json")
+    # The track's own timing points (if defined) must be in place before any
+    # Telemetry is built: they decide laps, sectors and the layout key.
+    trk = c.get("track") or {}
+    if trk.get("definition"):
+        os.environ["RACERENDER_TRACKDEF"] = json.dumps(trk["definition"])
+    else:
+        os.environ.pop("RACERENDER_TRACKDEF", None)
+    tel = overlay.Telemetry(cpath)
     with open(hist_path, "w") as f:
-        json.dump({f"{title}|{tel.layout_key}": {"track": title, "sectors": {k: [{"t": t} for t in v] for k, v in rc["history"].items()}}}, f)
+        json.dump({f"{title}|{tel.layout_key}": {"track": title, "sectors": {k: [{"t": x} for x in v] for k, v in rc["history"].items()}}}, f)
     with open(channels_path, "w") as f:
         json.dump({"channels": rc.get("channels", {})}, f)
     os.environ["RACERENDER_HISTORY"] = hist_path
