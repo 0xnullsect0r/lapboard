@@ -89,7 +89,9 @@ seconds unless said otherwise), unix seconds for dates.
     "runs": { "<line key>": [ /* CornerRun | null, per corner */ ] },
     "lines": [{ "key", "num", "label", "time", "t", "d", "lat", "lon", "v",
                 "a",                 // longitudinal g per sample (longAccel), for Braking / throttle
-                "roll"? }]           // ≤ 3000 points each, thinned after the runs were measured
+                "roll"?, "altFt"?,   // per sample, when the trace has them
+                "startT" }]          // session seconds of the first sample (null for the PB from another session);
+                                     // ≤ 3000 points each, thinned after the runs were measured
   } | null,
   "compare": { "laps": [{ "num", "time", "d", "t", "v" }], "reference": { …, "label": "PB Dec 1, 2026, 7:16 PM" } | null } | null,
   "drag": { "runs": [ /* DragRun */ ], "best": 2, "series": [{ "run", "d", "v" }] } | null,

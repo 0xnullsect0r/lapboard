@@ -168,6 +168,9 @@ export function deviceSessionView(id: string) {
             v: idx.map((i) => l.v[i]),
             a: idx.map((i) => r(a[i], 3)),
             ...(l.roll ? { roll: idx.map((i) => r(l.roll![i], 1)) } : {}),
+            ...(l.alt ? { altFt: idx.map((i) => r(l.alt![i], 1)) } : {}),
+            // session seconds of the line's first sample (null: the PB lap from another session)
+            startT: p.laps.find((q) => String(q.num) === l.key)?.start_t ?? null,
           };
         }),
       }

@@ -28,7 +28,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   if (!isSafeId(id)) notFound();
   const data = sessionPageData(id);
   if (!data) notFound();
-  const { x, s, laps, sectors, trace, files, jobs, zones, mode, timedMode, segment, lapWord, trail, dragRuns, bestDrag, elevation, finish, splits, timed, pb, hasRaw, series, reference, speedMap } = data;
+  const { x, s, laps, sectors, trace, files, jobs, zones, mode, timedMode, segment, lapWord, trail, dragRuns, bestDrag, elevation, finish, splits, timed, pb, hasRaw, series, reference, speedMap, theoretical } = data;
 
   const extra = JSON.parse(x.extra) as { col: string; min: number; max: number }[];
   const cfg = channelConfigs();
@@ -80,8 +80,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                 sub={pb && x.best_lap_s != null ? (pb.session_id === id ? "Personal best" : `${fmtDelta(x.best_lap_s - pb.time_s)} to your best`) : undefined}
               />
               <Readout size="lg" label={segment ? "Runs" : "Timed laps"} value={timed.length} sub={`${fmtDuration(x.duration_s)} on track`} />
-              <Readout size="sm" label="Distance" value={fmtDistance(x.distance_m, s.units)} />
-              <Readout size="sm" label="Top speed" value={fmtSpeed(x.vmax, x.unit, s.units)} />
+              <Readout size="sm" label="Theoretical best" value={fmtLap(theoretical)} sub={theoretical != null && x.best_lap_s != null ? `${fmtDelta(theoretical - x.best_lap_s)} · best sectors` : "Needs every sector"} />
+              <Readout size="sm" label="Distance" value={fmtDistance(x.distance_m, s.units)} sub={`Top speed ${fmtSpeed(x.vmax, x.unit, s.units)}`} />
             </dl>
           ) : mode === "drag" ? (
             <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5">
@@ -188,7 +188,13 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                   key={l.num}
                   className="grid scroll-mt-20 grid-cols-[3.5rem_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-line py-3 target:bg-accent-soft sm:grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem] sm:py-2.5"
                 >
-                  <span className="text-[13px] text-muted">{l.num === 0 ? "Out" : `${lapWord} ${l.num}`}</span>
+                  {speedMap && l.num >= 1 && l.time_s != null ? (
+                    <a href={`#replay-${l.num}`} className="text-[13px] text-muted underline-offset-4 hover:text-accent hover:underline" title="Replay this lap on the speed map">
+                      {`${lapWord} ${l.num}`}
+                    </a>
+                  ) : (
+                    <span className="text-[13px] text-muted">{l.num === 0 ? "Out" : `${lapWord} ${l.num}`}</span>
+                  )}
                   <span className={`timing text-[19px] leading-none ${tone}`}>{l.time_s != null ? fmtLap(l.time_s) : l.num === 0 ? "—" : "In"}</span>
                   <span className="timing text-right text-sm text-muted sm:text-left">
                     {l.time_s != null && x.best_lap_s != null && !isBest ? `+${fmtLap(l.time_s - x.best_lap_s)}` : isBest ? <span className="font-sans text-xs">Best</span> : ""}
@@ -213,7 +219,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
       {speedMap && (
         <Panel title="Speed map and corners" right="Satellite imagery, the line coloured by what you pick" className="mt-12" id="speed-map">
-          <SpeedMap analysis={speedMap.analysis} system={s.units} initialLap={speedMap.initial} />
+          <SpeedMap analysis={speedMap.analysis} system={s.units} initialLap={speedMap.initial} starts={Object.fromEntries(laps.map((l) => [String(l.num), l.start_t]))} />
         </Panel>
       )}
 

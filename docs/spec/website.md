@@ -143,7 +143,7 @@ Header: eyebrow (track link · date), title, right: status · id.
      lap's 2nd percentile .. max, or the corner window's min .. max when zoomed in. Braking /
      throttle: longitudinal g from the speed's time derivative; ≤ −0.1 g red (deeper to 0.6 g),
      ≥ +0.1 g green (deeper to 0.4 g), grey between. Lean: blue left, amber right, near-white upright.
-     Legend under the map with the numbers. Hover (tap on phones) shows the nearest point: speed,
+     Legend under the map with the numbers. The replay below (not a hover popup) reads out speed,
      distance into the lap, lap clock, gap to the best lap at that point (matched by share of the
      lap), and g or lean in those modes.
    - Corners: found on the best lap (the PB from another session when there is one, else the
@@ -173,6 +173,19 @@ Header: eyebrow (track link · date), title, right: status · id.
      turn-in, braking distance and time, peak braking, slowest, exit for both laps with the
      difference; a speed-by-distance chart of the window, selected lap cyan and comparison dashed
      muted, braking zone shaded, slowest points marked, pointer / arrow-key readout.
+   - **Replay** (Slopes-style; the app has the same, android.md §6): under the map a play / pause
+     button, a scrubber covering this session's timed laps end to end in session time (lap ticks
+     with "L2" labels; drag with mouse or finger, arrow keys, Home / End), the clock, speed 1× /
+     2× / 5× / 10× / 30×, and "Follow on the map". A position marker (cyan dot with a white heading
+     chevron) moves along the line, updated straight on the Leaflet layer, not by a React render.
+     Readouts follow it: speed, lap time, distance into the lap, gap to the best lap at that point
+     (matched by share of the lap), braking / accelerating g, lean and altitude when the trace has
+     them. A speed chart (Elevation toggle when there is altitude) over the same range sits under
+     it; dragging on the chart moves the marker and the scrubber moves the chart cursor. Crossing
+     into another lap selects it; the Lap select and the "Lap n" links in the Laps panel
+     (`#replay-n`) jump to that lap's start. Clicking the line snaps the replay to that point (no
+     popup). In the corner view the scrubber and chart cover only that corner's window.
+     Logic: `lib/replay.ts` (pure, tested); UI: `components/speedmap/Replay.tsx`.
    - Data: the stored trace, nothing new in the database. The worker stores it at 4 Hz for phone
      GPS (≈ 1 Hz fixes, so PCHIP already oversamples) and at 10 Hz when the fixes come faster than
      2.5 Hz, plus a `roll` channel when the CSV has "Roll (deg)". Older sessions work as they are

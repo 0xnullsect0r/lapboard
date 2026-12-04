@@ -6,8 +6,10 @@ import { btnGhost } from "@/components/styles";
 import { Icon } from "@/components/ui";
 import { ACCEL_G, type CornerRun, deltaAt, type LapAnalysis, type LapLine, longAccel, pointAt } from "@/lib/corners";
 import { accelColor, BRAKE_FULL, COAST, leanColor, SPEED_STOPS, speedColor, THROTTLE_FULL } from "@/lib/ramps";
+import { buildTimeline, frameAt as replayFrame, segAt, timeOfSample, windowTimes } from "@/lib/replay";
 import { CornerChart } from "./CornerChart";
-import type { MapMark } from "./SpeedLeaflet";
+import { Replay, ReplayChart, ReplayStore } from "./Replay";
+import type { MapMark, ReplayMarker } from "./SpeedLeaflet";
 import { fmtClock, fmtGap, type Units, units as unitsOf } from "./units";
 
 const SpeedLeaflet = dynamic(() => import("./SpeedLeaflet"), {
@@ -81,7 +83,18 @@ function paint(line: LapLine, mode: Mode, win: { from: number; to: number } | nu
   return { colors, values: line.v, lo, hi };
 }
 
-export function SpeedMap({ analysis, system, initialLap }: { analysis: LapAnalysis; system: "imperial" | "metric"; initialLap: string }) {
+export function SpeedMap({
+  analysis,
+  system,
+  initialLap,
+  starts,
+}: {
+  analysis: LapAnalysis;
+  system: "imperial" | "metric";
+  initialLap: string;
+  /** session seconds each of this session's laps starts at (line key → start_t), for the replay */
+  starts: Record<string, number>;
+}) {
   const { lines, corners, runs, bestKey } = analysis;
   const u = useMemo(() => unitsOf(system), [system]);
   const byKey = useMemo(() => new Map(lines.map((l) => [l.key, l])), [lines]);
@@ -147,24 +160,6 @@ export function SpeedMap({ analysis, system, initialLap }: { analysis: LapAnalys
     return () => window.removeEventListener("keydown", onKey);
   }, [sel, corners.length]);
 
-  const tip = useCallback(
-    (i: number) => {
-      const d = line.d[i];
-      const parts = [`<b>${u.fmtSpeed(line.v[i])}</b> · ${u.fmtLong(d)}`];
-      let second = `${fmtClock(line.t[i])} into the lap`;
-      if (!isBest) {
-        const g = deltaAt(line, best, d);
-        const tone = Math.abs(g) < EVEN ? "" : g < 0 ? "is-ok" : "is-crit";
-        second += ` · <span class="${tone}">${fmtGap(g)}</span> vs ${best.label}`;
-      }
-      parts.push(second);
-      if (accel) parts.push(`${accel[i] <= -ACCEL_G ? "Braking" : accel[i] >= ACCEL_G ? "Accelerating" : "Coasting"} ${Math.abs(accel[i]).toFixed(2)} g`);
-      if (m === "lean" && line.roll) parts.push(`Lean ${Math.abs(line.roll[i]).toFixed(0)}° ${line.roll[i] < 0 ? "left" : line.roll[i] > 0 ? "right" : ""}`);
-      return parts.join("<br>");
-    },
-    [line, best, isBest, u, accel, m],
-  );
-
   const marks = useMemo<MapMark[]>(() => {
     if (!run) return [];
     const at = (l: LapLine, d: number) => pointAt(l, d);
@@ -209,12 +204,82 @@ export function SpeedMap({ analysis, system, initialLap }: { analysis: LapAnalys
   const gained = [...ranked].sort((a, b) => a.g - b.g).filter((x) => x.g <= -EVEN).slice(0, 3);
   const coarse = analysis.spacing > 15;
 
+  /* ---------------------------------------------------------------- replay */
+  const accelOf = useMemo(() => {
+    const cache = new Map<LapLine, number[]>();
+    return (l: LapLine) => {
+      let a = cache.get(l);
+      if (!a) cache.set(l, (a = longAccel(l)));
+      return a;
+    };
+  }, []);
+  const tl = useMemo(() => buildTimeline(lines, starts, starts[lapKey] == null ? lapKey : undefined), [lines, starts, lapKey]);
+  const store = useMemo(() => new ReplayStore(starts[initialLap] ?? 0), [starts, initialLap]);
+  const marker = useRef<ReplayMarker | null>(null);
+  const [follow, setFollow] = useState(false);
+  const range = useMemo<[number, number]>(() => {
+    const w = run ? windowTimes(tl, line.key, run.from, run.to) : null;
+    return w ?? [tl.t0, tl.t1];
+  }, [tl, run, line.key]);
+  const frameAt = useCallback((t: number) => replayFrame(tl, t, best, accelOf), [tl, best, accelOf]);
+  const lapRef = useRef(lapKey);
+  lapRef.current = lapKey;
+  const selRef = useRef(sel);
+  selRef.current = sel;
+  const followRef = useRef(follow);
+  followRef.current = follow;
+  // the marker moves on every change; crossing into another lap selects that lap
+  useEffect(() => {
+    const draw = () => {
+      const t = store.get();
+      const seg = segAt(tl, t);
+      if (seg && seg.key !== lapRef.current && selRef.current == null) {
+        setLapKey(seg.key);
+        setCmpKey((c) => (c === seg.key ? (seg.key !== bestKey ? bestKey : fastestOther(seg.key)) : c));
+      }
+      const f = frameAt(t);
+      if (f) marker.current?.set(f.lat, f.lon, f.heading, followRef.current);
+    };
+    draw();
+    return store.subscribe(draw);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store, tl, frameAt]);
+  // the Lap select puts the replay at the start of that lap
+  const chooseLap = (k: string) => {
+    setLapKey(k);
+    if (cmpKey === k) setCmpKey(k !== bestKey ? bestKey : fastestOther(k));
+    if (starts[k] != null) store.set(starts[k]);
+  };
+  // "Lap 3" in the Laps panel links to #replay-3: jump there and bring the map into view
+  useEffect(() => {
+    const go = () => {
+      const m = /^#replay-(\d+)$/.exec(window.location.hash);
+      if (!m || starts[m[1]] == null) return;
+      setSel(null);
+      setLapKey(m[1]);
+      store.set(starts[m[1]]);
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      mapBox.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    };
+    go();
+    window.addEventListener("hashchange", go);
+    return () => window.removeEventListener("hashchange", go);
+  }, [starts, store]);
+  const onPick = useCallback(
+    (i: number) => {
+      const t = timeOfSample(tl, line.key, i);
+      if (t != null) store.set(Math.max(range[0], Math.min(range[1], t)));
+    },
+    [tl, line.key, store, range],
+  );
+
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <label className="flex items-center gap-2 text-[13px] font-medium text-fg">
           Lap
-          <select value={lapKey} onChange={(e) => setLapKey(e.target.value)} className={selCls}>
+          <select value={lapKey} onChange={(e) => chooseLap(e.target.value)} className={selCls}>
             {lapOptions}
           </select>
         </label>
@@ -257,11 +322,18 @@ export function SpeedMap({ analysis, system, initialLap }: { analysis: LapAnalys
               selected={sel}
               focus={focus}
               marks={marks}
-              tip={tip}
               onCorner={pick}
+              onPick={onPick}
+              marker={marker}
             />
           </div>
           <Legend mode={m} painted={painted} u={u} zoomed={!!corner} cmp={showCmp && corner ? cmp : null} />
+          {tl.segs.length > 0 && (
+            <div className="grid min-w-0 gap-4 pt-1">
+              <Replay store={store} tl={tl} range={range} frameAt={frameAt} u={u} follow={follow} setFollow={setFollow} scope={corner ? `Corner ${corner.n}` : null} />
+              <ReplayChart store={store} tl={tl} range={range} u={u} />
+            </div>
+          )}
         </div>
 
         <aside className="min-w-0" aria-live="polite">
@@ -441,7 +513,6 @@ function Legend({ mode, painted, u, zoomed, cmp }: { mode: Mode; painted: Return
           {cmp.label}
         </span>
       )}
-      <span className="sm:ml-auto">Point at the line for speed, time and gap.</span>
     </div>
   );
 }

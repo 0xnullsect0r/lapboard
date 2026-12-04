@@ -28,6 +28,8 @@ export interface LapLine {
   v: number[];
   /** degrees, + = right side down; only from the Lapboard app's CSVs */
   roll?: number[];
+  /** feet, as the trace has it (the replay's altitude readout and elevation chart) */
+  alt?: number[];
 }
 
 const toMs = (unit: string) => (unit === "MPH" ? 0.44704 : 1 / 3.6);
@@ -42,6 +44,8 @@ export function lapLine(tr: Trace, lap: { num: number; time_s: number | null; st
   const roll = tr.roll && tr.roll.length === tr.t.length && tr.roll.some((r) => r !== 0) ? tr.roll : undefined;
   const line: LapLine = { key, num: lap.num, label, time: lap.time_s, t: [], d: [], lat: [], lon: [], v: [] };
   if (roll) line.roll = [];
+  const alt = tr.alt && tr.alt.length === tr.t.length ? tr.alt : undefined;
+  if (alt) line.alt = [];
   for (let i = a; i <= b; i++) {
     line.t.push(+(tr.t[i] - lap.start_t).toFixed(2));
     line.d.push(+(dist[i] - dist[a]).toFixed(1));
@@ -49,6 +53,7 @@ export function lapLine(tr: Trace, lap: { num: number; time_s: number | null; st
     line.lon.push(tr.lon[i]);
     line.v.push(+(Math.max(0, tr.spd[i]) * k).toFixed(2));
     if (roll) line.roll!.push(roll[i]);
+    if (alt) line.alt!.push(alt[i]);
   }
   return line;
 }

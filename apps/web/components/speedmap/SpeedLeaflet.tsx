@@ -2,7 +2,7 @@
 
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import type { LapLine } from "@/lib/corners";
 
 const SAT = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -27,9 +27,17 @@ export interface SpeedLeafletProps {
   /** distances on `line` to zoom to; null shows the whole lap */
   focus: { from: number; to: number } | null;
   marks: MapMark[];
-  /** HTML for the hover readout at sample i of `line` */
-  tip: (i: number) => string;
   onCorner: (n: number) => void;
+  /** a click on (or near) the line: sample i of `line` (the replay snaps there) */
+  onPick: (i: number) => void;
+  /** filled in with the replay marker's controls once the map exists */
+  marker: RefObject<ReplayMarker | null>;
+}
+
+/** The replay's position marker, moved straight on the map (no React render per frame). */
+export interface ReplayMarker {
+  set: (lat: number, lon: number, heading: number, follow: boolean) => void;
+  hide: () => void;
 }
 
 const ll = (l: LapLine, i: number): L.LatLngTuple => [l.lat[i], l.lon[i]];
@@ -60,7 +68,6 @@ export default function SpeedLeaflet(props: SpeedLeafletProps) {
   const cmpLayer = useRef<L.LayerGroup | null>(null);
   const cornerLayer = useRef<L.LayerGroup | null>(null);
   const markLayer = useRef<L.LayerGroup | null>(null);
-  const hover = useRef<{ dot: L.CircleMarker; tip: L.Tooltip } | null>(null);
   const cb = useRef(props);
   cb.current = props;
 
@@ -96,15 +103,28 @@ export default function SpeedLeaflet(props: SpeedLeafletProps) {
     m.setView([45, -100], 4);
     map.current = m;
 
-    // Hover (or tap) the line: the nearest sample within reach gets a dot and a readout.
-    const dot = L.circleMarker([0, 0], { radius: 6, color: "#0c0e11", weight: 2, fillColor: "#ffffff", fillOpacity: 1, interactive: false });
-    const tip = L.tooltip({ direction: "top", offset: [0, -10], className: "lb-tip", opacity: 1 });
-    hover.current = { dot, tip };
-    const hide = () => {
-      dot.remove();
-      tip.remove();
+    // The replay marker: a dot with a heading chevron, moved by setLatLng and a CSS rotation.
+    const icon = L.divIcon({
+      className: "lb-pos",
+      html: '<span class="lb-pos-rot"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M14 1.5 L19.5 10 L8.5 10 Z" fill="#fff" stroke="#05080a" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="14" r="6.5" fill="#2cc9de" stroke="#fff" stroke-width="2.5"/></svg></span>',
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+    });
+    const pos = L.marker([0, 0], { icon, interactive: false, keyboard: false, zIndexOffset: 2000 });
+    cb.current.marker.current = {
+      set: (lat, lon, heading, follow) => {
+        pos.setLatLng([lat, lon]);
+        if (!m.hasLayer(pos)) pos.addTo(m);
+        const rot = pos.getElement()?.firstElementChild as HTMLElement | null;
+        if (rot) rot.style.transform = `rotate(${heading.toFixed(1)}deg)`;
+        if (follow) m.panTo([lat, lon], { animate: false });
+      },
+      hide: () => {
+        pos.remove();
+      },
     };
-    const near = (e: L.LeafletMouseEvent) => {
+    // A click on the line snaps the replay to the nearest sample within reach.
+    m.on("click", (e: L.LeafletMouseEvent) => {
       const { line } = cb.current;
       let best = -1;
       let bd = 26 * 26;
@@ -116,14 +136,8 @@ export default function SpeedLeaflet(props: SpeedLeafletProps) {
           best = i;
         }
       }
-      if (best < 0) return hide();
-      dot.setLatLng(ll(line, best)).addTo(m);
-      tip.setLatLng(ll(line, best)).setContent(cb.current.tip(best));
-      if (!m.hasLayer(tip)) tip.addTo(m);
-    };
-    m.on("mousemove", near);
-    m.on("click", near);
-    m.on("mouseout", hide);
+      if (best >= 0) cb.current.onPick(best);
+    });
 
     const ro = new ResizeObserver(() => fit(false));
     ro.observe(el.current);
@@ -131,6 +145,7 @@ export default function SpeedLeaflet(props: SpeedLeafletProps) {
       ro.disconnect();
       m.remove();
       map.current = null;
+      cb.current.marker.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -150,8 +165,6 @@ export default function SpeedLeaflet(props: SpeedLeafletProps) {
         start = i;
       }
     }
-    hover.current?.dot.remove();
-    hover.current?.tip.remove();
   }, [props.line, props.colors]);
 
   // the comparison lap, only in the corner view: a thin dashed line on top
