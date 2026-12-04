@@ -19,7 +19,7 @@ const MSG: Record<string, string> = {
 };
 
 /** The overlay video once rendered; until then, live render status. */
-export function VideoPanel({ id, initial, hasRaw }: { id: string; initial: Status; hasRaw: boolean }) {
+export function VideoPanel({ id, initial, hasRaw, videoUploading = false }: { id: string; initial: Status; hasRaw: boolean; videoUploading?: boolean }) {
   const [st, setSt] = useState<Status>(initial);
   const busy = st.status === "analyzing" || st.video_status === "queued" || st.video_status === "rendering";
   useEffect(() => {
@@ -64,7 +64,11 @@ export function VideoPanel({ id, initial, hasRaw }: { id: string; initial: Statu
           </svg>
           {st.status === "analyzing" ? "Analysing telemetry" : "Overlay video"}
         </div>
-        <p className="text-sm leading-relaxed text-muted">{st.status === "analyzing" ? "Working out laps and sectors…" : MSG[st.video_status] ?? st.video_status}</p>
+        <p className="text-sm leading-relaxed text-muted">{st.status === "analyzing"
+            ? "Working out laps and sectors…"
+            : videoUploading && st.status === "uploading"
+              ? "The video is still uploading. The overlay renders after the analysis, once every file is in."
+              : MSG[st.video_status] ?? st.video_status}</p>
         {busy && (
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <div className="h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${Math.max(pct, 2)}%` }} />

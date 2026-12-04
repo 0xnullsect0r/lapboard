@@ -1,7 +1,9 @@
 import { SessionList } from "@/components/SessionList";
 import { btnGhost, inputCls } from "@/components/styles";
 import { Empty, PageHead } from "@/components/ui";
+import { UploadsNote } from "@/components/UploadStatus";
 import { listTracks, searchSessions } from "@/lib/data";
+import { uploadsBody } from "@/lib/upload-status";
 
 const PAGE = 50;
 
@@ -13,6 +15,7 @@ export default async function Sessions({ searchParams }: { searchParams: Promise
   const sort = sp.sort === "fastest" ? "fastest" : "newest";
   const limit = Math.min(5000, Math.max(PAGE, Number(sp.n) || PAGE));
   const { rows, total } = searchSessions({ trackId: tid, q, sort, limit });
+  const uploads = uploadsBody();
   const href = (patch: Record<string, string | number | undefined>) => {
     const u = new URLSearchParams();
     const all = { track: tid, q: q || undefined, sort: sort === "newest" ? undefined : sort, ...patch };
@@ -26,7 +29,12 @@ export default async function Sessions({ searchParams }: { searchParams: Promise
     }`;
   return (
     <>
-      <PageHead eyebrow="Logbook" title="Sessions" meta={`${total} ${total === 1 ? "session" : "sessions"}${tid ? ` on ${tracks.find((t) => t.id === tid)?.name ?? "this track"}` : ""}`} />
+      <PageHead
+        eyebrow="Logbook"
+        title="Sessions"
+        meta={`${total} ${total === 1 ? "session" : "sessions"}${tid ? ` on ${tracks.find((t) => t.id === tid)?.name ?? "this track"}` : ""}`}
+        right={uploads.uploads.length > 0 ? <UploadsNote initial={uploads} /> : undefined}
+      />
       <nav aria-label="Filter by track" className="-mx-4 mb-5 flex gap-5 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
         <a href={href({ track: undefined, n: undefined })} aria-current={!tid ? "page" : undefined} className={tab(!tid)}>
           All tracks

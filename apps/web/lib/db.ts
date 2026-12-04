@@ -179,6 +179,12 @@ export const MIGRATIONS: string[] = [
     updated_at INTEGER NOT NULL
   );
   `,
+  // 6: upload status on the website. When the last chunk of each file arrived
+  // (unix seconds; null on rows from before, which fall back to created_at),
+  // so a stalled phone upload shows "Paused · last data 14 min ago".
+  `
+  ALTER TABLE files ADD COLUMN updated_at INTEGER;
+  `,
 ];
 
 declare global {
