@@ -12,6 +12,7 @@ import { DRAG_SPEED_SPLITS, MODE_LABEL, asMode, type DragRunT } from "@/lib/mode
 import { fmtDelta, fmtLap, type SectorColor } from "@/lib/sectors";
 import { distanceM } from "@/lib/trackdef";
 import type { LiveSpan } from "./LiveMap";
+import { LivePlayer } from "./LivePlayer";
 
 const LiveMap = dynamic(() => import("./LiveMap"), {
   ssr: false,
@@ -497,8 +498,13 @@ export function LiveView(p: LiveViewProps) {
       )}
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(19rem,24rem)] lg:gap-x-10">
-        {/* phones: map first, numbers below; desktop: delta bar across the top of the map column */}
+        {/* phones: live video, then the map, numbers below; desktop: video and delta bar across the top of the map column */}
         <div className="order-2 min-w-0 lg:order-1">
+          {!v.closed && (
+            <div className="mb-5">
+              <LivePlayer liveId={p.liveId} share={p.share} active={active} ended={v.ended} />
+            </div>
+          )}
           <div className="hidden lg:mb-5 lg:block">{bar}</div>
           {map}
           {/* drag splits need the width: under the map */}

@@ -12,8 +12,8 @@ import { SESSION_COOKIE, verifySession } from "@/lib/jwt";
  * pages, since it needs the database.
  *
  * A live-session share link (docs/spec/live.md) is the one way in without a
- * login: GET /live/:id?share=… and its stream /api/live/:id/stream?share=…
- * pass through here, and the page and route check the token against that one
+ * login: GET /live/:id?share=… and its streams /api/live/:id/stream?share=…
+ * (telemetry SSE) and /api/live/:id/media?share=… (live video) pass through here, and the page and route check the token against that one
  * live session. Nothing else accepts a share token.
  *
  * Every response also gets a per-request nonce CSP.
@@ -23,7 +23,7 @@ const OPEN_EXACT = new Set([
   "/api/health", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
   "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png",
 ]);
-const SHARE_PATHS = [/^\/live\/[^/]+$/, /^\/api\/live\/[^/]+\/stream$/];
+const SHARE_PATHS = [/^\/live\/[^/]+$/, /^\/api\/live\/[^/]+\/(stream|media)$/];
 
 /** A share-link view: checked by the page / stream route itself. */
 const shareView = (req: NextRequest) =>
