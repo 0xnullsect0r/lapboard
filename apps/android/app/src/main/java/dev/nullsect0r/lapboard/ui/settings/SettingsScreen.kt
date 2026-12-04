@@ -210,6 +210,18 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
             Group("About") {
                 SettingRow("Version", sub = "Lapboard ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                 Divider()
+                val upd by dev.nullsect0r.lapboard.Updater.state.collectAsState()
+                SettingRow(
+                    "Check for updates",
+                    sub = when (upd) {
+                        is dev.nullsect0r.lapboard.Updater.State.Checking -> "Checking…"
+                        is dev.nullsect0r.lapboard.Updater.State.Downloading -> "Downloading…"
+                        is dev.nullsect0r.lapboard.Updater.State.Installing -> "Installing…"
+                        else -> "Updates come from the latest GitHub release"
+                    },
+                    onClick = { dev.nullsect0r.lapboard.ui.manualUpdateCheck() },
+                )
+                Divider()
                 SettingRow("Fira Sans and Fira Sans Condensed", sub = "SIL Open Font License 1.1", onClick = { license = "licenses/FiraSans-OFL.txt" })
                 Divider()
                 SettingRow("Map tiles", sub = "Esri World Imagery and World Street Map")

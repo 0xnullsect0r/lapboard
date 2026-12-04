@@ -143,6 +143,7 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
         repo.rescan()
         repo.refreshServer()
     }
+    LaunchedEffect(Unit) { launchUpdateCheck() }
 
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val showBar = route in TOP_LEVEL
@@ -211,6 +212,8 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
             }
         }
     }
+    // Never over the recording screen; a running download carries on underneath.
+    UpdateDialog(visible = route != Routes.RECORDING)
 }
 
 @Composable
