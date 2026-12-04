@@ -31,6 +31,12 @@ export interface LiveViewProps {
   units: Units;
   tz: string;
   meta: { trackName: string; mode: string; startedAt: number | null };
+  /** Share-link viewers through /s/<token>: the base of the stream and media URLs (…/stream, …/media). */
+  api?: string;
+  /** Show the live video (a share link can leave it out). */
+  video?: boolean;
+  /** The owner's share control (the share sheet). */
+  shareSlot?: ReactNode;
 }
 
 const WORD: Record<SectorColor, string> = { purple: "personal best", green: "usual", yellow: "slower", grey: "no reference" };
@@ -168,13 +174,13 @@ interface View {
   closed: boolean;
 }
 
-function useLiveStream(liveId: string, share: string | null, meta: LiveViewProps["meta"]) {
+function useLiveStream(liveId: string, share: string | null, meta: LiveViewProps["meta"], api?: string) {
   const points = useRef<LivePoint[]>([]);
   const [rev, setRev] = useState(0);
   const [v, setV] = useState<View>({ loaded: false, ...meta, track: null, state: null, stateAt: null, events: [], ended: false, sessionId: null, closed: false });
 
   useEffect(() => {
-    const url = `/api/live/${encodeURIComponent(liveId)}/stream${share ? `?share=${encodeURIComponent(share)}` : ""}`;
+    const url = api ? `${api}/stream` : `/api/live/${encodeURIComponent(liveId)}/stream${share ? `?share=${encodeURIComponent(share)}` : ""}`;
     const es = new EventSource(url);
     const on = <T,>(name: string, f: (d: T) => void) => es.addEventListener(name, (e) => f(JSON.parse((e as MessageEvent).data) as T));
     on<LiveSnapshot>("snapshot", (s) => {
@@ -209,7 +215,7 @@ function useLiveStream(liveId: string, share: string | null, meta: LiveViewProps
       if (es.readyState === EventSource.CLOSED) setV((x) => ({ ...x, closed: true }));
     };
     return () => es.close();
-  }, [liveId, share]);
+  }, [liveId, share, api]);
 
   return { points: points.current, rev, v };
 }
@@ -396,7 +402,7 @@ function LapTable({ rows, segment, bestLapS }: { rows: LapRow[]; segment: boolea
 /* ---------------------------------------------------------------- page */
 
 export function LiveView(p: LiveViewProps) {
-  const { points, rev, v } = useLiveStream(p.liveId, p.share, p.meta);
+  const { points, rev, v } = useLiveStream(p.liveId, p.share, p.meta, p.api);
   const now = useNow(200);
   const [follow, setFollow] = useState(true);
   const mode = asMode(v.mode);
@@ -432,7 +438,7 @@ export function LiveView(p: LiveViewProps) {
           </span>
         </span>
       }
-      right={p.owner ? <ShareControl liveId={p.liveId} token={p.shareToken} /> : undefined}
+      right={p.owner ? (p.shareSlot ?? <ShareControl liveId={p.liveId} token={p.shareToken} />) : undefined}
     />
   );
 
@@ -500,9 +506,9 @@ export function LiveView(p: LiveViewProps) {
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(19rem,24rem)] lg:gap-x-10">
         {/* phones: live video, then the map, numbers below; desktop: video and delta bar across the top of the map column */}
         <div className="order-2 min-w-0 lg:order-1">
-          {!v.closed && (
+          {!v.closed && p.video !== false && (
             <div className="mb-5">
-              <LivePlayer liveId={p.liveId} share={p.share} active={active} ended={v.ended} />
+              <LivePlayer liveId={p.liveId} share={p.share} active={active} ended={v.ended} url={p.api ? `${p.api}/media` : undefined} />
             </div>
           )}
           <div className="hidden lg:mb-5 lg:block">{bar}</div>

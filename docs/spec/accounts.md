@@ -412,3 +412,54 @@ tests moved to uid 1.
 - Sharing (`/s/<token>`, `POST /api/device/shares`, `/account/shares`); the `shares` table is ready.
 - Landing page, `/terms`, `/privacy`; mails for 2FA/passkey/email change/deletion/storage.
 - Not verified against the live database or a real SMTP server.
+
+## As built: sharing and landing (2026-12-04)
+
+No migration: the `shares` table from migration 7 is used as is.
+
+- **Library.** `lib/shares.ts`: `createShare(uid, {kind, target, options, label, expiresDays})`
+  (checks the target is the user's; 32-byte base64url token, only `sha256` hex stored; returns
+  the token once), `listShares`, `updateShare` (options, label, expiry from now), `revokeShareById`
+  (also clears the old `live_sessions.share_token` and cuts live viewers), `resolveShare(token)`
+  (not revoked, not expired, owner not disabled), `noteView`, and the scope checks
+  `sessionInScope` / `trackInScope` / `liveTarget`. Kinds and default options in
+  `lib/share-kinds.ts` (client-safe). Targets are server ids: lap `"<sid>:<n>"`, session `sid`,
+  track id, live id, `""`.
+- **hideEnds** (`lib/share-trim.ts`) cuts the trace itself, by distance along the path, before
+  anything is derived: `sessionPageData(uid, id, {transform, others, route})` applies it to every
+  trace it reads (incl. the PB reference); lap/session links use `others: false` (no PB lap from
+  another session, no layout theoretical). Track routes are cut the same way; with hideEnds the
+  route-based corners are not used. Live: the stream drops fixes until the car is 500 m along the
+  path from the first fix it has, and on `ended` sends a fresh snapshot without the last 500 m.
+  **The overlay and live video are not cut** (the sheet and privacy notice say so).
+- **Public routes.** Pages `/s/<token>` (lap card, session, track, profile, live, live_always),
+  `/s/<token>/sessions/<id>` (track/profile links), `/s/<token>/tracks/<id>` (profile),
+  `/s/<token>/og.png` (lap/session, `next/og`). APIs `/api/s/<token>` (kind; current live id for
+  live links), `/api/s/<token>/file/<sid>/<render|video>` (render: options.video, `?download`
+  needs options.download; raw video: download only; nothing else), `/api/s/<token>/live/stream`
+  and `/media` (re-check the link every heartbeat). Rate limit per client address: 60 page
+  loads/min, 600 API requests/min (video seeking). `noindex` via metadata and `X-Robots-Tag`.
+  The proxy lets `/s/*` and `/api/s/*` through for GET/HEAD only (405 otherwise), and `/` signed
+  out.
+- **Owner side.** `GET/POST /api/shares`, `PATCH/DELETE /api/shares/:id` (POST needs a verified
+  email; returns `{id, url, path, qr (SVG data URL), share}`). Share button + sheet
+  (`components/share/ShareButton.tsx`) on the session page header, each timed lap row, the track
+  page header and the owner's live page; `/shares` (nav: "Shared links") lists links with kind,
+  label, views, last viewed, expiry, edit, revoke, and makes "Share everything" and the
+  "Always-live link". **Meant to move to `/account/shares`** once the account pages land.
+- **Phone.** `POST /api/device/shares` per the contract above (client ids in, `{url, id}` out,
+  `404 {error}` for a missing target, `403 email_unverified`), `GET /api/device/shares` (list,
+  targets in client ids), `DELETE /api/device/shares/:id`.
+- **Old live links** keep working on `/live/:id?share=` (unchanged check, kind `live`) and also open
+  at `/s/<old token>`. `/api/live/:id/share` stays for old clients; the owner's live page now shows
+  the new share sheet.
+- **Landing.** `app/page.tsx`: signed in → the board (moved to `components/Board.tsx`), signed
+  out → `components/landing/Landing.tsx` (no screenshots: none in the repo), fresh install →
+  `/setup`. `/terms` and `/privacy` are drafts with a banner and `[to be filled in]` placeholders
+  (operator contact, backup period, hosting provider, liability/governing law). Landing, terms
+  and privacy are indexable; everything else stays `noindex`.
+- **Tests.** `test/shares.test.ts` (17): pure trimming, token storage/resolution, expiry and
+  revoke at once (also via the file route), disabled owner, foreign targets refused, each kind
+  against the owner's other sessions/tracks and another user's (routes and pages → 404), links in
+  rendered share pages stay under `/s/`, hideEnds in the session data and the live stream, device
+  contract, website APIs cross-user, old live links, rate limit, landing + proxy.

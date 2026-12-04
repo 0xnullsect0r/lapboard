@@ -398,6 +398,11 @@ export function revokeShare(uid: number, id: string): boolean {
   return n > 0;
 }
 
+/** Cuts off every share-link viewer of live session `id` (they reconnect and are checked again). */
+export function kickShareViewers(id: string) {
+  emit(id, { event: "revoked", data: {} });
+}
+
 export const currentShare = (uid: number, id: string) => ownRow(uid, id)?.share_token ?? null;
 
 /**
@@ -415,6 +420,14 @@ export function shareValid(id: string, token: string | null | undefined, now = D
     r.user_id,
   );
   if (!sh || (sh.expires_at != null && sh.expires_at * 1000 <= now)) return false;
+  return liveViewable(id, now);
+}
+
+/** Can live session `id` still be watched through a link: running, or ended less than 24 h ago. */
+export function liveViewable(id: string, now = Date.now()): boolean {
+  if (!isSafeId(id)) return false;
+  const r = rowOf(id);
+  if (!r) return false;
   const e = hub().entries.get(id);
   const ended = e ? e.ended : r.ended_at != null;
   const lastSeen = e ? e.lastSeen : r.last_seen * 1000;

@@ -18,8 +18,9 @@ export const MEDIA_HEADERS = {
  * fragment as the phone posts them, and a heartbeat frame every 10 s. A share-link viewer is cut
  * off when the link is revoked or expires. Released when the client goes away.
  */
-export function liveMediaStream(id: string, o: { share: string | null; signal?: AbortSignal; heartbeatMs?: number }): ReadableStream<Uint8Array> {
-  const viaShare = o.share != null;
+export function liveMediaStream(id: string, o: { share: string | null; signal?: AbortSignal; heartbeatMs?: number; valid?: () => boolean }): ReadableStream<Uint8Array> {
+  const viaShare = o.share != null || o.valid != null;
+  const valid = o.valid ?? (() => shareValid(id, o.share));
   let cleanup = () => {};
   return new ReadableStream<Uint8Array>({
     start(ctrl) {
@@ -51,7 +52,7 @@ export function liveMediaStream(id: string, o: { share: string | null; signal?: 
         if (m.event === "revoked" && viaShare) close();
       });
       const hb = setInterval(() => {
-        if (viaShare && !shareValid(id, o.share)) return close();
+        if (viaShare && !valid()) return close();
         write(encodeFrame(FRAME.HEARTBEAT, {}));
       }, o.heartbeatMs ?? MEDIA_HEARTBEAT_MS);
       const onAbort = () => close();

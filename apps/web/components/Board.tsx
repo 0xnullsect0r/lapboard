@@ -6,11 +6,10 @@ import { UploadsNote } from "@/components/UploadStatus";
 import { getSettings } from "@/lib/db";
 import { listTracks } from "@/lib/data";
 import { listLive } from "@/lib/live";
-import { pageUser } from "@/lib/session";
 import { uploadsBody } from "@/lib/upload-status";
 
-export default async function Board() {
-  const uid = (await pageUser()).id;
+/** The signed-in home ("/"): live now, uploads, the default track board and drag bests. */
+export function Board({ uid }: { uid: number }) {
   const s = getSettings(uid);
   const tracks = listTracks(uid);
   const id = tracks.find((t) => t.id === s.defaultTrackId)?.id ?? tracks[0]?.id;

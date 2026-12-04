@@ -20,6 +20,8 @@ export function sessionLapAnalysis(o: {
   word: string;
   timezone: string;
   route?: RouteRef | null;
+  /** Applied to the PB session's trace (share links with hideEnds). */
+  transform?: (t: Trace) => Trace;
 }): { analysis: LapAnalysis; initial: string } | null {
   if (!o.trace) return null;
   const lines: LapLine[] = [];
@@ -33,7 +35,8 @@ export function sessionLapAnalysis(o: {
   let bestKey = fastest.key;
   if (o.pb && o.pb.session_id !== o.id && (fastest.time == null || o.pb.time_s < fastest.time)) {
     const row = getSessionRow(o.uid, o.pb.session_id);
-    const t = sessionTrace(o.uid, o.pb.session_id);
+    const rt = sessionTrace(o.uid, o.pb.session_id);
+    const t = rt && o.transform ? o.transform(rt) : rt;
     const lap = sessionLaps(o.uid, o.pb.session_id).find((q) => q.num === o.pb!.num);
     const line = row && t && lap ? lapLine(t, lap, row.unit, "pb", `PB ${fmtDate(o.pb.started_at, o.timezone, { month: "short", day: "numeric" })}`) : null;
     if (line) {

@@ -7,6 +7,7 @@ import { getSettings } from "@/lib/db";
 import { safeDecode } from "@/lib/ids";
 import { currentShare, liveAccess, liveOwner as liveOwnerOf, liveSnapshot } from "@/lib/live";
 import { getUser } from "@/lib/session";
+import { ShareButton } from "@/components/share/ShareButton";
 
 /**
  * /live/:id. Outside the (app) group because a share link opens it without a
@@ -81,6 +82,7 @@ export default async function LivePage({ params, searchParams }: Props) {
       units={set.units}
       tz={set.timezone}
       meta={{ trackName: snap.trackName, mode: snap.mode, startedAt: snap.startedAt }}
+      shareSlot={owner ? <ShareButton kind="live" target={id} title={snap.trackName || "Live drive"} /> : undefined}
     />
   );
   return owner && user ? <AppShell user={user}>{view}</AppShell> : <ShareFrame>{view}</ShareFrame>;

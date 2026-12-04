@@ -31,14 +31,27 @@ import { parseStoredDefinition } from "@/lib/trackdef";
  * session. The page renders it; GET /api/device/sessions/:id/view sends it to the phone as JSON
  * (deviceSessionView), so both show the same numbers from the same code.
  */
-export function sessionPageData(uid: number, id: string) {
+export interface PageDataOptions {
+  /** Applied to every trace read (share links with hideEnds trim the ends here). */
+  transform?: (t: Trace) => Trace;
+  /** Use other sessions (personal best reference, layout theoretical). Off for lap/session share links. */
+  others?: boolean;
+  /** Use the track's planned route for corners. */
+  route?: boolean;
+}
+
+export function sessionPageData(uid: number, id: string, opts: PageDataOptions = {}) {
+  const tf = opts.transform ?? ((t: Trace) => t);
+  const others = opts.others ?? true;
   if (!isSafeId(id)) return null;
   const x = getSessionRow(uid, id);
   if (!x) return null;
   const s = getSettings(uid);
   const laps = sessionLaps(uid, id);
   const sectors = sessionSectors(uid, id, x.layout_id);
-  const trace = sessionTrace(uid, id);
+  const raw = sessionTrace(uid, id);
+  const cut = raw ? tf(raw) : null;
+  const trace = cut && cut.t.length >= 2 ? cut : null;
   const files = sessionFiles(uid, id);
   const jobs = sessionJobs(uid, id);
   const layout = x.layout_id
@@ -61,14 +74,16 @@ export function sessionPageData(uid: number, id: string) {
   const finish = layout?.finish ? (JSON.parse(layout.finish) as [number, number]) : null;
   const splits = layout ? (JSON.parse(layout.splits) as [number, number][]) : [];
   const timed = laps.filter((l) => l.num >= 1 && l.time_s != null);
-  const pb = x.layout_id ? leaderboard(uid, x.layout_id, 1)[0] : undefined;
+  const pb = x.layout_id && others ? leaderboard(uid, x.layout_id, 1)[0] : undefined;
   const hasRaw = files.some((f) => f.kind === "video" && f.received === f.size && f.size > 0);
   const series = trace && timedMode ? lapSeries(trace, laps) : [];
 
   // Personal-best lap from another session, as the default comparison reference.
   let reference: (ReturnType<typeof lapSeries>[number] & { label: string }) | undefined;
   if (timedMode && pb && pb.session_id !== id) {
-    const t = sessionTrace(uid, pb.session_id);
+    const rt = sessionTrace(uid, pb.session_id);
+    const ct = rt ? tf(rt) : null;
+    const t = ct && ct.t.length >= 2 ? ct : null;
     const l = sessionLaps(uid, pb.session_id).filter((q) => q.num === pb.num);
     const ser = t ? lapSeries(t, l)[0] : undefined;
     if (ser) reference = { ...ser, label: `PB ${fmtDateTime(pb.started_at, s.timezone)}` };
@@ -76,15 +91,15 @@ export function sessionPageData(uid: number, id: string) {
 
   // Corners are found on the fastest lap on this track (any timing setup, it is the same road), so
   // their numbers match from session to session.
-  const trackBest = x.track_id ? trackLeaderboard(uid, x.track_id, 1)[0] : pb;
+  const trackBest = !others ? undefined : x.track_id ? trackLeaderboard(uid, x.track_id, 1)[0] : pb;
   // With a planned route, its corners are used instead, numbered like the phone's.
-  const route = timedMode && x.track_id ? getRoute(uid, x.track_id) : null;
-  const speedMap = timedMode ? sessionLapAnalysis({ uid, id, trace, laps, unit: x.unit, pb: trackBest, word: lapWord, timezone: s.timezone, route }) : null;
+  const route = timedMode && x.track_id && opts.route !== false ? getRoute(uid, x.track_id) : null;
+  const speedMap = timedMode ? sessionLapAnalysis({ uid, id, trace, laps, unit: x.unit, pb: trackBest, word: lapWord, timezone: s.timezone, route, transform: opts.transform }) : null;
 
   // Theoretical best: this session's best sectors summed, and the layout's (every session on it).
   const sectorCount = layout ? splits.length + 1 : 0;
   const theoretical = timedMode ? theoreticalOf(sectors, sectorCount) : null;
-  const layoutTheoretical = timedMode && x.layout_id ? sectorStats(uid, x.layout_id).theoretical : null;
+  const layoutTheoretical = timedMode && x.layout_id && others ? sectorStats(uid, x.layout_id).theoretical : null;
 
   return {
     x, s, laps, sectors, trace, files, jobs, layout, ldef, zones, mode, timedMode, segment, lapWord, drag, trail, dragRuns, bestDrag,
