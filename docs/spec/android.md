@@ -99,28 +99,77 @@ Full screen, portrait allowed. Title "Willamina Loop · 13:28.937" (best) or "Dr
 
 ## 5. Sessions tab
 
-- Header: "Sessions", filter chip row (All, each track), sort (Newest / Fastest).
-- Storage bar at top: "Using 12.4 GB of 54 GB free" → Storage settings.
-- List rows: date, track, best lap (timing font), laps, duration, upload state chip:
-  ON PHONE, WAITING FOR WI-FI, UPLOADING 43 %, UPLOADED, RENDERING ON SERVER, VIDEO READY,
-  FAILED (reason). Swipe left: Delete (confirm dialog, option "Delete from server too").
-- Multi-select (long-press): Upload, Export, Delete.
-- **Import from TrackAddict** (overflow menu): the existing Shizuku import and share-sheet flow,
-  for old TrackAddict recordings.
+One list of the phone's recordings and the server's sessions (GET /api/device/sessions), merged
+by id (`data/ServerSessions.kt`, `SessionMerge`), so laptop TrackAddict imports show too.
+- Header: "Sessions", "12 on this phone · 30 on the server", search (title or notes), overflow.
+- Filter and sort as the website's Sessions page: track (All, each track), search, Newest /
+  Fastest lap (sessions without a lap last).
+- Rows: title (or track), best lap (timing font), date · time · track, a badge for where it is:
+  **On phone only**, **Uploading** (or the job's "Uploading 43 %" / "Waiting for Wi-Fi"), **On
+  server**, **Phone and server**, with "· video" / "· rendering" from the server; under it laps,
+  duration, theoretical best, distance, car and size on the phone. The server's numbers win once
+  it has analysed the session. A failed upload shows its reason.
+- Pull to refresh; refreshes when the tab opens if paired, then polls (15 s while something is in
+  flight, else 60 s). The list and each session bundle opened are kept in
+  `files/server-cache/` and shown offline (with a "Server unreachable" note).
+- Swipe left / multi-select (long-press) only on rows with a phone copy: Upload, Export, Delete
+  (confirm dialog, option "Delete from server too"). Storage bar at the bottom.
+- **Import from TrackAddict** (overflow menu): the existing Shizuku import and share-sheet flow.
 
-## 6. Session review
+## 6. Session screen
 
-Top app bar: back, title (track · date), overflow: Rename, Change track (re-times locally and on
-the server), Export…, Delete.
+`ui/session/SessionRoute.kt` picks the view. When the server has the session it shows the
+website's session page from GET /api/device/sessions/:id/view (cached for offline; "Offline:
+showing the copy saved on this phone" when the server can't be reached). Otherwise (phone only,
+not uploaded yet) the phone's own analysis (ReviewScreen, below).
+
+Server view (`ServerSessionScreen.kt`): header with title, track · date, the badge, overflow
+(Refresh, Open on the website, Phone copy → the local review with Upload / Export / Delete).
+Tabs **Laps** (Runs / Trail / Summary by mode) · **Map** · **Compare** · **Video** · **Details**;
+landscape puts the tabs in the header row.
+- Laps: readouts (best lap purple when it is the layout's PB, else "+x to your best"; theoretical
+  best; timed laps; distance; top speed), the lap table with the website's sector colours, the
+  layout's theoretical best. Tapping a lap jumps the replay to its start and opens Map.
+  Drag: best 1/4 / 1/8 / 60 ft readouts, the runs table, speed by distance. Trail: the trail
+  readouts and the elevation chart. Raw: distance, duration, top speed.
+- Map (`SpeedMapPane.kt`, also used for phone-only sessions): the website's speed map and corners
+  on osmdroid with Esri World Imagery (Street toggle). Lap and comparison pickers, colour by
+  Speed / Braking / Lean (lib/ramps.ts colours, ported in `data/Replay.kt`), the coloured line on
+  a dark casing, corner number tags (overlapping ones give way to the lower number). Tap a tag or
+  a row of the Corners table for the corner view: the map fits the window, Brake / Min / Out
+  markers, the comparison lap dashed with hollow rings, and the corner detail (time through, gap,
+  entry / brakes before turn-in / braking distance, time and peak / slowest / exit for both laps);
+  arrows or a sideways swipe step corners, Whole lap goes back. Whole-lap summary: lap time, gap
+  or corner count, slowest / fastest, the three corners lost and gained.
+- **Replay** (Slopes Premium style, the same as the website's): under the map a play / pause
+  button, a scrubber over the session's timed laps end to end in session time with lap ticks
+  ("L2"), and the clock; 1× / 2× / 5× / 10× / 30× and Follow. A position marker (cyan dot, white
+  heading chevron) moves along the line. Readouts follow it: speed, lap time, distance into the
+  lap, gap to the best lap at that point, braking / accelerating g, lean and altitude when the
+  data has them. A speed chart (Elevation toggle) over the same range is synced both ways: drag
+  on it to move the marker. Tapping the line snaps the replay there (no popup). In the corner
+  view the scrubber and chart cover that corner's window only. Crossing into another lap selects
+  it. Performance: the marker is a Compose layer over the map that reads the position in its draw
+  phase (no map redraw or screen recomposition per frame); the chart caches its curve and redraws
+  only the cursor; playback steps with `withFrameNanos`.
+- Compare: A / B pickers (PB from another session first, defaults as the website's), speed traces
+  and the running time delta by distance, drag for a readout.
+- Video: the server's overlay video streamed with ExoPlayer (device token header, Range seeks),
+  scrub bar with lap markers, Jump to lap. It shares the replay position: it opens where the
+  scrubber is and playing moves the scrubber. Without a render: the render status and progress.
+- Details: title, track (changing it re-times: confirm), car, notes, Save (PATCH
+  /api/device/sessions/:id), then Files with sizes; tap to download into Downloads/Lapboard with
+  the device token.
+
+Local review (ReviewScreen, phone-only sessions): top app bar: back, title (track · date),
+overflow: Rename, Change track (re-times locally and on the server), Export…, Delete.
 Tabs: **Laps** · **Map** · **Graphs** · **Video**.
 - Laps: readouts (best, theoretical, laps, distance, top speed), lap rows with sector strips;
-  tap a lap → select it for Map/Graphs/Video.
-- Map: line of the selected lap(s) shaded by speed, points, radius circles; tap the line to see
-  speed/time at that spot.
+  tap a lap → A (the replay jumps to it), hold → B for Graphs.
+- Map: the same pane and replay as above, from the phone's own timing (no corners).
 - Graphs: speed vs distance and delta for two selected laps (A/B pickers like the website).
 - Video: ExoPlayer with a live-drawn overlay (speed, lap time, delta, mini map) synced to the CSV;
-  scrub bar shows lap markers; **Open server render** button when the server's overlay video
-  is ready (streams it).
+  scrub bar shows lap markers; shares the replay position with the Map tab.
 Bottom action: **Upload** / upload status.
 
 Export sheet: RaceRender CSV, GPX, KML, VBO, Video (original file) → Android share sheet.

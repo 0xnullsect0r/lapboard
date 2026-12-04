@@ -63,6 +63,12 @@ import dev.nullsect0r.lapboard.data.SessionEntity
 import dev.nullsect0r.lapboard.data.UploadChip
 import dev.nullsect0r.lapboard.data.UploadJob
 import dev.nullsect0r.lapboard.data.Tone
+import dev.nullsect0r.lapboard.data.ListSort
+import dev.nullsect0r.lapboard.data.SessionItem
+import dev.nullsect0r.lapboard.data.SessionMerge
+import dev.nullsect0r.lapboard.data.Source
+import dev.nullsect0r.lapboard.ui.theme.LbTextField
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import dev.nullsect0r.lapboard.ui.theme.ControlShape
 import dev.nullsect0r.lapboard.ui.theme.DialogAction
 import dev.nullsect0r.lapboard.ui.theme.Divider
@@ -107,24 +113,33 @@ object SessionsLogic {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: () -> Unit) {
     val ctx = LocalContext.current
     val repo = remember { Repo.get(ctx) }
     val scope = rememberCoroutineScope()
     val sessions by repo.sessions().collectAsState(emptyList())
+    val serverList by repo.serverList.collectAsState()
+    val refreshing by repo.refreshing.collectAsState()
     val jobs by repo.uploadJobs().collectAsState(emptyMap())
     val serverError by repo.serverError.collectAsState()
-    var filter by rememberSaveable { mutableStateOf(SessionsLogic.ALL) }
-    var sort by rememberSaveable { mutableStateOf(SessionSort.NEWEST) }
+    var filter by rememberSaveable { mutableStateOf(SessionMerge.ALL) }
+    var sort by rememberSaveable { mutableStateOf(ListSort.NEWEST) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirm by remember { mutableStateOf<List<String>?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var pulling by remember { mutableStateOf(false) }
     val used by produceState(0L, sessions) { value = repo.usedBytes() }
     val free = remember(sessions) { repo.freeBytes() }
+    val paired = repo.prefs.paired
 
-    // Index the folders, then poll the server while this tab is open (faster while something is in flight).
+    // Index the folders, show the cached server list at once, then refresh it when the tab opens
+    // (if paired) and poll while it stays open (faster while something is in flight).
     LaunchedEffect(Unit) {
+        repo.loadCachedList()
         repo.rescan()
         launch { repo.analyzeMissing() }
         while (true) {
@@ -134,10 +149,12 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
         }
     }
 
-    val filters = SessionsLogic.trackFilters(sessions)
-    if (filter !in filters) filter = SessionsLogic.ALL
-    val shown = SessionsLogic.apply(sessions, filter, sort)
+    val items = remember(sessions, serverList, jobs) { SessionMerge.merge(sessions, serverList, jobs) }
+    val filters = SessionMerge.trackFilters(items)
+    if (filter !in filters) filter = SessionMerge.ALL
+    val shown = SessionMerge.apply(items, filter, query, sort)
     val selecting = selected.isNotEmpty()
+    val byId = sessions.associateBy { it.id }
 
     val g = gutter()
     Column(Modifier.fillMaxSize()) {
@@ -157,7 +174,9 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
                 onDelete = { confirm = selected.toList() },
             )
         } else {
-            ScreenHeader("Sessions", "${sessions.size} on this phone") {
+            val onServer = serverList.size
+            ScreenHeader("Sessions", "${sessions.size} on this phone" + if (paired) " · $onServer on the server" else "") {
+                IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(if (searching) LbIcons.Close else LbIcons.Search, if (searching) "Close search" else "Search", tint = Lb.c.fg) }
                 Box {
                     IconButton({ menu = true }) { Icon(LbIcons.More, "More", tint = Lb.c.fg) }
                     DropdownMenu(menu, { menu = false }, containerColor = Lb.c.panel) {
@@ -171,44 +190,63 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
                 }
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = g).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TrackFilter(filters, filter) { filter = it }
-                    Spacer(Modifier.weight(1f))
-                    Segmented(listOf("Newest" to SessionSort.NEWEST, "Fastest" to SessionSort.FASTEST), sort, { sort = it }, compact = true)
+        PullToRefreshBox(
+            isRefreshing = pulling && refreshing,
+            onRefresh = {
+                pulling = true
+                scope.launch { repo.rescan(); repo.refreshServer(); pulling = false }
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                if (searching) item {
+                    LbTextField("Search", query, { query = it }, Modifier.padding(horizontal = g).padding(bottom = 12.dp), placeholder = "Title or notes")
                 }
-            }
-            if (serverError != null) item {
-                Note(serverError!!, Tone.SLOW, Modifier.padding(horizontal = g).padding(bottom = 12.dp))
-            }
-            if (shown.isEmpty()) item {
-                EmptyState(
-                    if (sessions.isEmpty()) "No sessions yet. Record one on the Record tab, or import old TrackAddict recordings." else "No sessions at $filter.",
-                    Modifier.padding(horizontal = g),
-                    action = if (sessions.isEmpty()) "Import from TrackAddict" else null,
-                    onAction = onImport,
-                )
-            } else item {
-                Column(Modifier.padding(horizontal = g)) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                        LabelText("Session", Modifier.weight(1f))
-                        LabelText("Best lap")
+                item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = g).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TrackFilter(filters, filter) { filter = it }
+                        Spacer(Modifier.weight(1f))
+                        Segmented(listOf("Newest" to ListSort.NEWEST, "Fastest" to ListSort.FASTEST), sort, { sort = it }, compact = true)
                     }
-                    Divider(color = Lb.c.lineStrong)
                 }
-            }
-            items(shown, key = { it.id }) { s ->
-                val chip = SessionsLogic.chip(s, jobs[s.id], repo.prefs.includeVideo)
-                SwipeRow(onSwiped = { confirm = listOf(s.id) }) {
-                    SessionRow(
-                        s, chip, repo.prefs.units, selected = s.id in selected, selecting = selecting,
-                        onClick = { if (selecting) selected = selected.toggle(s.id) else onOpen(s.id) },
-                        onLongClick = { selected = selected.toggle(s.id) },
+                if (serverError != null) item {
+                    Note(serverError!!, Tone.SLOW, Modifier.padding(horizontal = g).padding(bottom = 12.dp))
+                }
+                if (shown.isEmpty()) item {
+                    EmptyState(
+                        when {
+                            items.isEmpty() -> "No sessions yet. Record one on the Record tab, or import old TrackAddict recordings." + if (!paired) " Pair the phone in Settings to see the server's sessions here too." else ""
+                            query.isNotBlank() -> "No sessions match \u201c$query\u201d."
+                            else -> "No sessions at $filter."
+                        },
+                        Modifier.padding(horizontal = g),
+                        action = if (items.isEmpty()) "Import from TrackAddict" else null,
+                        onAction = onImport,
                     )
+                } else item {
+                    Column(Modifier.padding(horizontal = g)) {
+                        if (query.isNotBlank()) Text("${shown.size} ${if (shown.size == 1) "match" else "matches"} for \u201c$query\u201d", color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                            LabelText("Session", Modifier.weight(1f))
+                            LabelText("Best lap")
+                        }
+                        Divider(color = Lb.c.lineStrong)
+                    }
                 }
+                items(shown, key = { it.id }) { it ->
+                    val local = byId[it.id]
+                    val chip = local?.let { s -> SessionsLogic.chip(s, jobs[s.id], repo.prefs.includeVideo) }
+                    val row: @Composable () -> Unit = {
+                        ItemRow(
+                            it, chip, repo.prefs.units, selected = it.id in selected, selecting = selecting,
+                            onClick = { if (selecting) { if (local != null) selected = selected.toggle(it.id) } else onOpen(it.id) },
+                            onLongClick = { if (local != null) selected = selected.toggle(it.id) },
+                        )
+                    }
+                    if (local != null) SwipeRow(onSwiped = { confirm = listOf(it.id) }) { row() } else row()
+                }
+                item { StorageBar(used, free, onStorage) }
             }
-            item { StorageBar(used, free, onStorage) }
         }
     }
 
@@ -226,6 +264,85 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
                 }
             },
         )
+    }
+}
+
+/** The badge: where the session is, made specific by the upload job or the server's video. */
+fun badgeOf(item: SessionItem, chip: UploadChip?): Pair<String, Tone> {
+    val video = when (item.videoStatus) {
+        "ready" -> " · video"
+        "queued", "rendering" -> " · rendering"
+        else -> ""
+    }
+    return when (item.source) {
+        Source.UPLOADING -> (chip?.label?.takeIf { chip.tone == Tone.ACCENT || chip.tone == Tone.MUTED && it.startsWith("Waiting") } ?: "Uploading") to Tone.ACCENT
+        Source.PHONE -> if (chip != null && chip.tone == Tone.CRIT) chip.label to Tone.CRIT else Source.PHONE.label to Tone.MUTED
+        Source.SERVER -> (Source.SERVER.label + video) to Tone.NEUTRAL
+        Source.BOTH -> (Source.BOTH.label + video) to Tone.OK
+    }
+}
+
+/** A row of the merged list: title and best lap, date and the badge, then laps, duration, theoretical, distance, car. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ItemRow(
+    it: SessionItem,
+    chip: UploadChip?,
+    units: dev.nullsect0r.lapboard.data.Units,
+    selected: Boolean = false,
+    selecting: Boolean = false,
+    onClick: () -> Unit = {},
+    onLongClick: () -> Unit = {},
+) {
+    val c = Lb.c
+    val (badge, tone) = badgeOf(it, chip)
+    Column(Modifier.fillMaxWidth().background(if (selected) c.accentSoft else c.bg)) {
+        Row(
+            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = if (it.local != null) "Select" else null)
+                .padding(horizontal = gutter(), vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selecting) {
+                Icon(if (selected) LbIcons.Checked else LbIcons.Unchecked, if (selected) "Selected" else "Not selected", tint = if (selected) c.accent else if (it.local == null) c.line else c.dim)
+                Spacer(Modifier.width(14.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(it.title, color = c.fg, style = LbType.bodyStrong.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    Text(Fmt.lap(it.bestLapS), color = if (it.bestLapS != null) c.fg else c.dim, style = LbType.timing(20.sp))
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val track = if (it.title != it.track) " · ${it.track}" else ""
+                    Text("${Fmt.date(it.startedAtMs)} · ${Fmt.time(it.startedAtMs)}$track", color = c.muted, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (it.local?.interrupted == true) {
+                        StateChip("Interrupted", Tone.SLOW)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    StateChip(badge, tone, Modifier.widthIn(max = 190.dp))
+                }
+                val bits = listOfNotNull(
+                    when (it.mode) {
+                        "trail" -> "Trail"
+                        "raw" -> "Raw"
+                        "segment", "drag" -> if (it.laps > 0) "${it.laps} run${if (it.laps == 1) "" else "s"}" else "No runs"
+                        else -> if (it.laps > 0) "${it.laps} lap${if (it.laps == 1) "" else "s"}" else "No laps"
+                    },
+                    it.durationS?.takeIf { d -> d > 0 }?.let { d -> Fmt.duration(d) },
+                    it.theoreticalS?.let { t -> "theo ${Fmt.lap(t)}" },
+                    it.distanceM?.let { d -> Fmt.distance(d, units) },
+                    it.car,
+                    it.local?.let { l -> Fmt.bytes(l.totalSize) },
+                )
+                Text(bits.joinToString(" · "), color = c.dim, style = LbType.bodySmall.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (chip?.progress != null && it.source == Source.UPLOADING) {
+                    Spacer(Modifier.height(8.dp))
+                    ProgressLine(chip.progress, color = chip.tone.color())
+                }
+            }
+        }
+        Divider(Modifier.padding(horizontal = gutter()))
     }
 }
 

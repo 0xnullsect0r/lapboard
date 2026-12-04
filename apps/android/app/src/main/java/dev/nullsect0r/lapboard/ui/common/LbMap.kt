@@ -54,15 +54,20 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /** Esri raster tiles; URL order is {z}/{y}/{x}. */
-private class EsriTiles(name: String, service: String, credit: String) : OnlineTileSourceBase(
+internal class EsriTiles(name: String, service: String, credit: String) : OnlineTileSourceBase(
     name, 0, 19, 256, "", arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/$service/MapServer/tile/"), credit,
 ) {
     override fun getTileURLString(index: Long): String =
         baseUrl + MapTileIndex.getZoom(index) + "/" + MapTileIndex.getY(index) + "/" + MapTileIndex.getX(index)
 }
 
-private val SATELLITE = EsriTiles("EsriWorldImagery", "World_Imagery", "Esri, Maxar, Earthstar Geographics")
-private val STREET = EsriTiles("EsriWorldStreet", "World_Street_Map", "Esri, HERE, Garmin, OpenStreetMap contributors")
+/** The tile sources every map uses: Esri World Imagery (the website's satellite layer) and Esri streets. */
+internal object MapTiles {
+    val SATELLITE = EsriTiles("EsriWorldImagery", "World_Imagery", "Esri, Maxar, Earthstar Geographics")
+    val STREET = EsriTiles("EsriWorldStreet", "World_Street_Map", "Esri, HERE, Garmin, OpenStreetMap contributors")
+}
+private val SATELLITE = MapTiles.SATELLITE
+private val STREET = MapTiles.STREET
 
 /** A driven line: shaded by speed (cyan, darker = slower) or flat. */
 class MapTrace(val lat: DoubleArray, val lon: DoubleArray, val speed: DoubleArray?, val color: Color, val widthDp: Float = 4f)
@@ -182,6 +187,9 @@ fun LbMap(
         )
     }
 }
+
+@Composable
+internal fun MapRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) = MapButton(icon, label, onClick)
 
 @Composable
 private fun MapButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {

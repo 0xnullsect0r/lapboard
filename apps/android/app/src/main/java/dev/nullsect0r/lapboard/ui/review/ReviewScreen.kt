@@ -105,7 +105,7 @@ fun defaultPair(laps: List<LapView>): Pair<Int?, Int?> {
 }
 
 @Composable
-fun ReviewScreen(id: String, onBack: () -> Unit) {
+fun ReviewScreen(id: String, onBack: () -> Unit, replay: dev.nullsect0r.lapboard.ui.common.ReplayState? = null) {
     val ctx = LocalContext.current
     val repo = remember { Repo.get(ctx) }
     val scope = rememberCoroutineScope()
@@ -124,6 +124,7 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
     var selB by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     var pickedDefaults by rememberSaveable(id) { mutableStateOf(false) }
     var videoSeek by remember { mutableStateOf<Double?>(null) }
+    val replayState = replay ?: remember(id) { dev.nullsect0r.lapboard.ui.common.ReplayState(0.0) }
     val units = repo.prefs.units
 
     val data = (loaded as? Loaded.Ready)?.data
@@ -132,6 +133,7 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
         selA = a
         selB = b
         pickedDefaults = true
+        if (replayState.t == 0.0) replayState.t = data.laps.firstOrNull { it.num == a }?.startS ?: data.t.firstOrNull() ?: 0.0
     }
     val lapA = data?.laps?.firstOrNull { it.num == selA }
     val lapB = data?.laps?.firstOrNull { it.num == selB }
@@ -189,13 +191,21 @@ fun ReviewScreen(id: String, onBack: () -> Unit) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val l = loaded) {
                 Loaded.Loading -> Text("Reading the CSV…", color = Lb.c.muted, style = LbType.body, modifier = Modifier.padding(20.dp))
-                is Loaded.Failed -> if (tab == 3 && cur != null) VideoTab(cur, null, units, repo.prefs.server, null)
+                is Loaded.Failed -> if (tab == 3 && cur != null) VideoTab(cur, null, units, repo.prefs.server, null, replayState)
                     else EmptyState(l.message, Modifier.padding(20.dp))
                 is Loaded.Ready -> when (tab) {
-                    0 -> LapsTab(l.data, units, selA, selB, onA = { selA = it; if (selB == it) selB = null }, onB = { selB = if (selB == it) null else it }, onVideo = { lap -> videoSeek = lap.startS; tab = 3 })
-                    1 -> MapTab(l.data, cur?.let { trackFor(it, tracks)?.name }, lapA, lapB, units)
+                    0 -> LapsTab(l.data, units, selA, selB, onA = { n ->
+                        selA = n
+                        if (selB == n) selB = null
+                        l.data.laps.firstOrNull { it.num == n }?.let { replayState.seek(it.startS) }
+                    }, onB = { selB = if (selB == it) null else it }, onVideo = { lap -> videoSeek = lap.startS; replayState.seek(lap.startS); tab = 3 })
+                    1 -> {
+                        val model = remember(l.data) { dev.nullsect0r.lapboard.ui.session.localMapModel(l.data) }
+                        if (model == null) EmptyState("No GPS fixes in this recording.", Modifier.padding(20.dp))
+                        else dev.nullsect0r.lapboard.ui.session.SpeedMapPane(model, replayState, units)
+                    }
                     2 -> GraphsTab(l.data, lapA, lapB, units, onA = { selA = it }, onB = { selB = it })
-                    else -> if (cur != null) VideoTab(cur, l.data, units, repo.prefs.server, videoSeek)
+                    else -> if (cur != null) VideoTab(cur, l.data, units, repo.prefs.server, videoSeek, replayState)
                 }
             }
         }
@@ -284,7 +294,7 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
         Section("${noun}s") {
             SectorLegend()
             Spacer(Modifier.height(6.dp))
-            Text("Tap a $nounL to make it A, hold to make it B. A and B drive the map and graphs.", color = Lb.c.muted, style = LbType.bodySmall)
+            Text("Tap a $nounL to make it A (the replay jumps to it), hold to make it B. A and B drive the graphs.", color = Lb.c.muted, style = LbType.bodySmall)
             Spacer(Modifier.height(16.dp))
             if (data.laps.isEmpty() || (segment && data.laps.none { it.num > 0 })) {
                 EmptyState(
@@ -312,67 +322,6 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
             }
         }
     }
-}
-
-@Composable
-private fun MapTab(data: SessionData, trackName: String?, a: LapView?, b: LapView?, units: Units) {
-    val traceA = remember(a, data) { if (a != null) data.trace(a) else data.trace(null) }
-    val traceB = remember(b, data) { b?.let { data.trace(it) } }
-    var tapped by remember(a, b) { mutableStateOf<Pair<Int, Int>?>(null) }
-    val points = remember(data.definition) {
-        val d = data.definition ?: return@remember emptyList<MapPoint>()
-        buildList {
-            d.start?.let { add(MapPoint(it.lat, it.lon, it.radiusM, PointKind.START, "S", it.headingDeg)) }
-            add(MapPoint(d.finish.lat, d.finish.lon, d.finish.radiusM, PointKind.FINISH, "F", d.finish.headingDeg))
-            d.splits.forEachIndexed { i, p -> add(MapPoint(p.lat, p.lon, p.radiusM, PointKind.SPLIT, (i + 1).toString(), p.headingDeg)) }
-        }
-    }
-    // B first so A (shaded by speed) draws on top; tap indices are mapped back below.
-    val traces = listOfNotNull(
-        traceB?.let { MapTrace(it.lat, it.lon, null, lapBColor().copy(alpha = 0.85f), 2.5f) },
-        MapTrace(traceA.lat, traceA.lon, traceA.speedMps, Lb.c.accent, 5f),
-    )
-    val aIndex = traces.lastIndex
-    Box(Modifier.fillMaxSize()) {
-        LbMap(Modifier.fillMaxSize(), traces = traces, points = points, fitKey = Pair(a?.num, data), onTraceTap = { t, i -> tapped = (if (t == aIndex) 0 else 1) to i })
-        Column(
-            Modifier.align(Alignment.BottomStart).padding(12.dp).widthIn(max = 360.dp)
-                .clip(SurfaceShape).background(Lb.c.panel.copy(alpha = 0.96f)).border(1.dp, Lb.c.line, SurfaceShape).padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            val t = tapped
-            if (t == null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LegendSwatch(Lb.c.accent, 4.dp)
-                    Text(if (a != null) "Lap ${a.num} (A)" else "Whole session", color = Lb.c.fg, style = LbType.bodyStrong)
-                    if (b != null) {
-                        Spacer(Modifier.width(14.dp))
-                        LegendSwatch(lapBColor(), 2.dp)
-                        Text("Lap ${b.num} (B)", color = Lb.c.fg, style = LbType.bodyStrong)
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
-                Text("Brighter = faster. Tap the line for speed and time.", color = Lb.c.muted, style = LbType.bodySmall)
-            } else {
-                val tr = if (t.first == 0) traceA else traceB!!
-                val i = t.second.coerceIn(0, tr.size - 1)
-                Text(if (t.first == 0) "Lap ${a?.num ?: "—"} (A)" else "Lap ${b?.num} (B)", color = Lb.c.muted, style = LbType.label)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(Fmt.speed(tr.speedMps[i], units), color = Lb.c.fg, style = LbType.timing(28.sp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(Fmt.speedUnit(units), color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
-                    Spacer(Modifier.width(20.dp))
-                    Text(Fmt.lap(tr.timeS[i]), color = Lb.c.fg, style = LbType.timing(28.sp))
-                }
-                Text("${Fmt.distance(tr.distM[i], units)} into the lap", color = Lb.c.muted, style = LbType.bodySmall)
-            }
-            if (trackName != null) Text(trackName, color = Lb.c.dim, style = LbType.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun LegendSwatch(color: androidx.compose.ui.graphics.Color, h: androidx.compose.ui.unit.Dp) {
-    Box(Modifier.padding(end = 6.dp).size(width = 16.dp, height = h).background(color, RoundedCornerShape(2.dp)))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

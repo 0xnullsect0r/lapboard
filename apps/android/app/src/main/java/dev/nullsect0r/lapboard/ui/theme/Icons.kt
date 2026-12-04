@@ -46,6 +46,7 @@ object LbIcons {
     val Upload = icon("upload", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m17 8-5-5-5 5", "M12 3v12")
     val Share = icon("share", "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", "m16 6-4-4-4 4", "M12 2v13")
     val Trash = icon("trash", "M3 6h18", "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2")
+    val Search = icon("search", circle(11f, 11f, 7f), "m20 20-4.35-4.35")
     val Locate = icon("locate", "M2 12h3M19 12h3M12 2v3M12 19v3", circle(12f, 12f, 7f), circle(12f, 12f, 3f))
     val MapPin = icon("map-pin", "M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z", circle(12f, 10f, 3f))
     val Ban = icon("ban", circle(12f, 12f, 10f), "m4.9 4.9 14.2 14.2")

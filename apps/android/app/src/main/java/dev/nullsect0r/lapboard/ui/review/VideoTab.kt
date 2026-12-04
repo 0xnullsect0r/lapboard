@@ -74,7 +74,7 @@ import java.io.File
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String, seekTo: Double?) {
+fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String, seekTo: Double?, replay: dev.nullsect0r.lapboard.ui.common.ReplayState? = null) {
     val ctx = LocalContext.current
     val video = s.videoName?.let { File(s.dir, it) }?.takeIf { it.isFile }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = gutter(), vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -91,6 +91,8 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
             ExoPlayer.Builder(ctx).build().apply {
                 setMediaItem(MediaItem.fromUri(Uri.fromFile(video)))
                 prepare()
+                // open where the map's replay is (video seconds are CSV seconds)
+                replay?.t?.takeIf { it > 0 }?.let { seekTo((it * 1000).toLong()) }
             }
         }
         DisposableEffect(player) { onDispose { player.release() } }
@@ -105,6 +107,7 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
             while (true) {
                 pos = player.currentPosition / 1000.0
                 if (player.duration > 0) dur = player.duration / 1000.0
+                if (playing) replay?.t = pos
                 delay(if (playing) 50 else 200)
             }
         }
@@ -148,7 +151,7 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
             ) { Icon(if (playing) LbIcons.Pause else LbIcons.Play, if (playing) "Pause" else "Play", tint = Lb.c.accentInk, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Scrub(pos, dur, data?.laps?.filter { it.num > 0 }?.map { it.startS }.orEmpty()) { player.seekTo((it * 1000).toLong()) }
+                Scrub(pos, dur, data?.laps?.filter { it.num > 0 }?.map { it.startS }.orEmpty()) { player.seekTo((it * 1000).toLong()); replay?.t = it }
                 Row {
                     Text(Fmt.clock(pos), color = Lb.c.fg, style = LbType.timing(15.sp))
                     Spacer(Modifier.weight(1f))
@@ -163,7 +166,7 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
                 data.laps.filter { it.num > 0 }.forEach { l ->
                     Column(
                         Modifier.clip(ControlShape).background(Lb.c.panel).border(1.dp, Lb.c.lineStrong, ControlShape)
-                            .clickable(onClickLabel = "Jump to lap ${l.num}") { player.seekTo((l.startS * 1000).toLong()) }
+                            .clickable(onClickLabel = "Jump to lap ${l.num}") { player.seekTo((l.startS * 1000).toLong()); replay?.t = l.startS }
                             .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Text("Lap ${l.num}", color = Lb.c.muted, style = LbType.label)

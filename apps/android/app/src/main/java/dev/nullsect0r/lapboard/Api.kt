@@ -172,6 +172,23 @@ class Api(private val server: String, private val token: String = "") {
         call(req("/api/device/sessions/${enc(id)}").delete().build())
     }
 
+    /** GET /api/device/sessions as the server's JSON text (the Sessions tab caches it). */
+    fun sessionsText(): String = call(req("/api/device/sessions").get().build()).toString()
+
+    /** GET /api/device/sessions/:id/view: the website's session page as one JSON bundle (text, cached as is). */
+    fun sessionView(id: String): String = call(req("/api/device/sessions/${enc(id)}/view").get().build()).toString()
+
+    /** PATCH /api/device/sessions/:id with any of title, notes, car_id, track_id (null clears). */
+    fun patchSession(id: String, body: JSONObject) {
+        call(req("/api/device/sessions/${enc(id)}").patch(body.toString().toRequestBody(json)).build())
+    }
+
+    /** Absolute URL of a device route path the bundle gave (file downloads, the overlay video). */
+    fun url(path: String): String = if (path.startsWith("http")) path else server + path
+
+    /** Headers a player or downloader needs for the device file routes. */
+    fun authHeaders(): Map<String, String> = if (token.isNotEmpty()) mapOf("authorization" to "Bearer $token") else emptyMap()
+
     /**
      * POST /api/device/live: one live telemetry batch (docs/spec/live.md). True when the server took
      * it. Short timeouts and no OkHttp retry: a batch that doesn't make it is simply dropped.

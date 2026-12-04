@@ -60,7 +60,6 @@ import dev.nullsect0r.lapboard.recorder.RecorderController
 import dev.nullsect0r.lapboard.ui.importer.ImportScreen
 import dev.nullsect0r.lapboard.ui.pair.PairScreen
 import dev.nullsect0r.lapboard.ui.record.RecordingScreen
-import dev.nullsect0r.lapboard.ui.review.ReviewScreen
 import dev.nullsect0r.lapboard.ui.sessions.SessionsScreen
 import dev.nullsect0r.lapboard.ui.settings.SettingsScreen
 import dev.nullsect0r.lapboard.ui.setup.SetupScreen
@@ -182,7 +181,7 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
                 SessionsScreen(onOpen = { nav.navigate(Routes.review(it)) }, onImport = { nav.navigate(Routes.IMPORT) }, onStorage = { go(Routes.SETTINGS) })
             }
             composable(Routes.REVIEW, arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
-                ReviewScreen(e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
+                dev.nullsect0r.lapboard.ui.session.SessionRoute(e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
             }
             composable(Routes.TRACKS) { TracksScreen(onOpen = { nav.navigate(Routes.track(it)) }) }
             composable(Routes.TRACK, arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->

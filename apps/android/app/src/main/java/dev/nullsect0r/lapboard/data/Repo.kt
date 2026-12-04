@@ -52,6 +52,11 @@ class Repo private constructor(context: Context) {
     val serverError = MutableStateFlow<String?>(null)
     val syncing = MutableStateFlow(false)
 
+    /** The server's sessions (GET /api/device/sessions), cached in files/server-cache/ for offline use. */
+    val cache = ServerCache(File(ctx.filesDir, "server-cache"))
+    val serverList = MutableStateFlow<List<ServerListItem>>(emptyList())
+    val refreshing = MutableStateFlow(false)
+
     fun api(): Api? = if (prefs.paired) Api(prefs.server, prefs.token) else null
 
     /* ------------------------------------------------------------ sessions */
@@ -74,11 +79,22 @@ class Repo private constructor(context: Context) {
         }
     }
 
-    /** Poll /api/device/sessions and fold its state into the index. Returns an error message or null. */
+    /** The last server list this phone saw (offline: the cached copy). */
+    suspend fun loadCachedList() = withContext(Dispatchers.IO) {
+        if (!prefs.paired || serverList.value.isNotEmpty()) return@withContext
+        cache.readList(prefs.server)?.let { t -> runCatching { ServerListItem.parseList(t) }.getOrNull()?.let { serverList.value = it } }
+    }
+
+    /** Poll /api/device/sessions, keep the list (and its cache), and fold its state into the index. Returns an error message or null. */
     suspend fun refreshServer(): String? = withContext(Dispatchers.IO) {
         val api = api() ?: return@withContext null
+        refreshing.value = true
         try {
-            val remote = api.sessions()
+            val text = api.sessionsText()
+            val list = ServerListItem.parseList(text)
+            runCatching { cache.writeList(prefs.server, text) }
+            serverList.value = list
+            val remote = list.associateBy { it.id }
             val now = System.currentTimeMillis()
             for (s in db.sessions().list()) {
                 val r = remote[s.id]
@@ -87,7 +103,7 @@ class Repo private constructor(context: Context) {
                         server = prefs.server,
                         serverStatus = r?.status, serverVideoStatus = r?.videoStatus,
                         serverCsvComplete = r?.complete("csv") ?: false, serverVideoComplete = r?.complete("video") ?: false,
-                        serverBestLapS = r?.bestLap, serverCheckedAt = now,
+                        serverBestLapS = r?.bestLapS, serverCheckedAt = now,
                     ),
                 )
             }
@@ -105,6 +121,44 @@ class Repo private constructor(context: Context) {
             val msg = "Server unreachable: ${e.message ?: "no connection"}. Showing the last known state."
             serverError.value = msg
             msg
+        } catch (e: org.json.JSONException) {
+            val msg = "The server's session list didn't read: ${e.message}"
+            serverError.value = msg
+            msg
+        } finally {
+            refreshing.value = false
+        }
+    }
+
+    /* ------------------------------------------------------------ server session views */
+
+    /** The bundle last fetched for [id] (offline copy), or null. */
+    suspend fun cachedView(id: String): SessionView? = withContext(Dispatchers.IO) {
+        if (prefs.server.isEmpty()) return@withContext null
+        cache.readView(prefs.server, id)?.let { runCatching { SessionView.parse(it) }.getOrNull() }
+    }
+
+    /** GET /api/device/sessions/:id/view, cached on success. */
+    suspend fun fetchView(id: String): Result<SessionView> = withContext(Dispatchers.IO) {
+        val api = api() ?: return@withContext Result.failure(IOException("Not paired"))
+        runCatching {
+            val text = api.sessionView(id)
+            val v = SessionView.parse(text)
+            cache.writeView(prefs.server, id, text)
+            v
+        }
+    }
+
+    /** The Details form: PATCH title / notes / car / track. Returns an error message or null. */
+    suspend fun patchSession(id: String, body: JSONObject): String? = withContext(Dispatchers.IO) {
+        val api = api() ?: return@withContext "Not paired"
+        try {
+            api.patchSession(id, body)
+            null
+        } catch (e: ApiError) {
+            if (e.code == 404 || e.code == 405) "This server can't edit from the phone yet. Edit it on the website." else e.message ?: "Server error"
+        } catch (e: IOException) {
+            "Server unreachable: ${e.message ?: "no connection"}"
         }
     }
 
@@ -206,6 +260,10 @@ class Repo private constructor(context: Context) {
         }
         store.delete(id)
         db.sessions().delete(id)
+        if (alsoServer && msg == null) {
+            serverList.value = serverList.value.filter { it.id != id }
+            runCatching { cache.deleteView(prefs.server, id) }
+        }
         msg
     }
 
