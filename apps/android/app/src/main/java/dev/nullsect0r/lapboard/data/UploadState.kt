@@ -30,8 +30,10 @@ data class UploadChip(val label: String, val tone: Tone, val progress: Float? = 
                 }
                 JobState.QUEUED, JobState.BLOCKED ->
                     return UploadChip(if (job.wifiOnly) "Waiting for Wi-Fi" else "Waiting for network", Tone.MUTED, canUpload = false, canCancel = true)
-                JobState.FAILED -> if (!serverCsvComplete) {
-                    return UploadChip("Failed" + (job.error?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""), Tone.CRIT, canUpload = hasCsv)
+                JobState.FAILED -> if (!serverCsvComplete || (wantVideo && !serverVideoComplete)) {
+                    // Say why it stopped, even when the CSV is already on the server (a stalled video).
+                    val why = job.error?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""
+                    return UploadChip((if (serverCsvComplete) "Upload stopped" else "Failed") + why, Tone.CRIT, canUpload = hasCsv)
                 }
                 else -> Unit
             }

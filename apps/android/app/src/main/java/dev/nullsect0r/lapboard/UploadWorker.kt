@@ -41,7 +41,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         }
         val api = Api(prefs.server, prefs.token)
         val total = files.sumOf { it.size }.coerceAtLeast(1)
-        setForeground(foreground(base, 0, total))
+        tryForeground(base, 0, total)
         try {
             val st = api.start(base, files.map { it.name to it.size }, trackId, mode)
             var doneOther = 0L
@@ -56,7 +56,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                                 val len = minOf(st.chunk.toLong(), f.size - off).toInt()
                                 off = api.putChunk(st.session, kind, off, input, len)
                                 setProgress(workDataOf(KEY_SENT to doneOther + off, KEY_TOTAL to total))
-                                setForeground(foreground(base, doneOther + off, total))
+                                tryForeground(base, doneOther + off, total)
                             }
                         } catch (m: Api.OffsetMismatch) {
                             off = m.received // reopen and continue from the server's position
@@ -74,6 +74,35 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             if (e.code in 500..599 || e.code == 429) Result.retry() else Result.failure(workDataOf("error" to e.message))
         } catch (e: IOException) {
             if (runAttemptCount < 20) Result.retry() else Result.failure(workDataOf("error" to e.message))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Anything else used to crash the job with no message, and the row just went back to
+            // "Partly uploaded". The usual cause: a TrackAddict recording read through Shizuku
+            // after Shizuku stopped (it does on every phone restart).
+            val shizuku = files.any { it.source == "shizuku" } && ShizukuBridge.state() != ShizukuBridge.State.READY
+            Result.failure(workDataOf("error" to (
+                if (shizuku) "Shizuku isn't running. Start it in the Shizuku app, then tap Upload."
+                else e.message ?: e.javaClass.simpleName
+            )))
+        }
+    }
+
+    /**
+     * Android 15+ allows a dataSync foreground service about 6 hours per day; past that (a long
+     * video on a slow link, retried for hours) starting it throws, which used to kill the job in
+     * seconds every time Upload was tapped. Without the foreground notification the upload still
+     * runs as ordinary background work (WorkManager stops it after ~10 minutes and the retry
+     * resumes from the server's offset), so carry on instead of failing.
+     */
+    private var foregroundRefused = false
+    private suspend fun tryForeground(base: String, sent: Long, total: Long) {
+        if (foregroundRefused) return
+        try {
+            setForeground(foreground(base, sent, total))
+        } catch (e: IllegalStateException) {
+            foregroundRefused = true
+            android.util.Log.w("UploadWorker", "foreground refused, uploading in the background", e)
         }
     }
 

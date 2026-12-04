@@ -11,6 +11,7 @@ import { SectorLegend, SectorStrip } from "@/components/SectorStrip";
 import { SpeedMap } from "@/components/speedmap/SpeedMap";
 import { TrackMap } from "@/components/TrackMap";
 import { Back, Empty, Icon, PageHead, Panel, Readout, STATUS_LABEL, Status, VIDEO_LABEL, statusTone, videoTone } from "@/components/ui";
+import { UploadPanel } from "@/components/UploadStatus";
 import { VideoPanel } from "@/components/VideoPanel";
 import { guessWidget } from "@/lib/channels";
 import { listCars, listTracks } from "@/lib/data";
@@ -21,6 +22,7 @@ import { channelConfigs } from "@/lib/ingest";
 import { isSafeId } from "@/lib/names";
 import { sessionPageData } from "@/lib/session-view";
 import { fmtDelta, fmtLap } from "@/lib/sectors";
+import { uploadsBody } from "@/lib/upload-status";
 import { SessionMeta } from "./SessionMeta";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -33,6 +35,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const extra = JSON.parse(x.extra) as { col: string; min: number; max: number }[];
   const cfg = channelConfigs();
   const pending = extra.filter((e) => !(e.col in cfg));
+  const uploads = x.status === "uploading" ? uploadsBody(id) : null;
+  const videoUploading = x.status === "uploading" && files.some((f) => f.kind === "video" && f.received < f.size);
 
   return (
     <>
@@ -49,11 +53,17 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {mode !== "circuit" && <ModeTag mode={mode} />}
             <Status tone={statusTone(x.status)}>{STATUS_LABEL[x.status] ?? x.status}</Status>
-            <Status tone={videoTone(x.video_status)}>{VIDEO_LABEL[x.video_status] ?? x.video_status}</Status>
+            {videoUploading ? (
+              <Status tone="accent">Video uploading</Status>
+            ) : (
+              <Status tone={videoTone(x.video_status)}>{VIDEO_LABEL[x.video_status] ?? x.video_status}</Status>
+            )}
             <span className="font-mono text-xs">{x.id}</span>
           </span>
         }
       />
+
+      {uploads && uploads.uploads.length > 0 && <UploadPanel id={id} initial={uploads} />}
 
       {x.status === "failed" && (
         <div role="alert" className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-crit/50 bg-panel px-4 py-3 text-sm">
@@ -68,7 +78,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       )}
 
       <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <VideoPanel id={id} hasRaw={hasRaw} initial={{ status: x.status, video_status: x.video_status, jobs: jobs.map((j) => ({ kind: j.kind, status: j.status, progress: j.progress, error: j.error, worker: j.worker })) }} />
+        <VideoPanel id={id} hasRaw={hasRaw} videoUploading={videoUploading} initial={{ status: x.status, video_status: x.video_status, jobs: jobs.map((j) => ({ kind: j.kind, status: j.status, progress: j.progress, error: j.error, worker: j.worker })) }} />
         <div className="grid content-start gap-8">
           {timedMode ? (
             <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5">

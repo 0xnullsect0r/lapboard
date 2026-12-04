@@ -22,6 +22,8 @@ auto-dismiss 4 s, errors stay until closed; `role="status"` / `role="alert"`.
 ## Board `/`
 
 The default track's page (same component as `/tracks/:id`, eyebrow "DEFAULT TRACK").
+While a phone is uploading, a small "1 upload in progress · 43%" note above it links to that
+session (to `/sessions` when there are several; "paused" when every one is stalled).
 Empty state (no tracks): "Pair the phone app or upload a TrackAddict recording" with links.
 
 ## Tracks `/tracks`
@@ -117,11 +119,30 @@ sessions: "Move or delete its 3 sessions first"). Replaces the old edit page's n
 - Video status chips: NO VIDEO, UPLOADING, RENDER QUEUED, RENDERING 43 %, VIDEO READY, RENDER
   FAILED, NEEDS CHANNEL SETUP.
 - Pagination: 50 per page with "Show more".
+- Upload status: a session still uploading gets a slim bar under its date and one line:
+  "Uploading · 43% · 1.6 of 3.8 GB · 2.4 MB/s · 9 min left"; with no chunk for over 2 minutes,
+  grey: "Paused · last data 14 min ago · 43% · 1.6 of 3.8 GB". The header shows "n uploads in
+  progress". Same component on the board's recent sessions.
+
+## Upload status (live)
+
+Data from `GET /api/uploads` (server-api.md, "Upload status"); components in
+`components/UploadStatus.tsx`. Every component on a page shares one poller per URL that runs
+every 4 s only while something is uploading and the tab is visible. When an upload finishes
+the sessions list re-renders (`router.refresh()`) and the session page reloads, so the video
+panel picks up the analysis. Bars: accent while moving, grey (`dim`) while paused, green per
+finished file.
 
 ## Session `/sessions/:id`
 
 Header: eyebrow (track link · date), title, right: status · id.
 
+0. **Upload panel** (only while the session is uploading): overall bar and line, then one row per
+   file (CSV, video, …) with bar, %, "1.6 of 3.8 GB", speed and time left, "Done", or "Paused ·
+   last data 14 min ago" in grey. A note says what happens next, as `lib/ingest.ts` does it:
+   analysis starts once every file is in (the video included); the overlay renders right after
+   (or "start the render from this page" when auto-render is off). The header's video chip
+   reads "Video uploading" and the video card says the video is still uploading.
 1. Failure banner (analysis failed): reason + **Retry analysis**.
 2. **Overlay video** panel: player when ready (Download video, Re-render); otherwise the status
    card (analysing / waiting / queued / rendering with progress and worker / failed with log

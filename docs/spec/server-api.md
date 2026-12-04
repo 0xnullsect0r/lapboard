@@ -36,6 +36,7 @@ The definition's **layout key** is `def:` + `mode|start|finish|split…` with co
 | GET | /api/tracks/:id/reference | `?sessions=5` | Decimated driven lines of the last n sessions on the track for the editor: `{ lines: [{ sessionId, startedAt, points: [[lat,lon], …] }] }` |
 | GET | /api/tracks/:id/suggest | — | Starting points for the editor when the track has no definition: TrackAddict's points from the newest session's CSV header `{ finish, splits }` or `null` |
 | PATCH | /api/sessions/:id | adds `track_id: number \| null` | Re-assigning a track re-queues analysis |
+| GET | /api/uploads | `?session=<id>` (optional) | Uploads in progress, see [Upload status](#upload-status): `{ now, autoRender, uploads: [UploadProgress] }`, sessions still `uploading`, newest first; `?session=` narrows to one (empty list when it isn't uploading). 400 on an unsafe id. `Cache-Control: no-store` |
 | GET | /api/tracks/:id/route | — | `{ route \| null }` (the planned route, [navigation.md](navigation.md)); 404 unknown track |
 | PUT | /api/tracks/:id/route | `{ points, roadNames?, sideRoads?, source }` | Resampled to ≤ 10 m (400 when over 20 000 points / 200 km, or two points over 5 km apart), `lengthM` and `corners` computed, stored: `{ route }`. Never touches the timing definition or its version. Body ≤ 12 MB (413) |
 | DELETE | /api/tracks/:id/route | — | `{ ok }`; 404 unknown track |
@@ -140,6 +141,32 @@ offline; `version` lets a newer server add fields without breaking it.
 
 `POST /api/device/uploads` accepts optional `trackId` (the app knows which track it timed
 against). The server sets `sessions.track_id` from it before analysis.
+
+## Upload status
+
+What the website's progress bars read (`GET /api/uploads`). Code: `lib/upload-progress.ts`
+(pure maths, shared with the client), `lib/upload-status.ts` (server).
+
+- Bytes come from `files.size` / `files.received`. `files.updated_at` (migration 6, unix
+  seconds) is set by every chunk (`setReceived`) and by a start/resume of the file; older rows
+  fall back to `created_at`.
+- Speed: the chunk route also records `{ t, bytes }` in an in-memory ring per file (≤ 32
+  samples, 150 s). Speed = bytes between the oldest and newest of the last 8 samples within
+  120 s, over the time between them; unknown (`null`) with fewer than two samples, or when the
+  newest sample is older than max(20 s, 2 × the usual gap between chunks). A count that goes
+  backwards (file restarted) starts the ring afresh; start/resume, complete and delete clear it.
+  After a server restart the speed comes back after two chunks.
+- A session's speed is the sum over its files; `eta` = bytes missing ÷ speed, rounded up
+  (`null` without a speed). `pct` is floored and only reaches 100 at the last byte.
+- **Paused**: something is missing and no chunk for more than 120 s (`STALL_SEC`); `idle` is the
+  seconds since the last chunk. Phones pause on lost signal and with Wi-Fi only.
+- `done`: every byte is in but the phone has not called `complete` yet.
+
+```ts
+UploadProgress = { id, title, size, received, pct, speed: number | null /* B/s */, eta: number | null /* s */,
+  lastAt: number | null, idle: number | null, paused, done, files: FileProgress[] }
+FileProgress = { kind, name, size, received, pct, done, speed, eta, lastAt, idle, paused } // csv first, then video, tad, txt
+```
 
 ## Analysis changes
 

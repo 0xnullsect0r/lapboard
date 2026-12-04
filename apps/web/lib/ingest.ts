@@ -8,6 +8,7 @@ import { fileSize, rawPath, removeTree, renderPath, sessionDir } from "@/lib/sto
 import { definitionKey } from "@/lib/trackdef";
 import { liveUploaded } from "@/lib/live";
 import { getTrackFull, proximityTrack } from "@/lib/tracks";
+import { clearSamples, recordSample } from "@/lib/upload-status";
 
 /* ---------------------------------------------------------------- uploads */
 
@@ -68,19 +69,23 @@ export function startUpload(body: z.infer<typeof StartBody>, source: string) {
       const onDisk = fileSize(rawPath(id, kind));
       if (row && row.size === f.size) {
         const received = Math.min(onDisk, f.size);
-        run("UPDATE files SET received = ?, name = ? WHERE session_id = ? AND kind = ?", received, f.name, id, kind);
+        // A resume counts as contact: the phone is back, its next chunk is on the way.
+        run("UPDATE files SET received = ?, name = ?, updated_at = ? WHERE session_id = ? AND kind = ?", received, f.name, t, id, kind);
         files.push({ kind, name: f.name, size: f.size, received });
+        clearSamples(id, kind);
       } else {
         run(
-          "INSERT INTO files (session_id, kind, name, size, received, created_at) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(session_id, kind) DO UPDATE SET name = excluded.name, size = excluded.size, received = 0",
+          "INSERT INTO files (session_id, kind, name, size, received, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?) ON CONFLICT(session_id, kind) DO UPDATE SET name = excluded.name, size = excluded.size, received = 0, updated_at = excluded.updated_at",
           id,
           kind,
           f.name,
           f.size,
           t,
+          t,
         );
         removeTree(rawPath(id, kind));
         files.push({ kind, name: f.name, size: f.size, received: 0 });
+        clearSamples(id, kind);
       }
     }
     if (!files.some((f) => f.kind === "csv")) throw new UploadError("A TrackAddict .csv file is required.");
@@ -100,8 +105,10 @@ export function fileRow(id: string, kind: string) {
   return one<FileRow>("SELECT kind, name, size, received FROM files WHERE session_id = ? AND kind = ?", id, kind);
 }
 
+/** After each chunk: the new byte count, when it came (for stalls) and a speed sample. */
 export function setReceived(id: string, kind: string, received: number) {
-  run("UPDATE files SET received = ? WHERE session_id = ? AND kind = ?", received, id, kind);
+  run("UPDATE files SET received = ?, updated_at = ? WHERE session_id = ? AND kind = ?", received, now(), id, kind);
+  recordSample(id, kind, received);
 }
 
 /** All files in: queue the analysis (which queues the render when there's a video). */
@@ -118,6 +125,7 @@ export function completeUpload(id: string): { ok: true } | { ok: false; error: s
     id,
   );
   enqueue("analyze", id);
+  clearSamples(id);
   liveUploaded(id);
   return { ok: true };
 }
@@ -389,4 +397,5 @@ export function dropRawVideo(id: string) {
 export function deleteSession(id: string) {
   run("DELETE FROM sessions WHERE id = ?", id);
   removeTree(sessionDir(id));
+  clearSamples(id);
 }

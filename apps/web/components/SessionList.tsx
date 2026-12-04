@@ -1,15 +1,18 @@
 import { ModeTag } from "@/components/ModeTag";
+import { UploadRow } from "@/components/UploadStatus";
 import { STATUS_LABEL, Status, VIDEO_LABEL, statusTone, videoTone } from "@/components/ui";
 import { isTimed } from "@/lib/modes";
 import { getSettings } from "@/lib/db";
 import type { SessionRow } from "@/lib/data";
 import { fmtDate, fmtDuration } from "@/lib/format";
 import { fmtLap } from "@/lib/sectors";
+import { uploadsBody } from "@/lib/upload-status";
 
 /** The logbook as a table. On a phone the secondary columns fold into a line under the date. */
 export function SessionList({ sessions, showTrack = false }: { sessions: SessionRow[]; showTrack?: boolean }) {
   const s = getSettings();
   if (!sessions.length) return <p className="text-sm text-muted">No sessions yet.</p>;
+  const uploads = sessions.some((x) => x.status === "uploading") ? uploadsBody() : null;
   return (
     <table className="dtable text-[13px]">
       <thead>
@@ -43,6 +46,7 @@ export function SessionList({ sessions, showTrack = false }: { sessions: Session
                   {fmtDuration(x.duration_s)}
                   {failed ? ` · ${STATUS_LABEL[x.status] ?? x.status}` : x.video_status === "ready" ? " · video" : ""}
                 </div>
+                {uploads && x.status === "uploading" && <UploadRow id={x.id} initial={uploads} />}
               </td>
               {showTrack && <td className="hidden max-w-48 truncate text-muted md:table-cell">{x.track ?? "Unassigned"}</td>}
               <td className={`hidden num timing text-[14px] sm:table-cell ${timed ? "" : "text-muted"}`}>{timed ? x.laps_done : "—"}</td>
