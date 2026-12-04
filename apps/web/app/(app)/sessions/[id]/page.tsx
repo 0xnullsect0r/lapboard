@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { ChannelSetup } from "@/components/ChannelSetup";
 import { DragChart } from "@/components/DragChart";
-import { bestRun, DragRuns, fmtDrag, fmtMps } from "@/components/DragRuns";
+import { DragRuns, fmtDrag, fmtMps } from "@/components/DragRuns";
 import { ElevationChart } from "@/components/ElevationChart";
 import { ModeTag } from "@/components/ModeTag";
 import { ActionButton } from "@/components/forms";
@@ -13,66 +13,22 @@ import { TrackMap } from "@/components/TrackMap";
 import { Back, Empty, Icon, PageHead, Panel, Readout, STATUS_LABEL, Status, VIDEO_LABEL, statusTone, videoTone } from "@/components/ui";
 import { VideoPanel } from "@/components/VideoPanel";
 import { guessWidget } from "@/lib/channels";
-import { getSettings, one } from "@/lib/db";
-import { getSessionRow, leaderboard, listCars, listTracks, sessionFiles, sessionLaps, sessionSectors, sessionTrace, trackLeaderboard } from "@/lib/data";
+import { listCars, listTracks } from "@/lib/data";
 import { fmtBytes, fmtDateTime, fmtDeg, fmtDistance, fmtDuration, fmtHeight, fmtSpeed } from "@/lib/format";
-import { dragSeries, elevationSeries, lapSeries } from "@/lib/geo";
-import { asMode, isTimed, MODE_LABEL, sessionModeData } from "@/lib/modes";
+import { dragSeries } from "@/lib/geo";
+import { MODE_LABEL } from "@/lib/modes";
 import { channelConfigs } from "@/lib/ingest";
-import { sessionJobs } from "@/lib/jobs";
-import { sessionLapAnalysis } from "@/lib/lapanalysis";
 import { isSafeId } from "@/lib/names";
-import { getRoute } from "@/lib/route-store";
+import { sessionPageData } from "@/lib/session-view";
 import { fmtDelta, fmtLap } from "@/lib/sectors";
-import { parseStoredDefinition } from "@/lib/trackdef";
 import { SessionMeta } from "./SessionMeta";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const id = decodeURIComponent((await params).id);
   if (!isSafeId(id)) notFound();
-  const x = getSessionRow(id);
-  if (!x) notFound();
-  const s = getSettings();
-  const laps = sessionLaps(id);
-  const sectors = sessionSectors(id, x.layout_id);
-  const trace = sessionTrace(id);
-  const files = sessionFiles(id);
-  const jobs = sessionJobs(id);
-  const layout = x.layout_id
-    ? one<{ finish: string | null; splits: string; label: string; definition: string | null }>("SELECT finish, splits, label, definition FROM layouts WHERE id = ?", x.layout_id)
-    : undefined;
-  const ldef = parseStoredDefinition(layout?.definition);
-  const zones = ldef ? [...(ldef.start ? [ldef.start] : []), ...ldef.splits, ldef.finish] : [];
-  const mode = asMode(x.mode);
-  const timedMode = isTimed(mode);
-  const segment = mode === "segment" || (mode === "circuit" && ldef?.mode === "segment");
-  const lapWord = segment ? "Run" : "Lap";
-  const { drag, trail } = sessionModeData(x.meta);
-  const dragRuns = mode === "drag" ? (drag ?? []) : [];
-  const bestDrag = bestRun(dragRuns);
-  const elevation = mode === "trail" && trace ? elevationSeries(trace) : null;
-  const finish = layout?.finish ? (JSON.parse(layout.finish) as [number, number]) : null;
-  const splits = layout ? (JSON.parse(layout.splits) as [number, number][]) : [];
-  const timed = laps.filter((l) => l.num >= 1 && l.time_s != null);
-  const pb = x.layout_id ? leaderboard(x.layout_id, 1)[0] : undefined;
-  const hasRaw = files.some((f) => f.kind === "video" && f.received === f.size && f.size > 0);
-  const series = trace && timedMode ? lapSeries(trace, laps) : [];
-
-  // Personal-best lap from another session, as the default comparison reference.
-  let reference: (ReturnType<typeof lapSeries>[number] & { label: string }) | undefined;
-  if (timedMode && pb && pb.session_id !== id) {
-    const t = sessionTrace(pb.session_id);
-    const l = sessionLaps(pb.session_id).filter((q) => q.num === pb.num);
-    const ser = t ? lapSeries(t, l)[0] : undefined;
-    if (ser) reference = { ...ser, label: `PB ${fmtDateTime(pb.started_at, s.timezone)}` };
-  }
-
-  // Corners are found on the fastest lap on this track (any timing setup, it is the same road), so
-  // their numbers match from session to session.
-  const trackBest = x.track_id ? trackLeaderboard(x.track_id, 1)[0] : pb;
-  // With a planned route, its corners are used instead, numbered like the phone's.
-  const route = timedMode && x.track_id ? getRoute(x.track_id) : null;
-  const speedMap = timedMode ? sessionLapAnalysis({ id, trace, laps, unit: x.unit, pb: trackBest, word: lapWord, timezone: s.timezone, route }) : null;
+  const data = sessionPageData(id);
+  if (!data) notFound();
+  const { x, s, laps, sectors, trace, files, jobs, zones, mode, timedMode, segment, lapWord, trail, dragRuns, bestDrag, elevation, finish, splits, timed, pb, hasRaw, series, reference, speedMap } = data;
 
   const extra = JSON.parse(x.extra) as { col: string; min: number; max: number }[];
   const cfg = channelConfigs();

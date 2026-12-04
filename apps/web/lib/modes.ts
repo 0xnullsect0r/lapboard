@@ -68,3 +68,12 @@ export function sessionModeData(metaJson: string): { drag: DragRunT[] | null; tr
   const t = TrailResult.safeParse(meta.trail);
   return { drag: d.success ? d.data.runs : null, trail: t.success ? t.data : null };
 }
+
+/** The run with the best quarter mile, else the best eighth, else the best 60 ft. */
+export function bestRun(runs: DragRunT[]): DragRunT | undefined {
+  for (const k of ["quarter", "eighth", "60ft"]) {
+    const has = runs.filter((r) => r.splits[k]);
+    if (has.length) return has.reduce((a, b) => (b.splits[k]!.timeS < a.splits[k]!.timeS ? b : a));
+  }
+  return undefined;
+}

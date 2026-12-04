@@ -57,3 +57,24 @@ export function fmtLap(sec: number | null | undefined, places = 3): string {
 export function fmtDelta(sec: number): string {
   return `${sec >= 0 ? "+" : "−"}${fmtLap(Math.abs(sec))}`;
 }
+
+/**
+ * A session's theoretical best: the sum of its own best complete sector times (timed laps only),
+ * or null unless every one of the layout's `n` sectors has one.
+ */
+export function theoreticalOf(rows: { lap: number; sector: number; time_s: number; complete: number | boolean }[], n: number): number | null {
+  if (n < 1) return null;
+  const best = new Map<number, number>();
+  for (const r of rows) {
+    if (r.lap < 1 || !r.complete) continue;
+    const cur = best.get(r.sector);
+    if (cur == null || r.time_s < cur) best.set(r.sector, r.time_s);
+  }
+  let sum = 0;
+  for (let k = 1; k <= n; k++) {
+    const b = best.get(k);
+    if (b == null) return null;
+    sum += b;
+  }
+  return +sum.toFixed(3);
+}

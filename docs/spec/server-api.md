@@ -53,8 +53,56 @@ The definition's **layout key** is `def:` + `mode|start|finish|split…` with co
 | PUT | /api/device/tracks/:id | `{ definition, baseVersion }` → 409 with the server copy if `baseVersion` is stale |
 | DELETE | /api/device/tracks/:id | Deletes a track with no sessions (409 if it has any, 404 if unknown): `{ ok }` |
 | GET | /api/device/tracks/:id/line | The recording screen's track line (below); 404 `{ error: "not found" }` for an unknown track |
-| GET | /api/device/sessions | (exists) adds `track_id`, `best_lap_s`, `laps_done` |
+| GET | /api/device/sessions | `{ total, sessions: [...] }`, newest first (up to 500). Optional query, the same as the website's `/sessions`: `track` (id), `q` (title or notes), `sort` (`newest` \| `fastest`), `n` (1..5000). Each row: `id, title, notes, status, video_status, best_lap_s, track_id, track` (name), `car_id, car, laps_done, started_at, created_at` (unix s), `mode, source, duration_s, distance_m, vmax_mps, theoretical_s, files: { kind: { size, received } }`. Older apps read only `id, status, video_status, best_lap_s, track_id, laps_done, files`, which are unchanged |
+| GET | /api/device/sessions/:id/view | Everything the website's session page shows, as one JSON bundle (below). 404 `{ error: "not found" }` for an unknown or unsafe id |
+| GET | /api/device/sessions/:id/file/:kind | `kind` = `render` (the overlay video), `video`, `csv`, `tad`: the same bytes and headers as the website's `/api/sessions/:id/file/:kind` (`?download` adds `Content-Disposition` to the videos; CSV and TAD always have it). `Accept-Ranges: bytes`; `Range: bytes=a-b` answers 206 with `Content-Range` (ExoPlayer seeks with it), 416 when unsatisfiable; 404 when the file is gone |
+| PATCH | /api/device/sessions/:id | `{ title?, notes?, car_id? (null clears), track_id? (null clears) }`, the website's Details form (same code, `lib/session-edit.ts`): 400 with the first problem (empty title, unknown car or track); a different track re-times the session. `{ ok }`, 404 if unknown |
 | DELETE | /api/device/sessions/:id | Deletes the session (laps, jobs, files) and its folder: the app's "Delete from server too". `{ ok }`, 404 if unknown |
+
+### Session view
+
+`GET /api/device/sessions/:id/view` comes from `lib/session-view.ts`: `sessionPageData()` is what
+the session page itself renders from, and `deviceSessionView()` turns it into JSON, so the phone
+and the website show the same numbers. Speeds are m/s, distances metres, times seconds (session
+seconds unless said otherwise), unix seconds for dates.
+
+```jsonc
+{
+  "version": 1,
+  "session": { "id", "title", "notes", "trackId", "track", "carId", "car", "layoutId", "layoutLabel",
+               "startedAt", "createdAt", "durationS", "distanceM", "vmaxMps", "unit",  // the CSV's MPH | KM/H
+               "status", "statusNote", "videoStatus", "mode", "source",
+               "timed", "segment", "lapWord" },                                       // "Lap" | "Run"
+  "settings": { "units": "imperial", "timezone": "America/Los_Angeles" },          // the website's
+  "best": 81.42,                     // session best lap
+  "pb": { "sessionId", "lap", "timeS", "startedAt", "thisSession" } | null,        // the layout's PB
+  "theoretical": 80.97 | null,       // this session's best sectors summed (every sector needed)
+  "layoutTheoretical": 80.5 | null,  // best sectors of every session on the layout
+  "sectorCount": 3,
+  "laps": [{ "num", "timeS", "startT", "endT", "vmaxMps",
+             "sectors": [{ "sector", "timeS", "complete", "color" }] }],          // purple | green | yellow | grey
+  "map": { "trace": { "t", "lat", "lon", "v", "d", "altFt"?, "roll"?, "glat"?, "glong"? } | null,  // ≤ 2500 points
+           "finish": [lat, lon] | null, "splits": [[lat, lon]], "zones": [{ "lat", "lon", "radius", "heading" }] },
+  "speedMap": {                      // timed sessions with a timed lap, else null
+    "initial": "2", "bestKey": "pb", "source": "route" | "lap", "spacing": 6.1,
+    "corners": [ /* lib/corners.ts Corner: n, dir, angle, from, turnIn, apex, turnOut, to, lat, lon, out, grade? */ ],
+    "runs": { "<line key>": [ /* CornerRun | null, per corner */ ] },
+    "lines": [{ "key", "num", "label", "time", "t", "d", "lat", "lon", "v",
+                "a",                 // longitudinal g per sample (longAccel), for Braking / throttle
+                "roll"? }]           // ≤ 3000 points each, thinned after the runs were measured
+  } | null,
+  "compare": { "laps": [{ "num", "time", "d", "t", "v" }], "reference": { …, "label": "PB Dec 1, 2026, 7:16 PM" } | null } | null,
+  "drag": { "runs": [ /* DragRun */ ], "best": 2, "series": [{ "run", "d", "v" }] } | null,
+  "trail": { "summary": { "maxPitchDeg", "minPitchDeg", "maxRollDeg", "minRollDeg", "climbM", "descentM" } | null,
+             "elevation": { "d", "altFt" } | null } | null,
+  "files": [{ "kind", "name", "size", "received", "complete", "url" }],             // url: the device file route
+  "video": { "status", "url": "/api/device/sessions/…/file/render" | null, "hasRaw", "jobs": [{ "kind", "status", "progress", "error" }] },
+  "cars": [{ "id", "name" }], "tracks": [{ "id", "name" }]                          // for the Details form
+}
+```
+
+The app keeps the list and each bundle it has opened under `files/server-cache/` and shows them
+offline; `version` lets a newer server add fields without breaking it.
 
 ### Track line
 

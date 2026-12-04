@@ -25,14 +25,7 @@ export const DRAG_COLUMNS: Col[] = [
   { key: "0-100kmh", label: "0-100 km/h", title: "Time from launch to 100 km/h", time: (r) => r.speedSplits["0-100kmh"] },
 ];
 
-/** The run with the best quarter mile, else the best eighth, else the best 60 ft. */
-export function bestRun(runs: DragRunT[]): DragRunT | undefined {
-  for (const k of ["quarter", "eighth", "60ft"]) {
-    const has = runs.filter((r) => r.splits[k]);
-    if (has.length) return has.reduce((a, b) => (b.splits[k]!.timeS < a.splits[k]!.timeS ? b : a));
-  }
-  return undefined;
-}
+export { bestRun } from "@/lib/modes";
 
 /** Every run of a drag session; the best time in each column is purple. */
 export function DragRuns({ runs, units }: { runs: DragRunT[]; units: "imperial" | "metric" }) {
