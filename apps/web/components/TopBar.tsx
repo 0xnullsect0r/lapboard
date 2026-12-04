@@ -109,7 +109,7 @@ const LiveDot = ({ className = "" }: { className?: string }) => (
  * Navigation. Desktop: a left rail (sections, track switch, worker status, log out).
  * Phone: a slim top bar and a five-item tab bar at the bottom, in thumb reach.
  */
-export function TopBar({ tracks, current, liveActive = false }: { tracks: { id: number; name: string }[]; current: number | null; liveActive?: boolean }) {
+export function TopBar({ tracks, current, liveActive = false, admin = false }: { tracks: { id: number; name: string }[]; current: number | null; liveActive?: boolean; admin?: boolean }) {
   const active = useActive();
   const liveNow = useLiveNow(liveActive);
   return (
@@ -139,6 +139,18 @@ export function TopBar({ tracks, current, liveActive = false }: { tracks: { id: 
             );
           })}
         </nav>
+        {admin && (
+          <nav aria-label="Admin" className="mt-4 grid border-t border-line pt-3">
+            <a
+              href="/admin"
+              aria-current={active("/admin") ? "page" : undefined}
+              className={`flex min-h-9 items-center gap-3 rounded-md px-2.5 text-sm transition-colors ${active("/admin") ? "bg-panel-2 font-medium text-fg" : "text-muted hover:bg-panel-2/60 hover:text-fg"}`}
+            >
+              <Icon name="settings" size={17} />
+              Admin
+            </a>
+          </nav>
+        )}
         <div className="mt-6 px-2.5">
           <TrackSwitch tracks={tracks} current={current} />
         </div>

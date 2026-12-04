@@ -4,6 +4,7 @@ import { fileRow, MAX_CHUNK, setReceived } from "@/lib/ingest";
 import { isSafeId } from "@/lib/names";
 import { fileSize, rawPath, writeChunk } from "@/lib/storage";
 import { uploaderFromRequest } from "@/lib/tokens";
+import { checkChunk } from "@/lib/quota";
 
 export const runtime = "nodejs";
 
@@ -19,7 +20,7 @@ async function target(req: Request, ctx: Ctx) {
   const sid = sessionByClientId(who.uid, id);
   const row = sid ? fileRow(sid, kind) : undefined;
   if (!sid || !row || row.kind === "render") return { err: NextResponse.json({ error: "Start the upload first." }, { status: 404 }) };
-  return { sid, kind, row };
+  return { sid, kind, row, uid: who.uid };
 }
 
 /** How far this file got: resume from `received`. */
@@ -40,13 +41,17 @@ export async function PUT(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "offset mismatch", received: have }, { status: 409 });
   }
   const room = Math.min(MAX_CHUNK, t.row.size - offset);
+  // Quota or disk ran out mid-video: the phone stops sending it and calls /complete,
+  // which marks the video dropped and processes the telemetry.
+  const refused = checkChunk(t.uid, t.kind, room);
+  if (refused) return NextResponse.json({ ...refused.body, received: have }, { status: refused.status });
   let wrote: number;
   try {
     wrote = await writeChunk(p, offset, req.body, room);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException)?.code;
     if (code === "ENOSPC" || code === "EDQUOT") {
-      return NextResponse.json({ error: "The server is out of disk space.", received: have }, { status: 507 });
+      return NextResponse.json({ error: "The server is out of disk space.", code: "disk", received: have }, { status: 507 });
     }
     if (e instanceof Error && e.message === "chunk too large") {
       return NextResponse.json({ error: "chunk too large", received: have }, { status: 413 });

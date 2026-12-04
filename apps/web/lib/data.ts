@@ -260,8 +260,8 @@ export function layoutShape(uid: number, layoutId: number): { trace: Trace; star
 }
 
 export function sessionFiles(uid: number, id: string) {
-  return all<{ kind: string; name: string; size: number; received: number }>(
-    "SELECT f.kind, f.name, f.size, f.received FROM files f JOIN sessions s ON s.id = f.session_id WHERE f.session_id = ? AND s.user_id = ?",
+  return all<{ kind: string; name: string; size: number; received: number; deleted_at: number | null; drop_reason: string | null }>(
+    "SELECT f.kind, f.name, f.size, f.received, f.deleted_at, f.drop_reason FROM files f JOIN sessions s ON s.id = f.session_id WHERE f.session_id = ? AND s.user_id = ?",
     id,
     uid,
   );

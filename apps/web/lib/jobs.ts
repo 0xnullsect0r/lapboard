@@ -78,13 +78,22 @@ export function reapStale() {
   );
 }
 
-/** Atomically hands the oldest queued job of the given kinds to a worker. Analysis goes first. */
+/**
+ * Atomically hands a queued job of the given kinds to a worker. Fair between users
+ * (docs/spec/accounts.md, "Worker"): the user with the fewest running jobs goes first,
+ * so one user's ten renders don't block everyone; within that, analysis before renders,
+ * then the oldest job.
+ */
 export function claim(worker: string, kinds: JobKind[]): Job | null {
   reapStale();
   return tx(() => {
     const placeholders = kinds.map(() => "?").join(",");
     const job = one<Job>(
-      `SELECT * FROM jobs WHERE status = 'queued' AND kind IN (${placeholders}) ORDER BY CASE kind WHEN 'analyze' THEN 0 ELSE 1 END, id LIMIT 1`,
+      `SELECT j.* FROM jobs j JOIN sessions s ON s.id = j.session_id
+       LEFT JOIN (SELECT rs.user_id, COUNT(*) AS n FROM jobs r JOIN sessions rs ON rs.id = r.session_id WHERE r.status = 'running' GROUP BY rs.user_id) busy
+         ON busy.user_id = s.user_id
+       WHERE j.status = 'queued' AND j.kind IN (${placeholders})
+       ORDER BY COALESCE(busy.n, 0), CASE j.kind WHEN 'analyze' THEN 0 ELSE 1 END, j.id LIMIT 1`,
       ...kinds,
     );
     if (!job) return null;

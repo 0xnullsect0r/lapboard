@@ -6,7 +6,11 @@ import { uploaderFromRequest } from "@/lib/tokens";
 
 export const runtime = "nodejs";
 
-/** All files in: queue the analysis. `id` is the client id; `url` is the website's page for it. */
+/**
+ * All files in: queue the analysis. `id` is the client id; `url` is the website's page for it.
+ * A video that is only partly received (the phone stopped after a 507) is marked dropped and
+ * the telemetry is processed; `videoDropped: true` says so.
+ */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const who = await uploaderFromRequest(req);
   if (who instanceof NextResponse) return who;
@@ -17,5 +21,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!id) return NextResponse.json({ error: "No such upload." }, { status: 404 });
   const r = completeUpload(id);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 409 });
-  return NextResponse.json({ ok: true, session: cid, url: `/sessions/${encodeURIComponent(id)}` });
+  return NextResponse.json({ ok: true, session: cid, url: `/sessions/${encodeURIComponent(id)}`, videoDropped: r.videoDropped });
 }

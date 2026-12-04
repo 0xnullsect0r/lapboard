@@ -492,3 +492,33 @@ describe("unverified accounts", () => {
     expect((await r.json()).code).toBe("email_unverified");
   });
 });
+
+describe("IDOR: admin routes (docs/spec/accounts.md, \"Admin\")", () => {
+  afterEach(() => as(null));
+  afterEach(aStillHasEverything);
+
+  it("user B's cookie and phone token get 404 / 401 from every /api/admin route, A's things untouched", async () => {
+    const users = await import("@/app/api/admin/users/route");
+    const user = await import("@/app/api/admin/users/[id]/route");
+    const health = await import("@/app/api/admin/health/route");
+    const audit = await import("@/app/api/admin/audit/route");
+    const media = await import("@/app/api/admin/users/[id]/sessions/[sid]/file/[kind]/route");
+    const calls: [Handler, (token?: string) => Request, Record<string, string | number>][] = [
+      [users.GET, (token) => rq("GET", { token }), {}],
+      [user.GET, (token) => rq("GET", { token }), { id: A }],
+      [user.PATCH, (token) => rq("PATCH", { token, body: { quotaGB: 0 } }), { id: A }],
+      [user.POST, (token) => rq("POST", { token, body: { action: "disable" } }), { id: A }],
+      [user.POST, (token) => rq("POST", { token, body: { action: "reset_2fa" } }), { id: A }],
+      [user.DELETE, (token) => rq("DELETE", { token, body: { confirm: `user${A}@test.local` } }), { id: A }],
+      [health.GET, (token) => rq("GET", { token }), {}],
+      [audit.GET, (token) => rq("GET", { token }), {}],
+      [media.GET, (token) => rq("GET", { token }), { id: A, sid: w.aSid, kind: "render" }],
+    ];
+    await as(B);
+    for (const [h, req, p] of calls) expect(await status(h, req(), p)).toBe(404);
+    await as(null);
+    for (const [h, req, p] of calls) expect(await status(h, req(w.bToken), p)).toBe(401);
+    const { one } = await import("@/lib/db");
+    expect(one("SELECT disabled_at, quota_bytes FROM users WHERE id = ?", A)).toEqual({ disabled_at: null, quota_bytes: 53687091200 });
+  });
+});
