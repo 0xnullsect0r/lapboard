@@ -9,7 +9,7 @@ import { fmtLap } from "@/lib/sectors";
  * up. Each point is labelled with its lap time; a session that set a new PB is
  * purple with how much it cut. The purple step is the PB as it stood.
  */
-export function LapTrend({ points, tz, h = 220 }: { points: { session_id: string; started_at: number; best: number }[]; tz: string; h?: number }) {
+export function LapTrend({ points, tz, h = 220, base = "/sessions" }: { points: { session_id: string; started_at: number; best: number }[]; tz: string; h?: number; /** where a point links to (share links: their own pages) */ base?: string | null }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   if (points.length === 0) return <p className="text-sm text-muted">No timed laps yet.</p>;
   const narrow = w < 560;
@@ -82,7 +82,7 @@ export function LapTrend({ points, tz, h = 220 }: { points: { session_id: string
                 </text>
               </>
             )}
-            <a href={`/sessions/${encodeURIComponent(p.session_id)}`} aria-label={`${fmtDate(p.started_at, tz)}: ${fmtLap(p.best)}${pbIdx.has(i) ? ", personal best at the time" : ""}`}>
+            <a href={base == null ? undefined : `${base}/${encodeURIComponent(p.session_id)}`} aria-label={`${fmtDate(p.started_at, tz)}: ${fmtLap(p.best)}${pbIdx.has(i) ? ", personal best at the time" : ""}`}>
               <circle cx={x(i)} cy={y(p.best)} r={12} fill="transparent" />
               {pbIdx.has(i) ? (
                 <circle cx={x(i)} cy={y(p.best)} r={5} fill="var(--pb)" stroke="var(--bg)" strokeWidth={2} />

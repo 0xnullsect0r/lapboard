@@ -12,6 +12,7 @@ import { definitionKey, parseStoredDefinition } from "@/lib/trackdef";
 import { getTrackFull } from "@/lib/tracks";
 import { isTimed } from "@/lib/modes";
 import { RoutePanel } from "@/components/route/RoutePanel";
+import { ShareButton } from "@/components/share/ShareButton";
 import { getRoute, routeLapChoices } from "@/lib/route-store";
 
 /** Everything about one track: the board on "/" (default track) and /tracks/[id]. */
@@ -40,6 +41,7 @@ export function TrackBoard({ uid, trackId, isDefault }: { uid: number; trackId: 
       }
       right={
         <div className="flex flex-wrap items-center gap-2">
+          <ShareButton kind="track" target={String(trackId)} title={track.name} />
           <a href={`/tracks/${trackId}/edit`} className={btnGhost}>
             <Icon name="pencil" size={15} />
             Edit timing

@@ -11,8 +11,11 @@ const NAV = [
   { href: "/tracks", label: "Tracks", icon: "tracks" },
   { href: "/sessions", label: "Sessions", icon: "sessions" },
   { href: "/upload", label: "Upload", icon: "upload" },
+  { href: "/shares", label: "Shared links", icon: "share" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ] as const;
+/** The phone tab bar keeps five sections (Live sits in its top bar; shared links are reached from the share sheet). */
+const PHONE_HIDDEN = new Set<string>(["/live", "/shares"]);
 
 function useActive() {
   const path = usePathname();
@@ -189,6 +192,14 @@ export function TopBar({ tracks, current, liveActive = false, admin = false }: {
             Live
             {liveNow && <LiveDot />}
           </a>
+          <a
+            href="/shares"
+            aria-label="Shared links"
+            aria-current={active("/shares") ? "page" : undefined}
+            className={`grid min-h-9 min-w-9 place-items-center rounded-md transition-colors hover:bg-panel-2 ${active("/shares") ? "text-fg" : "text-muted"}`}
+          >
+            <Icon name="share" size={17} />
+          </a>
           <LogOut compact />
         </div>
       </header>
@@ -198,7 +209,7 @@ export function TopBar({ tracks, current, liveActive = false, admin = false }: {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        {NAV.filter((n) => n.href !== "/live").map((n) => {
+        {NAV.filter((n) => !PHONE_HIDDEN.has(n.href)).map((n) => {
           const on = active(n.href);
           return (
             <a

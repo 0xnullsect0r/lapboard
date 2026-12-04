@@ -25,6 +25,7 @@ import { fmtDelta, fmtLap } from "@/lib/sectors";
 import { pageUser } from "@/lib/session";
 import { uploadsBody } from "@/lib/upload-status";
 import { rawVideoState } from "@/lib/quota";
+import { ShareButton } from "@/components/share/ShareButton";
 import { SessionMeta } from "./SessionMeta";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -54,6 +55,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </span>
         }
         title={x.title}
+        right={x.status === "ready" ? <ShareButton kind="session" target={id} title={x.title} /> : undefined}
         meta={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {mode !== "circuit" && <ModeTag mode={mode} />}
@@ -196,12 +198,13 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       <Panel title={segment ? "Runs" : "Laps"} right={<SectorLegend />} className="mt-12">
         {laps.length ? (
           <ol className="border-t border-line-strong">
-            <li aria-hidden className="hidden grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem] gap-x-4 border-b border-line py-2 text-xs font-medium text-muted sm:grid">
+            <li aria-hidden className="hidden grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem_2rem] gap-x-4 border-b border-line py-2 text-xs font-medium text-muted sm:grid">
               <span>{segment ? "Run" : "Lap"}</span>
               <span>Time</span>
               <span>Gap</span>
               <span>Sectors</span>
               <span className="text-right">Top speed</span>
+              <span />
             </li>
             {laps.map((l) => {
               const sx = sectors.filter((q) => q.lap === l.num);
@@ -211,7 +214,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                 <li
                   id={`lap-${l.num}`}
                   key={l.num}
-                  className="grid scroll-mt-20 grid-cols-[3.5rem_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-line py-3 target:bg-accent-soft sm:grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem] sm:py-2.5"
+                  className="grid scroll-mt-20 grid-cols-[3.5rem_auto_minmax(0,1fr)_2rem] items-center gap-x-4 gap-y-2 border-b border-line py-3 target:bg-accent-soft sm:grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem_2rem] sm:py-2.5"
                 >
                   {speedMap && l.num >= 1 && l.time_s != null ? (
                     <a href={`#replay-${l.num}`} className="text-[13px] text-muted underline-offset-4 hover:text-accent hover:underline" title="Replay this lap on the speed map">
@@ -224,7 +227,10 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                   <span className="timing text-right text-sm text-muted sm:text-left">
                     {l.time_s != null && x.best_lap_s != null && !isBest ? `+${fmtLap(l.time_s - x.best_lap_s)}` : isBest ? <span className="font-sans text-xs">Best</span> : ""}
                   </span>
-                  <div className="col-span-3 sm:col-span-1">
+                  <span className="text-right sm:order-last">
+                    {l.num >= 1 && l.time_s != null && <ShareButton compact kind="lap" target={`${id}:${l.num}`} title={`${lapWord} ${l.num} · ${fmtLap(l.time_s)}`} />}
+                  </span>
+                  <div className="col-span-4 sm:col-span-1">
                     {l.num >= 1 ? (
                       <SectorStrip sectors={sx} total={l.time_s ?? sx.reduce((a, b) => a + b.time_s, 0) ?? 1} />
                     ) : (

@@ -101,6 +101,8 @@ export function lapSeries(tr: Trace, laps: { num: number; time_s: number | null;
   const dist = cumulativeDistance(tr);
   return laps
     .filter((l) => l.num >= 1 && l.end_t != null)
+    // a lap with no samples left in the trace (cut off by a share link's hideEnds) has no series
+    .filter((l) => sliceIdx(tr, l.start_t, l.end_t!)[0] < tr.t.length)
     .map((l) => {
       const [a, b] = sliceIdx(tr, l.start_t, l.end_t!);
       const step = Math.max(1, Math.floor((b - a) / n));

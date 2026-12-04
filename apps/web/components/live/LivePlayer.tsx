@@ -130,7 +130,7 @@ class Pipe {
   }
 }
 
-export function LivePlayer({ liveId, share, active, ended }: { liveId: string; share: string | null; active: boolean; ended: boolean }) {
+export function LivePlayer({ liveId, share, active, ended, url: override }: { liveId: string; share: string | null; active: boolean; ended: boolean; url?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(true);
   const [st, setSt] = useState<Status>({ quality: null, audioOnly: false, lastFragAt: null, error: null, gotInit: false });
@@ -149,7 +149,7 @@ export function LivePlayer({ liveId, share, active, ended }: { liveId: string; s
     let pipe: Pipe | null = null;
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
-    const url = `/api/live/${encodeURIComponent(liveId)}/media${share ? `?share=${encodeURIComponent(share)}` : ""}`;
+    const url = override ?? `/api/live/${encodeURIComponent(liveId)}/media${share ? `?share=${encodeURIComponent(share)}` : ""}`;
     const fail = (m: string) => setSt((s) => ({ ...s, error: m }));
 
     const onInit = (meta: InitMeta, data: Uint8Array) => {
@@ -216,7 +216,7 @@ export function LivePlayer({ liveId, share, active, ended }: { liveId: string; s
       v.removeAttribute("src");
       v.load();
     };
-  }, [liveId, share]);
+  }, [liveId, share, override]);
 
   useEffect(() => {
     if (video.current) video.current.muted = muted;

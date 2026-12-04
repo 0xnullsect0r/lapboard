@@ -14,14 +14,22 @@ import { SESSION_COOKIE, verifySession } from "@/lib/jwt";
  * The epoch check (signed out by a password change) runs in the handlers and
  * pages, since it needs the database.
  *
- * A live-session share link (docs/spec/live.md) is the one way in without a
+ * A live-session share link (docs/spec/live.md) is one way in without a
  * login: GET /live/:id?share=… and its streams /api/live/:id/stream?share=…
  * (telemetry SSE) and /api/live/:id/media?share=… (live video) pass through here, and the page and route check the token against that one
- * live session. Nothing else accepts a share token.
+ * live session. Share links (docs/spec/accounts.md, "Sharing") are the other: /s/<token>/… and
+ * /api/s/<token>/… pass through (GET only) and resolve the token in the page or route, which
+ * serves only what that link covers. "/" is open too: signed out it is the landing page.
  *
  * Every response also gets a per-request nonce CSP.
  */
 const OPEN_PREFIXES = ["/api/auth/", "/api/device/", "/api/worker/"];
+/**
+ * Share links (docs/spec/accounts.md, "Sharing"): /s/<token>/... pages and /api/s/<token>/...
+ * resolve the token themselves and serve only what it covers, under its owner's uid.
+ * GET only.
+ */
+const SHARE_PREFIXES = ["/s/", "/api/s/"];
 const OPEN_EXACT = new Set([
   "/api/health", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
   "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png",
@@ -93,12 +101,20 @@ export async function proxy(req: NextRequest) {
   }
 
   if (PUBLIC_PAGES.has(pathname)) return pass();
+  if (SHARE_PREFIXES.some((p) => pathname.startsWith(p))) {
+    if (req.method !== "GET" && req.method !== "HEAD") return NextResponse.json({ error: "method not allowed" }, { status: 405 });
+    const res = pass();
+    res.headers.set("x-robots-tag", "noindex, nofollow");
+    return res;
+  }
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+  // "/" signed out is the landing page (its server component shows the app to a signed-in user).
+  if (!session && pathname === "/") return pass();
   if (!session) {
     if (shareView(req)) return pass();
     if (isApi) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     const login = new URL("/login", req.url);
-    if (pathname !== "/") login.searchParams.set("next", pathname + search);
+    login.searchParams.set("next", pathname + search);
     return NextResponse.redirect(login);
   }
   // Admin areas: the cookie's role claim here, and the role in the database again in each handler.
