@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { passwordChangedMail } from "@/lib/account-mail";
+import { passwordChangedMail, resetFactorsMail } from "@/lib/account-mail";
+import { totpEnabled } from "@/lib/mfa";
+import { listPasskeys } from "@/lib/passkeys";
+import { listDevices, revokeAllDevices } from "@/lib/tokens";
 import { publicUrl, queueMail } from "@/lib/mail";
 import { passwordProblem } from "@/lib/passwords";
 import { allowAttempt, clientKey } from "@/lib/ratelimit";
@@ -14,7 +17,8 @@ const Body = z.object({ token: z.string().max(200), password: z.string().max(102
 /**
  * Sets a new password from a reset link. The link works once, for an hour. The
  * password is checked before the link is spent, so a weak one doesn't use it up.
- * Bumps the epoch (every browser is signed out) and mails a notice. It doesn't
+ * Bumps the epoch (every browser is signed out), unpairs every phone and mails a
+ * notice plus the list of passkeys and phones (with a link to /account). It doesn't
  * sign in: the person signs in with the new password, and their second step if
  * they have one, so a reset link alone never gets past 2FA.
  */
@@ -37,9 +41,16 @@ export async function POST(req: Request) {
   const r = consumeEmailToken(token, "reset");
   const user = r ? getUserById(r.userId) : null;
   if (!user || user.disabled_at != null) return BAD;
+  const base = publicUrl(req);
   await setPassword(user.id, password);
-  markVerified(user.id); // the link proved the address
-  audit("auth.password_reset", { actor: user.id, target: user.id, ip });
-  queueMail(passwordChangedMail(user.email, publicUrl(req), "reset"));
+  // The link proved the address. A first verification wipes factors made before it.
+  markVerified(user.id);
+  // Phones are unpaired (a token someone else paired must not outlive the reset). Passkeys
+  // stay, and the mail lists them so the owner can remove any they don't recognise.
+  const phones = listDevices(user.id).map((d) => d.name);
+  revokeAllDevices(user.id);
+  audit("auth.password_reset", { actor: user.id, target: user.id, detail: `devices:${phones.length}`, ip });
+  queueMail(passwordChangedMail(user.email, base, "reset"));
+  queueMail(resetFactorsMail(user.email, base, { passkeys: listPasskeys(user.id).map((p) => p.name || "Passkey"), phones, totp: totpEnabled(user.id) }));
   return NextResponse.json({ ok: true, message: "Your password is changed. Sign in with the new one." });
 }

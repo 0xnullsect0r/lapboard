@@ -7,7 +7,8 @@ import { all, getSettings, hashToken, now, one, run, tx } from "@/lib/db";
 import { queueMail } from "@/lib/mail";
 import { fileSize, rawPath, removeTree, renderPath, sessionDir } from "@/lib/storage";
 import { clearSamples } from "@/lib/upload-status";
-import { audit, consumeEmailToken, findUserByEmail, getUserById, issueEmailToken, normEmail } from "@/lib/users";
+import { forgetLiveUser } from "@/lib/live";
+import { audit, consumeEmailToken, findUserByEmail, getUserById, issueEmailToken, markVerified, normEmail, rotateSessionSalt } from "@/lib/users";
 
 /**
  * Account-level operations for /account (docs/spec/accounts.md): storage used,
@@ -193,11 +194,13 @@ export function confirmEmailChange(token: string, base: string): { uid: number }
   if (!u || u.disabled_at != null) return { error: "invalid" };
   const ok = tx(() => {
     if (one("SELECT 1 AS x FROM users WHERE email = ? COLLATE NOCASE AND id != ?", r.newEmail!, u.id)) return false;
-    // The link proved the new address, so it counts as verified.
-    run("UPDATE users SET email = ?, email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?", r.newEmail!, now(), u.id);
+    run("UPDATE users SET email = ? WHERE id = ?", r.newEmail!, u.id);
     return true;
   });
   if (!ok) return { error: "taken" };
+  // The link proved the new address, so it counts as verified (a first verification
+  // wipes factors made before it: see markVerified).
+  markVerified(u.id);
   queueMail(emailChangedMail(u.email, base, r.newEmail));
   audit("account.email_changed", { actor: u.id, target: u.id });
   return { uid: u.id };
@@ -223,8 +226,11 @@ export function deleteAccount(uid: number, o: { ip?: string; actor?: number } = 
   const u = getUserById(uid);
   if (!u) return false;
   const ids = sessionIds(uid);
+  const liveIds = all<{ id: string }>("SELECT id FROM live_sessions WHERE user_id = ?", uid).map((r) => r.id);
   const deleted = tx(() => {
     run("DELETE FROM devices WHERE user_id = ?", uid);
+    // Belt and braces: any cookie still around no longer matches, whatever happens to the id.
+    rotateSessionSalt(uid);
     return Number(run("DELETE FROM users WHERE id = ?", uid).changes) === 1;
   });
   if (!deleted) return false;
@@ -234,6 +240,8 @@ export function deleteAccount(uid: number, o: { ip?: string; actor?: number } = 
     } catch {}
     clearSamples(id);
   }
+  // In-memory state keyed by the user or their ids: live sessions and video, watchers.
+  forgetLiveUser(uid, liveIds);
   run("DELETE FROM outbox WHERE to_addr = ? COLLATE NOCASE", u.email);
   audit("account.deleted", { actor: o.actor ?? uid, target: uid, detail: `email_sha256:${hashToken(normEmail(u.email))}`, ip: o.ip });
   queueMail(accountDeletedMail(u.email));

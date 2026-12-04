@@ -2,18 +2,18 @@ import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { passkeyAddedMail } from "@/lib/account-mail";
-import { cookieFrom, jsonError, SLOW } from "@/lib/auth-flow";
+import { cookieFrom, jsonError, ReauthFields, reauthWith, SLOW } from "@/lib/auth-flow";
 import { publicUrl, queueMail } from "@/lib/mail";
 import { newRecoveryCodes, recoveryLeft } from "@/lib/mfa";
 import { CHALLENGE_COOKIE, challengeCookie, finishRegistration, listPasskeys, registrationOptions, takeChallenge } from "@/lib/passkeys";
 import { allowAttempt, clientKey } from "@/lib/ratelimit";
-import { requireUser } from "@/lib/session";
-import { audit } from "@/lib/users";
+import { requireUser, unverified } from "@/lib/session";
+import { audit, isVerified } from "@/lib/users";
 
 export const runtime = "nodejs";
 
 const Body = z.discriminatedUnion("step", [
-  z.object({ step: z.literal("options") }),
+  z.object({ step: z.literal("options"), ...ReauthFields }),
   z.object({ step: z.literal("finish"), name: z.string().trim().max(60), response: z.record(z.string(), z.unknown()) }),
 ]);
 
@@ -24,13 +24,16 @@ export async function GET() {
 }
 
 /**
- * Adds a passkey: "options" (challenge in a cookie), then "finish" with the
- * browser's response. The first second factor on an account also gets 10
- * recovery codes (shown once). Mails the account.
+ * Adds a passkey: "options" (needs re-authentication: the password, plus a second factor
+ * when the account has one; the challenge goes in a cookie), then "finish" with the
+ * browser's response. Only for a confirmed email address, so nobody can plant a passkey
+ * in an account made with someone else's address. The first second factor on an
+ * account also gets 10 recovery codes (shown once). Mails the account.
  */
 export async function POST(req: Request) {
   const u = await requireUser();
   if (u instanceof NextResponse) return u;
+  if (!isVerified(u)) return unverified();
   const ip = clientKey(req);
   if (!allowAttempt(`passkey-add:${u.id}`, 20, 15 * 60_000)) return jsonError(SLOW, 429);
   const parsed = Body.safeParse(await req.json().catch(() => null));
@@ -38,6 +41,8 @@ export async function POST(req: Request) {
   const b = parsed.data;
 
   if (b.step === "options") {
+    const denied = await reauthWith(req, u, b, ip, "passkey add");
+    if (denied) return denied;
     const { options, cookie } = await registrationOptions(req, u);
     const res = NextResponse.json({ options });
     res.cookies.set(challengeCookie(cookie));

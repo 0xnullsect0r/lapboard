@@ -52,7 +52,7 @@ export default async function AccountPage() {
           description="After your password, Lapboard also asks for a code from an authenticator app or a passkey, so a leaked password alone isn't enough."
         >
           <div className="grid gap-8">
-            <TotpPanel enabled={totp} />
+            <TotpPanel enabled={totp} second={passkeys.length > 0} verified={me.email_verified_at != null} />
             <RecoveryPanel active={twoStep} left={recoveryLeft(uid)} />
           </div>
         </Group>
@@ -62,14 +62,14 @@ export default async function AccountPage() {
           title="Passkeys"
           description="Sign in with your phone's or computer's screen lock, or a security key, instead of typing a password. With a passkey added, a password sign-in also asks for it."
         >
-          <PasskeysPanel initial={passkeys} tz={tz} />
+          <PasskeysPanel initial={passkeys} tz={tz} second={twoStep} verified={me.email_verified_at != null} />
         </Group>
 
         <Group id="phones" title="Paired phones" description="Phones running the Lapboard app. Each uploads with its own key, which you can revoke here.">
-          <DevicesPanel initial={listDevices(uid)} verified={me.email_verified_at != null} />
+          <DevicesPanel initial={listDevices(uid)} verified={me.email_verified_at != null} second={twoStep} />
         </Group>
 
-        <Group title="Storage" description="Videos count toward your storage. Telemetry (laps, sectors, traces) is kept with no limit.">
+        <Group title="Storage" description="Videos and logs count toward your storage. Once it is full, logs still upload for another 1 GB; videos stop.">
           <div className="grid max-w-md gap-3">
             <div className="flex items-baseline justify-between text-sm">
               <span className="timing text-lg">{fmtBytes(st.used)}</span>
@@ -95,7 +95,7 @@ export default async function AccountPage() {
           </div>
         </Group>
 
-        <Group title="Signed-in browsers" description="Signs out every browser, this one included. Paired phones stay paired.">
+        <Group title="Signed-in browsers" description="Signs out every browser, this one included, and unpairs every phone (pair them again afterwards).">
           <SignOutEverywhere />
         </Group>
 

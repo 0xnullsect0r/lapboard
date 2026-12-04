@@ -15,8 +15,11 @@ services:
       SECRET_KEY: ${SECRET_KEY:-}
       JWT_SECRET: ${JWT_SECRET:-}
       WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN in .env}
-      # Links in mail (verify, reset) use this address, never the request's Host header.
+      # Required: links in mail (verify, reset), share links and passkeys use this address,
+      # never the request's Host header. Unset, no mail is sent and admin health shows red.
       PUBLIC_URL: ${PUBLIC_URL:-}
+      # Only to claim a site with data nobody can sign in to (/setup asks for it).
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}

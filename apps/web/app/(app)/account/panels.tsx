@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { postJson } from "@/components/AuthForm";
 import { ActionButton, btnCls, btnDanger, btnGhost, Field, inputCls } from "@/components/forms";
 import { addPasskey, getAssertion, passkeysSupported } from "@/components/passkey-client";
+import { reauthBody, ReauthInputs } from "@/components/ReauthInputs";
 import { Icon, Status } from "@/components/ui";
 
 type Msg = { t: string; err: boolean } | null;
@@ -174,11 +175,12 @@ export function RecoveryPanel({ active, left }: { active: boolean; left: number 
 
 /* ---------------------------------------------------------------- TOTP */
 
-export function TotpPanel({ enabled }: { enabled: boolean }) {
+/** `second`: the account already has a second factor (passkeys), so setup asks for one too. */
+export function TotpPanel({ enabled, second, verified }: { enabled: boolean; second: boolean; verified: boolean }) {
   const [setup, setSetup] = useState<{ secret: string; svg: string } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
   const [disabling, setDisabling] = useState(false);
+  const [starting, setStarting] = useState(false);
 
   if (codes) return <CodesBox codes={codes} onDone={() => window.location.reload()} />;
 
@@ -222,19 +224,24 @@ export function TotpPanel({ enabled }: { enabled: boolean }) {
           <Status tone="muted">Off</Status>
         </div>
         <p className="text-[13px] leading-relaxed text-muted">Works with any authenticator app: Google Authenticator, 1Password, Authy, Aegis, Bitwarden…</p>
-        <button
-          type="button"
-          className={`${btnCls} justify-self-start`}
-          onClick={async () => {
-            setErr(null);
-            const { ok, data } = await postJson("/api/account/totp", { action: "setup" });
-            if (ok) setSetup({ secret: String(data.secret), svg: String(data.svg) });
-            else setErr(String(data.error ?? "Failed."));
-          }}
-        >
-          Set up the authenticator app
-        </button>
-        {err && <Note msg={{ t: err, err: true }} />}
+        {!verified ? (
+          <p className="text-[13px] text-muted">Confirm your email address first: two-step sign-in needs it.</p>
+        ) : starting ? (
+          <MiniForm
+            submit="Continue"
+            onSubmit={async (v) => {
+              const { ok, data } = await postJson("/api/account/totp", { action: "setup", ...reauthBody(v) });
+              if (ok) setSetup({ secret: String(data.secret), svg: String(data.svg) });
+              return ok ? null : { t: String(data.error ?? "Failed."), err: true };
+            }}
+          >
+            <ReauthInputs second={second} />
+          </MiniForm>
+        ) : (
+          <button type="button" className={`${btnCls} justify-self-start`} onClick={() => setStarting(true)}>
+            Set up the authenticator app
+          </button>
+        )}
       </div>
     );
 
@@ -288,8 +295,10 @@ interface Passkey {
   last_used: number | null;
 }
 
-export function PasskeysPanel({ initial, tz }: { initial: Passkey[]; tz: string }) {
+/** Adding or removing a passkey asks for the password (and a code when `second`: the account has two-step sign-in). */
+export function PasskeysPanel({ initial, tz, second, verified }: { initial: Passkey[]; tz: string; second: boolean; verified: boolean }) {
   const [list, setList] = useState(initial);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
@@ -338,10 +347,25 @@ export function PasskeysPanel({ initial, tz }: { initial: Passkey[]; tz: string 
                     <button type="button" className={btnGhost} onClick={() => setEditing(p.id)}>
                       Rename
                     </button>
-                    <ActionButton url={`/api/account/passkeys/${encodeURIComponent(p.id)}`} method="DELETE" confirm="Remove it?" className={btnDanger}>
+                    <button type="button" className={btnDanger} onClick={() => setRemoving(removing === p.id ? null : p.id)}>
                       Remove
-                    </ActionButton>
+                    </button>
                   </span>
+                  {removing === p.id && (
+                    <div className="w-full pt-2">
+                      <MiniForm
+                        danger
+                        submit="Remove this passkey"
+                        onSubmit={async (v) => {
+                          const { ok, data } = await postJson(`/api/account/passkeys/${encodeURIComponent(p.id)}`, reauthBody(v), "DELETE");
+                          if (ok) window.location.reload();
+                          return ok ? { t: "Removed.", err: false } : { t: String(data.error ?? "Failed."), err: true };
+                        }}
+                      >
+                        <ReauthInputs second={second} />
+                      </MiniForm>
+                    </div>
+                  )}
                 </>
               )}
             </li>
@@ -350,26 +374,28 @@ export function PasskeysPanel({ initial, tz }: { initial: Passkey[]; tz: string 
       ) : (
         <p className="text-sm text-muted">No passkeys yet.</p>
       )}
-      {supported ? (
+      {!verified ? (
+        <p className="text-[13px] text-muted">Confirm your email address first: passkeys need it.</p>
+      ) : supported ? (
         <form
-          className="flex flex-wrap items-end gap-3"
+          className="grid max-w-md gap-5"
           onSubmit={async (e) => {
             e.preventDefault();
+            const v = values(e);
             setBusy(true);
             setMsg(null);
-            const r = await addPasskey(name.trim() || "Passkey").catch(() => ({ error: "Network error. Is the server reachable?" }));
+            const r = await addPasskey(name.trim() || "Passkey", reauthBody(v)).catch(() => ({ error: "Network error. Is the server reachable?" }));
             setBusy(false);
             if ("error" in r) return setMsg({ t: r.error, err: true });
             if (r.recoveryCodes) return setCodes(r.recoveryCodes);
             window.location.reload();
           }}
         >
-          <div className="w-full sm:w-60">
-            <Field label="Name for the new passkey" hint="So you can tell them apart, e.g. Pixel or YubiKey.">
-              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Passkey" className={inputCls} />
-            </Field>
-          </div>
-          <button className={btnGhost} disabled={busy}>
+          <Field label="Name for the new passkey" hint="So you can tell them apart, e.g. Pixel or YubiKey.">
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Passkey" className={inputCls} />
+          </Field>
+          <ReauthInputs second={second} />
+          <button className={`${btnGhost} justify-self-start`} disabled={busy}>
             <Icon name="plus" size={16} />
             {busy ? "Waiting for the passkey…" : "Add a passkey"}
           </button>
@@ -386,7 +412,7 @@ export function PasskeysPanel({ initial, tz }: { initial: Passkey[]; tz: string 
 
 export function SignOutEverywhere() {
   return (
-    <ActionButton url="/api/account/signout" confirm="Sign out everywhere now?">
+    <ActionButton url="/api/account/signout" confirm="Sign out everywhere now? Every browser is signed out, and every paired phone is unpaired: pair your phone again afterwards.">
       <Icon name="logout" size={16} />
       Sign out everywhere
     </ActionButton>

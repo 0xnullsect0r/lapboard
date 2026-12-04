@@ -5,9 +5,12 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   const { startRetention } = await import("@/lib/quota");
-  const { startMailer } = await import("@/lib/mail");
+  const { configProblems, startMailer } = await import("@/lib/mail");
   startRetention();
   startMailer();
+  // Without PUBLIC_URL, production refuses to build mail links or passkey options (never
+  // from the Host header); say so loudly in the log as well as on admin health.
+  if (process.env.NODE_ENV === "production") for (const p of configProblems()) console.error(`[config] ${p}`);
 }
 
 export async function onRequestError(err: unknown, request: { path: string; method: string }) {

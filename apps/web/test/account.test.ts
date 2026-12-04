@@ -58,7 +58,7 @@ async function signIn(uid: number) {
   const { signSession } = await import("@/lib/jwt");
   const { getUserById } = await import("@/lib/users");
   const u = getUserById(uid)!;
-  jar.cookie = await signSession({ uid, adm: u.role === "admin", ep: u.epoch });
+  jar.cookie = await signSession({ uid, adm: u.role === "admin", ep: u.epoch, ss: (await import("@/lib/users")).sessionSalt(uid)! });
 }
 
 /** A user with TOTP turned on. Returns the base32 secret. */
@@ -156,7 +156,9 @@ describe("TOTP setup and use", () => {
     const u = await createUser({ email: "t@x.test", password: PW, verified: true });
     await signIn(u.id);
     const { POST } = await import("@/app/api/account/totp/route");
-    const setup = await (await POST(post({ action: "setup" }))).json();
+    // setup needs the password (re-authentication)
+    expect((await POST(post({ action: "setup" }))).status).toBe(403);
+    const setup = await (await POST(post({ action: "setup", password: PW }))).json();
     const { totpAt } = await import("@/lib/totp");
     const secret = String(setup.secret).replace(/ /g, "");
     expect((await POST(post({ action: "enable", code: "123456" }))).status).toBe(400);
@@ -255,7 +257,7 @@ describe("sign-in with a second step", () => {
     expect((await second.POST(post({ code: totpAt(secret, Date.now() / 1000) }, { cookies: { lb_pending: p } }))).status).toBe(401);
     // A session cookie is not a pending token.
     const { signSession } = await import("@/lib/jwt");
-    const sess = await signSession({ uid: u.id, adm: false, ep: 2 });
+    const sess = await signSession({ uid: u.id, adm: false, ep: 2, ss: "x" });
     expect((await second.POST(post({ code: totpAt(secret, Date.now() / 1000) }, { cookies: { lb_pending: sess } }))).status).toBe(401);
   });
 
@@ -280,7 +282,11 @@ describe("passkeys", () => {
     run("INSERT INTO passkeys (id, user_id, public_key, counter, transports, name, created_at) VALUES ('old-cred', ?, x'00', 0, 'internal', 'Old', ?)", u.id, now());
     await signIn(u.id);
     const { POST } = await import("@/app/api/account/passkeys/route");
-    const res = await POST(post({ step: "options" }));
+    expect((await POST(post({ step: "options" }))).status).toBe(403); // re-authentication needed
+    // The account has a passkey, so re-authentication also takes a second factor (here a recovery code).
+    const rc = (await import("@/lib/mfa")).newRecoveryCodes(u.id);
+    expect((await POST(post({ step: "options", password: PW }))).status).toBe(403);
+    const res = await POST(post({ step: "options", password: PW, code: rc[0] }));
     expect(res.status).toBe(200);
     const { options } = await res.json();
     expect(options.rp).toEqual({ name: "Lapboard", id: "lapboard.example" });
@@ -346,7 +352,8 @@ describe("passkeys", () => {
     expect((await route.PATCH(patch("Pixel 9"), ctx)).status).toBe(200);
     const { listPasskeys } = await import("@/lib/passkeys");
     expect(listPasskeys(a.id).map((p) => p.name)).toEqual(["Pixel 9"]);
-    expect((await route.DELETE(new Request("http://lapboard.test/api/x", { method: "DELETE" }), ctx)).status).toBe(200);
+    expect((await route.DELETE(new Request("http://lapboard.test/api/x", { method: "DELETE" }), ctx)).status).toBe(403); // re-authentication needed
+    expect((await route.DELETE(new Request("http://lapboard.test/api/x", { method: "DELETE", body: JSON.stringify({ password: PW, code: (await import("@/lib/mfa")).newRecoveryCodes(a.id)[0] }) }), ctx)).status).toBe(200);
     expect(listPasskeys(a.id)).toEqual([]);
     expect(getUserById(a.id)!.epoch).toBe(2);
   });
@@ -382,7 +389,7 @@ describe("forgot and reset", () => {
     const login = await import("@/app/api/auth/login/route");
     expect((await login.POST(post({ email: "me@x.test", password: PW }))).status).toBe(401);
     expect((await login.POST(post({ email: "me@x.test", password: "a brand new passphrase" }))).status).toBe(200);
-    expect((await outbox()).at(-1)!.subject).toBe("Your Lapboard password was reset");
+    expect((await outbox()).map((m) => m.subject).slice(-2)).toEqual(["Your Lapboard password was reset", "Check what can sign in to your Lapboard account"]);
     expect((await audits()).map((a) => a.action)).toEqual(expect.arrayContaining(["auth.reset_requested", "auth.password_reset"]));
   });
 

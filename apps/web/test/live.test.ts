@@ -181,6 +181,8 @@ describe("share links", () => {
     const req = (method: string) => new Request("http://lapboard.test/api/live/x/share", { method, headers: { "x-forwarded-proto": "https", host: "lapboard.test" } });
     expect((await POST(req("POST"), ctx)).status).toBe(401);
     await signInAs(1);
+    // Links use PUBLIC_URL, never the Host header (lib/mail publicUrl).
+    process.env.PUBLIC_URL = "https://lapboard.test";
     const r = await POST(req("POST"), ctx);
     expect(r.status).toBe(200);
     const { url } = await r.json();
@@ -188,6 +190,7 @@ describe("share links", () => {
     expect(live.shareValid("Log-20261203-171500", new URL(url).searchParams.get("share"))).toBe(true);
     expect((await DELETE(req("DELETE"), ctx)).status).toBe(200);
     expect(live.currentShare(1, "Log-20261203-171500")).toBeNull();
+    delete process.env.PUBLIC_URL;
     const none = { params: Promise.resolve({ id: "Log-19990101-000000" }) };
     expect((await POST(req("POST"), none)).status).toBe(404);
   });

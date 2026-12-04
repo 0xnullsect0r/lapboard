@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { auditViewAs, pageAdmin } from "@/lib/admin";
+import { clientIp } from "@/lib/ratelimit";
 import { getUserById, type User } from "@/lib/users";
 
 /**
@@ -16,7 +17,7 @@ export async function viewAs(rawId: string, what: string): Promise<{ admin: User
   if (!target) notFound();
   let ip: string | undefined;
   try {
-    ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || undefined;
+    ip = clientIp(await headers());
   } catch {
     // outside a request (tests)
   }

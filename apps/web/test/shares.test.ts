@@ -42,7 +42,7 @@ async function as(uid: number | null) {
   const { signSession } = await import("@/lib/jwt");
   const { getUserById } = await import("@/lib/users");
   const u = getUserById(uid)!;
-  jar.cookie = await signSession({ uid, adm: u.role === "admin", ep: u.epoch });
+  jar.cookie = await signSession({ uid, adm: u.role === "admin", ep: u.epoch, ss: (await import("@/lib/users")).sessionSalt(uid)! });
 }
 
 async function upload(uid: number, cid: string, trackId: number | null, video = false, track = "Test Loop") {

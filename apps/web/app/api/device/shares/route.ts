@@ -24,10 +24,17 @@ function serverTarget(uid: number, kind: string, raw: string): string | null {
       return isSafeId(raw) ? liveServerId(uid, raw) : null;
     case "track":
       return /^\d+$/.test(raw) ? raw : null;
-    default:
+    case "live_always":
+      // The phone contract: target "". Only this kind has no target.
       return "";
+    default:
+      // "profile" (everything in the account) is made on the website only; anything else is unknown.
+      return null;
   }
 }
+
+/** Kinds the phone may create (docs/spec/accounts.md, the phone's contract). */
+const DEVICE_KINDS = new Set(["session", "lap", "live", "live_always", "track"]);
 
 /** A share's target as the phone knows it (client ids). */
 function clientTarget(uid: number, sh: Share): string {
@@ -50,6 +57,7 @@ export async function POST(req: Request) {
   if (d instanceof NextResponse) return d;
   const p = CreateBody.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: "Bad request." }, { status: 400 });
+  if (!DEVICE_KINDS.has(p.data.kind)) return NextResponse.json({ error: "Share everything from the website." }, { status: 400 });
   const target = serverTarget(d.user_id, p.data.kind, String(p.data.target ?? ""));
   if (target == null) return NextResponse.json({ error: "Nothing to share: that isn't on the server (upload it first)." }, { status: 404 });
   const res = await createShareResponse(d.user_id, { ...p.data, target }, publicUrl(req));

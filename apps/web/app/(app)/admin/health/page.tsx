@@ -12,6 +12,11 @@ export default async function AdminHealth() {
   return (
     <>
       <PageHead eyebrow="Admin" title="Health" meta={`${h.users} accounts`} />
+      {h.config.map((p) => (
+        <p key={p} role="alert" className="mb-6 rounded-md border border-crit/60 bg-panel px-4 py-3 text-sm text-crit">
+          {p}
+        </p>
+      ))}
       {h.disk.red && (
         <p role="alert" className="mb-6 rounded-md border border-crit/60 bg-panel px-4 py-3 text-sm text-crit">
           The data disk has {fmtBytes(h.disk.free)} free (under {fmtBytes(DISK_RED)}). Videos are refused once a video would leave under 10 GB; grow the disk.

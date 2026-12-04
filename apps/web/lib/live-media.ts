@@ -176,5 +176,12 @@ export function subscribeMedia(id: string, l: Listener): () => void {
   };
 }
 
-export const mediaListenerCount = (id: string) => hub().listeners.get(id)?.size ?? 0;
+/** Forgets live session `id`'s video (its account was deleted). */
+export function dropMedia(id: string) {
+  const h = hub();
+  h.entries.delete(id);
+  h.listeners.delete(id);
+}
+
+export const mediaListenerCount =(id: string) => hub().listeners.get(id)?.size ?? 0;
 

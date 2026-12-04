@@ -6,6 +6,7 @@ import { AuthForm, postJson } from "@/components/AuthForm";
 import { getAssertion, passkeysSupported } from "@/components/passkey-client";
 import { btnGhost, linkCls } from "@/components/styles";
 import { Icon } from "@/components/ui";
+import { safeNext } from "@/lib/safe-next";
 
 type Second = { totp: boolean; passkey: boolean };
 
@@ -20,7 +21,7 @@ export function LoginForm() {
 
   const done = () => {
     const next = params.get("next");
-    router.replace(next?.startsWith("/") && !next.startsWith("//") ? next : "/");
+    router.replace(safeNext(next, window.location.origin));
     router.refresh();
   };
 

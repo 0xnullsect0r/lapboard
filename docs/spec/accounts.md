@@ -107,9 +107,10 @@ server log; admin can mark a user verified.
 - `lib/quota.ts`: bytes used per user = files (raw csv/video, received bytes) + renders + exports.
   Cached per user, recomputed on upload chunk / render done / delete.
 - Upload start (`POST /api/device/uploads`, `/api/uploads`) checks declared sizes: video over the
-  remaining quota → `507 {"error":"Your 50 GB of storage is full…", "quota":…}`; telemetry is never
-  refused for quota. Global guard: video refused when disk free < its size + 10 GB (507 "The server
-  is short of space"); admin health turns red below 20 GB.
+  remaining quota → `507 {"error":"Your 50 GB of storage is full…", "quota":…}`; telemetry is
+  refused only past the quota + 1 GB (see "Security review fixes"). Global guard: any upload refused
+  when disk free < its size + 10 GB (507 "The server is short of space"); admin health turns red
+  below 20 GB.
 - Retention job (hourly, in the web process): raw video whose session's overlay render is `ready`
   for ≥ 4 days is deleted; `files.kind='video'` row gets `deleted_at` and the session page says
   "Original video removed after 4 days; the overlay video is kept. Your phone still has the
@@ -193,7 +194,7 @@ Pure rules in `:core` `account.kt` (`ServerAddress`, `VersionTaps`, `UploadRules
 |---|---|
 | `GET /api/device/sessions` | per session `videoRemoved: true` once retention deleted the raw video, and `files.video` left out (or present with `deleted: true` / `deleted_at`). Ids are client ids. |
 | Any device call, unverified account | `403 {"error": "…verify…", "code": "email_unverified"}` |
-| `POST /api/device/uploads` | `507 {"error": "<plain sentence for the user>", "quota": …}` when a declared video won't fit; the same body without the video must then succeed. Telemetry never 507 for quota. |
+| `POST /api/device/uploads` | `507 {"error": "<plain sentence for the user>", "quota": …}` when a declared video won't fit; the same body without the video must then succeed. Telemetry is 507 for quota only past the quota + 1 GB; `429 {"code": "uploads"}` with 5 uploads already open; `507 {"code": "disk"}` when the disk is short. |
 | `PUT /api/device/uploads/:s/video` | may answer `507 {"error": …}`; the phone stops sending that video and calls `/complete`, which must accept the session with the video partial (mark it dropped). |
 | `POST /api/device/shares` | body `{"kind": "session"\|"lap"\|"live"\|"live_always"\|"track", "target": "<client session id>" \| "<client session id>:<lap no>" \| "<live id = client session id>" \| "" \| "<track id>", "options": {"video": bool, "hideEnds": bool}, "expiresDays": null\|1\|7\|30}` → `200 {"url": "https://…/s/<token>" (absolute, or a path the phone prefixes with the server), "id": …}`. `404` with a JSON `error` = target not found; `404` without JSON (no route) = "Sharing needs a newer server". |
 
@@ -244,6 +245,7 @@ through the device API: `POST /api/device/shares`).
 - Secrets in env: `SECRET_KEY` (JWT + encryption), SMTP creds. Not in images or the repo.
 - Session ids in URLs are not secrets; all access is checked by uid.
 - Share links unchanged (per-object tokens).
+- Fixes from the independent security review: see "Security review fixes" at the end.
 - Independent security review (agent, fresh context) before release; IDOR test suite in CI.
 
 ## Rollout
@@ -555,3 +557,66 @@ No migration: the `shares` table from migration 7 is used as is.
   against the owner's other sessions/tracks and another user's (routes and pages → 404), links in
   rendered share pages stay under `/s/`, hideEnds in the session data and the live stream, device
   contract, website APIs cross-user, old live links, rate limit, landing + proxy.
+
+## Security review fixes (2026-12-04)
+
+An independent review of the accounts code found the issues below; each fix has a regression test
+in `apps/web/test/security-review.test.ts` (it failed on the code before the fix).
+
+- **Ids are never reused (critical).** `users.id` had no AUTOINCREMENT, so deleting the newest user
+  handed its id to the next sign-up, and the deleted user's cookie `{uid, ep}` signed into the new
+  account. **Migration 9** rebuilds `users` with `INTEGER PRIMARY KEY AUTOINCREMENT` keeping every
+  id (foreign keys off, `foreign_key_check` before commit, a `pre-v9-<time>.db` backup like
+  migration 7's) and starts the sequence above every id the audit log has seen. `users.session_salt`
+  (16 random bytes hex, a column default, so every new or migrated user has one) is carried in the
+  session cookie (`ss`) and the pending sign-in token and checked on every request; `deleteAccount`
+  and admin delete rotate it before the row goes. Deleting an account also drops its live sessions
+  from the in-memory hub and the video relay and closes their streams (`forgetLiveUser`).
+  Cookies from before this release (no `ss`/`jti`) are invalid: everyone signs in once more.
+- **Telemetry counts against quota and the disk reserve (high).** `checkUploadStart` /
+  `checkChunk` now count every file kind. Video: refused when it doesn't fit the remaining quota.
+  Telemetry (CSV, .tad, .txt): accepted up to the quota **+ 1 GB** (`TELEMETRY_GRACE`), then
+  `507 {code: "quota"}` with a sentence for the user. Every kind: `507 {code: "disk"}` when the disk
+  would keep less than 10 GB. Per-file limits are now csv 128 MB, tad 128 MB, txt 4 MB (a 27-minute
+  drive's CSV is 4.6 MB). At most 5 open uploads per user (started, a file short, touched in the
+  last day): a 6th new one is `429 {code: "uploads"}`; resuming an open one is fine. Quota race:
+  bytes other open uploads declared but haven't sent are reserved (`reservedBytes`), so parallel
+  starts can't each see the same free room.
+- **Client address (high).** One helper, `lib/ratelimit.ts clientIp(headers)`: with `TRUST_PROXY`
+  (default) `X-Real-IP` (Nginx Proxy Manager sets it from the connection), else the **rightmost**
+  `X-Forwarded-For` hop; never the leftmost. `TRUST_PROXY=false` believes no header. Used by every
+  rate limit (`clientKey`), `last_ip`, the audit log and admin "view as".
+- **Live share options (medium).** `/live/<id>?share=` and `/api/live/<id>/stream|media` accept only
+  old-style links: `shares.legacy = 1` (set by migration 9 for kind `live` rows with options `{}`,
+  and by `/api/live/<id>/share`). Share-sheet links (which may hide the ends or the video) only work
+  at `/s/<token>`, which applies their options. Changing an old link's options in the share sheet
+  clears `legacy`.
+- **Re-authentication (medium).** Adding a passkey (the `options` step), removing one, and setting
+  up the authenticator app need `reauth()`: the password, plus a second factor (TOTP or recovery
+  code, or a passkey assertion for purpose `reauth`) when the account has one. A pairing code needs
+  a session issued less than 15 minutes ago, else the same re-authentication
+  (`403 {code: "reauth_required"}`; the Phones panel then asks for the password).
+- **Devices on reset and sign out everywhere (medium).** A password reset unpairs every phone and
+  mails "Check what can sign in to your Lapboard account", listing the passkeys (kept) and the
+  unpaired phones with a link to `/account`. "Sign out everywhere" also unpairs every phone (the
+  confirm text says so). `POST /api/device/shares` only makes `session`, `lap`, `live`, `track`
+  and `live_always` links; `profile` (or anything unknown) is `400` and creates nothing.
+- **PUBLIC_URL (medium).** `lib/mail.ts publicUrl()` never reads `Host`/`X-Forwarded-Host`. In
+  production (`NODE_ENV=production`) without a valid `PUBLIC_URL` it throws: no mail is sent, the
+  passkey relying party isn't built, admin → Health shows the problem in red and the server logs it
+  at start. In development it falls back to `http://localhost:<PORT>`. `.env.example`,
+  `docker-compose.yml` and the README say it is required.
+- **Pre-hijack (low/medium).** An unverified account can't set up TOTP or add passkeys (403
+  `email_unverified`). The first verification of an address (verify link, reset link, email change,
+  admin "mark verified") wipes any TOTP, passkeys, recovery codes and phones the account already had
+  and bumps the epoch (`markVerified`, audited as `auth.factors_wiped_on_verify`).
+- **Open redirect (low).** `lib/safe-next.ts safeNext(next, origin)`: only a path starting with one
+  `/` (not `//`, no backslash or control characters) that resolves to this origin; else `/`. The
+  login form uses it; no other page takes a redirect parameter (`data.redirect` in JSON answers
+  comes from our own routes).
+- **Minor.** `/setup` on a site that already has users or data (nobody can sign in) needs
+  `SETUP_TOKEN` (16+ characters, in `.env`) entered on the form; without it set, setup is refused.
+  A truly empty install needs no token. The share preview image (`/s/<token>/og.png`) is
+  `cache-control: private, no-store`. Plain sign-out records the cookie's `jti` in
+  `revoked_sessions` until it would expire, so a copy of that cookie stops working while other
+  browsers stay signed in.

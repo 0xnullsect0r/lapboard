@@ -46,12 +46,20 @@ curl -fsSL https://github.com/0xnullsect0r/lapboard/releases/latest/download/def
 docker compose up -d                      # data lives in the lapboard_data volume
 ```
 
+`PUBLIC_URL` is required (e.g. `https://lapboard.example.com`): links in mail, share links and
+passkeys use it and never the request's Host header. Without it the server sends no mail and
+passkeys are off, and admin → Health shows why. Changing its host later makes stored passkeys
+unusable. Behind Nginx Proxy Manager keep `TRUST_PROXY=true`: the client address is taken from
+`X-Real-IP` (or the rightmost `X-Forwarded-For` hop), which NPM sets from the connection.
+
 Point the reverse proxy at `http://<BIND_ADDR>:<APP_PORT>` and serve it over HTTPS (the session
 cookie is `Secure`). Allow large request bodies or at least 64 MB per request: uploads are sent in
 8 MB chunks, so no long timeouts are needed.
 
 **First login:** a new install shows `/setup`, where you make the first account (the admin). It is
-only there while nobody can sign in, so do it before opening the proxy to the internet. Everyone
+only there while nobody can sign in, so do it before opening the proxy to the internet. A site that
+already holds data nobody can sign in to (an old install whose default login was never changed)
+is only claimed with `SETUP_TOKEN` from `.env`; set it, restart, enter it on `/setup`, then remove it. Everyone
 else signs up at `/signup` and confirms their email (without SMTP settings the confirmation link is
 printed to the web container's log). See docs/spec/accounts.md.
 

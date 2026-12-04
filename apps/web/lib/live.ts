@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { all, hashToken, one, run, tx } from "@/lib/db";
 import { serverIdFor } from "@/lib/ids";
+import { dropMedia } from "@/lib/live-media";
 import { isSafeId } from "@/lib/names";
 import { getTrackFull } from "@/lib/tracks";
 import { distanceM } from "@/lib/trackdef";
@@ -72,6 +73,22 @@ const hub = (): Hub => (globalThis.__lapLive ??= { entries: new Map(), listeners
 /** For tests. */
 export function resetLive() {
   globalThis.__lapLive = undefined;
+}
+
+/**
+ * A deleted account: drop its live sessions from memory (and their video relay), and close
+ * every stream watching them. `ids` adds live ids read from the table before the delete.
+ */
+export function forgetLiveUser(uid: number, ids: string[] = []) {
+  const h = hub();
+  const gone = new Set(ids);
+  for (const [id, e] of h.entries) if (e.userId === uid) gone.add(id);
+  for (const id of gone) {
+    emit(id, { event: "revoked", data: {} });
+    h.entries.delete(id);
+    h.listeners.delete(id);
+    dropMedia(id);
+  }
 }
 
 interface Row {
@@ -380,7 +397,7 @@ export function createShare(uid: number, id: string): string | null {
   if (r.share_token) return r.share_token;
   const token = randomBytes(16).toString("base64url");
   tx(() => {
-    run("INSERT INTO shares (user_id, token_hash, kind, target, created_at) VALUES (?, ?, 'live', ?, ?)", uid, hashToken(token), id, Math.floor(Date.now() / 1000));
+    run("INSERT INTO shares (user_id, token_hash, kind, target, created_at, legacy) VALUES (?, ?, 'live', ?, ?, 1)", uid, hashToken(token), id, Math.floor(Date.now() / 1000));
     run("UPDATE live_sessions SET share_token = ? WHERE id = ? AND user_id = ?", token, id, uid);
   });
   return token;
@@ -406,15 +423,19 @@ export function kickShareViewers(id: string) {
 export const currentShare = (uid: number, id: string) => ownRow(uid, id)?.share_token ?? null;
 
 /**
- * Does `token` open live session `id`? Only a link made for that session by its
- * owner, not revoked, and only until 24 h after the session ended (or went quiet).
+ * Does `token` open live session `id` at /live/<id>?share= (and its stream and media APIs)?
+ * Only an old-style link (shares.legacy: from before the share sheet, or made by
+ * /api/live/<id>/share, with the default options) made for that session by its owner, not
+ * revoked, and only until 24 h after the session ended (or went quiet). Links from the
+ * share sheet carry options (hide the ends, no video) that only /s/<token> applies, so
+ * they never open this path.
  */
 export function shareValid(id: string, token: string | null | undefined, now = Date.now()): boolean {
   if (!token || !TOKEN.test(token) || !isSafeId(id)) return false;
   const r = rowOf(id);
   if (!r) return false;
   const sh = one<{ expires_at: number | null }>(
-    "SELECT expires_at FROM shares WHERE token_hash = ? AND kind = 'live' AND target = ? AND user_id = ? AND revoked_at IS NULL",
+    "SELECT expires_at FROM shares WHERE token_hash = ? AND kind = 'live' AND legacy = 1 AND target = ? AND user_id = ? AND revoked_at IS NULL",
     hashToken(token),
     id,
     r.user_id,

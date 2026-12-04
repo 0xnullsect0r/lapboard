@@ -30,8 +30,9 @@ export async function getAssertion(optionsUrl: string, body: unknown = {}): Prom
 }
 
 /** Registers a new passkey for the signed-in account. */
-export async function addPasskey(name: string): Promise<{ ok: true; recoveryCodes?: string[] } | { error: string }> {
-  const o = await postJson("/api/account/passkeys", { step: "options" });
+/** `reauth`: the password, and a code when the account has two-step sign-in (the server asks for them). */
+export async function addPasskey(name: string, reauth: { password: string; code?: string }): Promise<{ ok: true; recoveryCodes?: string[] } | { error: string }> {
+  const o = await postJson("/api/account/passkeys", { step: "options", ...reauth });
   if (!o.ok) return { error: String(o.data.error ?? "Couldn't start.") };
   let response;
   try {

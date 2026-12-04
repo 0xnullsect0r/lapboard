@@ -3,13 +3,16 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { notFound } from "next/navigation";
 import { all, dataDir, hashToken, now, one, run, tx } from "@/lib/db";
-import { outboxStats, publicUrl, queueMail, verifyMail } from "@/lib/mail";
+import { configProblems, outboxStats, publicUrl, queueMail, verifyMail } from "@/lib/mail";
 import { DISK_RED, disk, quotaOf, recomputeUsage, usedBytes } from "@/lib/quota";
 import { getUser } from "@/lib/session";
 import { removeTree, sessionDir } from "@/lib/storage";
 import { revokeAllDevices } from "@/lib/tokens";
-import { audit, bumpEpoch, getUserById, isAdmin, issueEmailToken, markVerified, type User } from "@/lib/users";
+import { audit, bumpEpoch, getUserById, isAdmin, issueEmailToken, markVerified, rotateSessionSalt, type User } from "@/lib/users";
+import { forgetLiveUser } from "@/lib/live";
+import { clearSamples } from "@/lib/upload-status";
 import { recentErrors } from "@/lib/server-errors";
+import { clientIp as realClientIp } from "@/lib/ratelimit";
 
 /**
  * Admin (docs/spec/accounts.md, "Admin"). Every handler and page calls requireAdmin()
@@ -141,10 +144,16 @@ export function deleteUser(actor: number, id: number, confirm: string, ip?: stri
     throw new AdminError("That is the last admin.");
   }
   const sids = all<{ id: string }>("SELECT id FROM sessions WHERE user_id = ?", id).map((r) => r.id);
+  const liveIds = all<{ id: string }>("SELECT id FROM live_sessions WHERE user_id = ?", id).map((r) => r.id);
   tx(() => {
+    rotateSessionSalt(id);
     run("DELETE FROM users WHERE id = ?", id);
   });
-  for (const sid of sids) removeTree(sessionDir(sid));
+  for (const sid of sids) {
+    removeTree(sessionDir(sid));
+    clearSamples(sid);
+  }
+  forgetLiveUser(id, liveIds);
   audit("admin.delete_user", { actor, target: id, detail: `email_sha256:${hashToken(u.email.toLowerCase())} sessions:${sids.length}`, ip });
 }
 
@@ -241,6 +250,7 @@ export function health(t = now()) {
     totals,
     live,
     outbox: outboxStats(),
+    config: configProblems(),
     days,
     users: one<{ n: number }>("SELECT COUNT(*) AS n FROM users")!.n,
     errors: recentErrors(),
@@ -294,4 +304,5 @@ export function auditLog(o: { action?: string; user?: string; page?: number } = 
   return { rows, total, page, pages };
 }
 
-export const clientIp = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+/** The client address for the audit log (lib/ratelimit clientIp: X-Real-IP or the rightmost X-Forwarded-For hop). */
+export const clientIp = (req: Request) => realClientIp(req.headers);

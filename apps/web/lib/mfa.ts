@@ -131,11 +131,14 @@ export interface Pending {
   uid: number;
   ep: number;
   jti: string;
+  ss: string;
 }
 
 export async function signPending(uid: number, ep: number): Promise<{ token: string; jti: string }> {
+  // The account's session salt rides along, like in the session cookie.
+  const ss = one<{ s: string }>("SELECT session_salt AS s FROM users WHERE id = ?", uid)?.s ?? "";
   const jti = randomUUID();
-  const token = await new SignJWT({ uid, ep })
+  const token = await new SignJWT({ uid, ep, ss })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer("lapboard")
     .setAudience(PENDING_AUD)
@@ -150,9 +153,9 @@ export async function readPending(token: string | undefined | null): Promise<Pen
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, pendingKey(), { algorithms: ["HS256"], issuer: "lapboard", audience: PENDING_AUD });
-    if (typeof payload.uid !== "number" || typeof payload.ep !== "number" || typeof payload.jti !== "string") return null;
+    if (typeof payload.uid !== "number" || typeof payload.ep !== "number" || typeof payload.jti !== "string" || typeof payload.ss !== "string") return null;
     if (spentPending().has(payload.jti)) return null;
-    return { uid: payload.uid, ep: payload.ep, jti: payload.jti };
+    return { uid: payload.uid, ep: payload.ep, jti: payload.jti, ss: payload.ss };
   } catch {
     return null;
   }

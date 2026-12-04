@@ -167,7 +167,18 @@ export function updateShare(uid: number, id: number, patch: { options?: Partial<
   const options = patch.options ? parseOptions(sh.kind, { ...sh.options, ...patch.options }) : sh.options;
   const label = patch.label !== undefined ? patch.label.trim().slice(0, 120) || sh.label : sh.label;
   const expires = patch.expiresDays !== undefined ? expiryOf(patch.expiresDays) : sh.expires_at;
-  run("UPDATE shares SET options = ?, label = ?, expires_at = ? WHERE id = ? AND user_id = ?", JSON.stringify(options), label, expires, id, uid);
+  // An old-style live link opens /live/<id>?share=, which doesn't apply options: once its
+  // options are changed it only works at /s/<token> (shares.legacy = 0, see lib/live shareValid).
+  const changed = JSON.stringify(options) !== JSON.stringify(sh.options);
+  run(
+    "UPDATE shares SET options = ?, label = ?, expires_at = ?, legacy = CASE WHEN ? THEN 0 ELSE legacy END WHERE id = ? AND user_id = ?",
+    JSON.stringify(options),
+    label,
+    expires,
+    changed ? 1 : 0,
+    id,
+    uid,
+  );
   if (sh.kind === "live" && (options.video !== sh.options.video || options.hideEnds !== sh.options.hideEnds)) kickShareViewers(sh.target);
   return true;
 }

@@ -56,14 +56,29 @@ export function resetLimits() {
 }
 
 /**
- * The client address: the first X-Forwarded-For hop unless TRUST_PROXY=false
- * (behind Nginx Proxy Manager it is the real client). IPv6 addresses count by
- * their /64, since one customer controls a whole network.
+ * The client's address, the one place it is worked out (rate limits, last_ip, the audit
+ * log). With TRUST_PROXY (the default; Nginx Proxy Manager in front): X-Real-IP, which the
+ * proxy sets from the connection itself, else the RIGHTMOST X-Forwarded-For entry (the one
+ * our proxy appended). Never the leftmost: the client writes that one and can put anything
+ * there. With TRUST_PROXY=false no header is believed and every client is "direct".
+ */
+export function clientIp(h: Headers): string {
+  if (process.env.TRUST_PROXY === "false") return "direct";
+  const real = h.get("x-real-ip")?.trim();
+  if (real) return real.slice(0, 64);
+  const hops = (h.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return (hops.at(-1) ?? "local").slice(0, 64);
+}
+
+/**
+ * The rate-limit key for a request: its client address (clientIp). IPv6 addresses count
+ * by their /64, since one customer controls a whole network.
  */
 export function clientKey(req: Request): string {
-  let ip: string | null = null;
-  if (process.env.TRUST_PROXY !== "false") ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
-  ip ??= req.headers.get("x-real-ip") ?? "local";
+  const ip = clientIp(req.headers);
   if (ip.includes(":") && !ip.startsWith("::ffff:")) {
     const parts = ip.split("::")[0].split(":");
     return parts.slice(0, 4).join(":") + "::/64";

@@ -126,19 +126,47 @@ export const outboxStats = () =>
 
 /* ---------------------------------------------------------------- links and messages */
 
+export const PUBLIC_URL_MISSING =
+  "PUBLIC_URL is not set. Mail links (sign-up, password reset) and passkeys are off until it is: set PUBLIC_URL=https://<your site> in .env and restart.";
+
+export class PublicUrlError extends Error {
+  constructor() {
+    super(PUBLIC_URL_MISSING);
+  }
+}
+
+/** PUBLIC_URL without a trailing slash, or null when unset or not an http(s) URL. */
+export function configuredPublicUrl(): string | null {
+  const env = process.env.PUBLIC_URL?.trim().replace(/\/+$/, "");
+  if (!env) return null;
+  try {
+    const u = new URL(env);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.origin + u.pathname.replace(/\/+$/, "") : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The site's public address for links in mail: PUBLIC_URL (set it in
- * production, so a forged Host header can't redirect a reset link), else the
- * address this request came in on.
+ * The site's public address for links in mail, share links and the passkey relying party:
+ * PUBLIC_URL, never a request header (a forged Host or X-Forwarded-Host would otherwise
+ * point a reset link at someone else's site). In production (NODE_ENV=production) without
+ * PUBLIC_URL this throws PublicUrlError: the mail isn't sent and admin health shows why.
+ * In development it falls back to http://localhost:<PORT>. `_req` is unused, kept so
+ * callers needn't change.
  */
-export function publicUrl(req?: Request): string {
-  const env = process.env.PUBLIC_URL?.replace(/\/+$/, "");
+export function publicUrl(_req?: Request): string {
+  const env = configuredPublicUrl();
   if (env) return env;
-  if (!req) return "http://localhost:3000";
-  const u = new URL(req.url);
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? u.host;
-  const proto = (req.headers.get("x-forwarded-proto") ?? u.protocol.replace(":", "")).split(",")[0].trim();
-  return `${proto}://${host}`;
+  if (process.env.NODE_ENV === "production") throw new PublicUrlError();
+  return `http://localhost:${process.env.PORT || 3000}`;
+}
+
+/** Problems with the site's configuration for admin health ("" when fine). */
+export function configProblems(): string[] {
+  const out: string[] = [];
+  if (!configuredPublicUrl()) out.push(process.env.NODE_ENV === "production" ? PUBLIC_URL_MISSING : "PUBLIC_URL is not set (development: links use localhost).");
+  return out;
 }
 
 export function verifyMail(to: string, link: string): Mail {

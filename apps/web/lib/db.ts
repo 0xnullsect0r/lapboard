@@ -208,7 +208,66 @@ export const MIGRATIONS: Migration[] = [
   CREATE INDEX files_kind ON files(kind, deleted_at);
   CREATE INDEX jobs_session ON jobs(session_id, kind, status);
   `,
+  // 9: security review (docs/spec/accounts.md, "Security review fixes"). users is rebuilt with
+  // AUTOINCREMENT so a deleted user's id is never handed out again, and gains session_salt
+  // (random per user, carried in the session cookie). revoked_sessions holds signed-out
+  // cookies' jti until they expire. shares.legacy marks live links from before the share sheet:
+  // only those still open /live/<id>?share=.
+  (d) => usersRebuildMigration(d),
 ];
+
+/** Columns of users as migrations 7 and 8 left them (migration 9 copies exactly these). */
+const USER_COLS =
+  "id, email, name, pass_hash, role, email_verified_at, disabled_at, epoch, totp_secret, totp_enabled_at, totp_last_step, quota_bytes, created_at, last_seen, last_ip, storage_used, storage_warned_at";
+
+/** Migration 9. Ids are kept, so every user_id elsewhere still points at the same person. */
+function usersRebuildMigration(d: DatabaseSync) {
+  d.exec(`
+  CREATE TABLE users_new (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    email             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name              TEXT NOT NULL DEFAULT '',
+    pass_hash         TEXT NOT NULL,
+    role              TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+    email_verified_at INTEGER,
+    disabled_at       INTEGER,
+    epoch             INTEGER NOT NULL DEFAULT 1,
+    totp_secret       TEXT,
+    totp_enabled_at   INTEGER,
+    totp_last_step    INTEGER,
+    quota_bytes       INTEGER NOT NULL DEFAULT 53687091200,
+    created_at        INTEGER NOT NULL,
+    last_seen         INTEGER,
+    last_ip           TEXT,
+    storage_used      INTEGER,
+    storage_warned_at INTEGER,
+    session_salt      TEXT NOT NULL DEFAULT (lower(hex(randomblob(16))))
+  );
+  INSERT INTO users_new (${USER_COLS}) SELECT ${USER_COLS} FROM users;
+  DROP TABLE users;
+  ALTER TABLE users_new RENAME TO users;
+
+  CREATE TABLE revoked_sessions (
+    jti        TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX revoked_sessions_exp ON revoked_sessions(expires_at);
+
+  ALTER TABLE shares ADD COLUMN legacy INTEGER NOT NULL DEFAULT 0;
+  UPDATE shares SET legacy = 1 WHERE kind = 'live' AND options = '{}';
+  `);
+  // Ids of users deleted before this migration are not handed out again either: the
+  // sequence starts above every id the audit log has seen.
+  const top = d
+    .prepare(
+      "SELECT MAX(x) AS m FROM (SELECT MAX(id) AS x FROM users UNION ALL SELECT MAX(actor_id) FROM audit UNION ALL SELECT MAX(target_user_id) FROM audit)",
+    )
+    .get() as { m: number | null };
+  if (top.m != null) {
+    d.prepare("DELETE FROM sqlite_sequence WHERE name = 'users'").run();
+    d.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('users', ?)").run(top.m);
+  }
+}
 
 /** Migration 7. Every existing row becomes user 1's; user 1 is the old single account. */
 function accountsMigration(d: DatabaseSync) {
@@ -402,8 +461,10 @@ export const dataDir = () => process.env.DATA_DIR ?? path.resolve(process.cwd(),
 
 /** The schema version that moved to accounts: an older file is copied aside before it runs. */
 export const ACCOUNTS_VERSION = 7;
+/** Migrations that rebuild tables (7: accounts, 9: users): a file older than one is copied aside first. */
+const REBUILDS = [ACCOUNTS_VERSION, 9];
 /** Parent tables migration 7 rebuilt or added: a dangling reference to one of these fails it. */
-const CHECKED_PARENTS = new Set(["users", "tracks", "layouts"]);
+const CHECKED_PARENTS = new Set(["users", "tracks", "layouts"]); // 9 rebuilds users again
 
 /**
  * Brings a database up to date. Each migration runs in its own transaction with
@@ -417,11 +478,12 @@ export function migrate(d: DatabaseSync, backupDir?: string): { from: number; to
   const version = (d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
   if (version >= MIGRATIONS.length) return { from: version, to: version, backup: null };
   let backup: string | null = null;
-  if (backupDir && version >= 1 && version < ACCOUNTS_VERSION) {
+  if (backupDir && version >= 1 && REBUILDS.some((r) => version < r && r <= MIGRATIONS.length)) {
     mkdirSync(backupDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    backup = path.join(backupDir, `pre-accounts-${stamp}.db`);
-    for (let i = 1; existsSync(backup); i++) backup = path.join(backupDir, `pre-accounts-${stamp}-${i}.db`);
+    const what = version < ACCOUNTS_VERSION ? "pre-accounts" : `pre-v${REBUILDS.find((r) => version < r)}`;
+    backup = path.join(backupDir, `${what}-${stamp}.db`);
+    for (let i = 1; existsSync(backup); i++) backup = path.join(backupDir, `${what}-${stamp}-${i}.db`);
     d.prepare("VACUUM INTO ?").run(backup);
   }
   d.exec("PRAGMA foreign_keys = OFF");
@@ -456,7 +518,7 @@ function open(): DatabaseSync {
   const d = new DatabaseSync(path.join(dir, "lapboard.db"));
   d.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   const m = migrate(d, path.join(dir, "backups"));
-  if (m.backup) console.log(`lapboard: database copied to ${m.backup} before the accounts migration`);
+  if (m.backup) console.log(`lapboard: database copied to ${m.backup} before migrating from version ${m.from}`);
   d.exec("PRAGMA foreign_keys = ON");
   // Sessions the previous image wrote after a rollback have no client_id: theirs is their id.
   d.exec("UPDATE sessions SET client_id = id WHERE client_id IS NULL AND user_id = 1");

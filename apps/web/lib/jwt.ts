@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { subKey } from "@/lib/secret";
 
@@ -14,13 +15,26 @@ export interface SessionClaims {
   adm: boolean;
   /** The user's credential epoch: bumped on password change, reset, 2FA change, sign out everywhere. */
   ep: number;
+  /**
+   * The user's session salt (users.session_salt, random per account). A cookie only fits the
+   * account it was made for, even if a user id were ever handed out again.
+   */
+  ss: string;
+}
+
+/** A verified cookie also has its own id (for signing out just this one) and its times (unix s). */
+export interface VerifiedSession extends SessionClaims {
+  jti: string;
+  iat: number;
+  exp: number;
 }
 
 const key = () => subKey("lapboard:jwt");
 
 export async function signSession(c: SessionClaims): Promise<string> {
-  return new SignJWT({ uid: c.uid, adm: c.adm, ep: c.ep })
+  return new SignJWT({ uid: c.uid, adm: c.adm, ep: c.ep, ss: c.ss })
     .setProtectedHeader({ alg: "HS256" })
+    .setJti(randomUUID())
     .setSubject(String(c.uid))
     .setIssuer(JWT_ISSUER)
     .setAudience(JWT_AUDIENCE)
@@ -29,8 +43,11 @@ export async function signSession(c: SessionClaims): Promise<string> {
     .sign(key());
 }
 
-/** The claims of a valid cookie, or null. Cookies from before accounts (no uid) are not valid. */
-export async function verifySession(token: string | undefined): Promise<SessionClaims | null> {
+/**
+ * The claims of a valid cookie, or null. Cookies from before accounts (no uid) and from
+ * before session salts (no ss or jti) are not valid: their owner signs in once more.
+ */
+export async function verifySession(token: string | undefined): Promise<VerifiedSession | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key(), {
@@ -40,8 +57,9 @@ export async function verifySession(token: string | undefined): Promise<SessionC
     });
     const uid = payload.uid;
     if (typeof uid !== "number" || !Number.isInteger(uid) || uid < 1 || payload.sub !== String(uid)) return null;
-    if (typeof payload.ep !== "number") return null;
-    return { uid, adm: payload.adm === true, ep: payload.ep };
+    if (typeof payload.ep !== "number" || typeof payload.ss !== "string" || !payload.ss) return null;
+    if (typeof payload.jti !== "string" || typeof payload.iat !== "number" || typeof payload.exp !== "number") return null;
+    return { uid, adm: payload.adm === true, ep: payload.ep, ss: payload.ss, jti: payload.jti, iat: payload.iat, exp: payload.exp };
   } catch {
     return null;
   }

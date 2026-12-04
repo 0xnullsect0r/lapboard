@@ -90,7 +90,7 @@ describe("sign-up, verify, sign-in", () => {
     const login = await import("@/app/api/auth/login/route");
     jar.cookie = cookieOf(await login.POST(post({ email: "me@x.test", password: "my good password" })));
     const { verifySession } = await import("@/lib/jwt");
-    expect(await verifySession(jar.cookie)).toEqual({ uid: u.id, adm: false, ep: 1 });
+    expect(await verifySession(jar.cookie)).toMatchObject({ uid: u.id, adm: false, ep: 1, ss: (await import("@/lib/users")).sessionSalt(u.id) });
     const me = await import("@/app/api/auth/me/route");
     expect((await me.GET()).status).toBe(200);
 
@@ -145,8 +145,8 @@ describe("proxy", () => {
     for (const p of ["/login", "/signup", "/verify?token=x", "/setup", "/forgot", "/reset", "/terms", "/privacy", "/api/auth/signup"]) expect(passed(await go(p)), p).toBe(true);
     expect((await go("/sessions")).status).toBe(307);
     expect((await go("/api/tracks")).status).toBe(401);
-    const user = await signSession({ uid: 5, adm: false, ep: 1 });
-    const admin = await signSession({ uid: 1, adm: true, ep: 1 });
+    const user = await signSession({ uid: 5, adm: false, ep: 1, ss: "s5" });
+    const admin = await signSession({ uid: 1, adm: true, ep: 1, ss: "s1" });
     expect(passed(await go("/sessions", user))).toBe(true);
     expect((await go("/api/admin/users", user)).status).toBe(404);
     expect((await go("/admin", user)).status).toBe(307);

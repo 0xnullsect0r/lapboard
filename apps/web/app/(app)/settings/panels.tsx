@@ -4,6 +4,7 @@ import { useState } from "react";
 import { postJson } from "@/components/AuthForm";
 import { btnDanger, btnGhost, Field, inputCls } from "@/components/forms";
 import { Icon } from "@/components/ui";
+import { reauthBody, ReauthInputs } from "@/components/ReauthInputs";
 
 interface Device {
   id: number;
@@ -12,7 +13,9 @@ interface Device {
   last_seen: number | null;
 }
 
-export function DevicesPanel({ initial, verified = true }: { initial: Device[]; verified?: boolean }) {
+/** Pairing from a session older than 15 minutes asks for the password (and a code when `second`). */
+export function DevicesPanel({ initial, verified = true, second = false }: { initial: Device[]; verified?: boolean; second?: boolean }) {
+  const [reauth, setReauth] = useState(false);
   const [devices, setDevices] = useState(initial);
   const [code, setCode] = useState<{ code: string; expiresAt: number; name: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -61,13 +64,36 @@ export function DevicesPanel({ initial, verified = true }: { initial: Device[]; 
           onClick={async () => {
             setErr(null);
             const { ok, data } = await postJson("/api/devices", { name });
-            if (ok) setCode({ code: String(data.code), expiresAt: Number(data.expiresAt), name });
+            if (ok) {
+              setReauth(false);
+              setCode({ code: String(data.code), expiresAt: Number(data.expiresAt), name });
+            } else if (data.code === "reauth_required") setReauth(true);
             else setErr(String(data.error ?? "Couldn't make a code."));
           }}
         >
           Pair a phone
         </button>
       </div>
+      {reauth && (
+        <form
+          noValidate
+          className="grid max-w-md gap-5"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const v = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+            setErr(null);
+            const { ok, data } = await postJson("/api/devices", { name, ...reauthBody(v) });
+            if (ok) {
+              setReauth(false);
+              setCode({ code: String(data.code), expiresAt: Number(data.expiresAt), name });
+            } else setErr(String(data.error ?? "Couldn't make a code."));
+          }}
+        >
+          <p className="text-[13px] text-muted">You signed in a while ago: confirm it's you to pair a phone.</p>
+          <ReauthInputs second={second} />
+          <button className={`${btnGhost} justify-self-start`}>Pair a phone</button>
+        </form>
+      )}
       {!verified && <p className="text-[13px] text-muted">Confirm your email address first: pairing a phone needs it.</p>}
       {err && (
         <p role="alert" className="text-[13px] text-crit">

@@ -26,7 +26,27 @@ export const passwordChangedMail = (to: string, base: string, how: "changed" | "
   text: `The password for your Lapboard account was just ${how}. Every browser that was signed in has been signed out.\n\n${NOT_YOU(base)}`,
 });
 
-export const twoFactorMail = (to: string, base: string, on: boolean): Mail => ({
+/**
+ * After a password reset: what can still sign in. Passkeys stay (they are the owner's way
+ * past a stolen password), so the mail lists them; phones were unpaired by the reset.
+ */
+export function resetFactorsMail(to: string, base: string, o: { passkeys: string[]; phones: string[]; totp: boolean }): Mail {
+  const list = (xs: string[]) => xs.map((x) => `  - ${x.replace(/[\r\n]+/g, " ")}`).join("\n");
+  const keys = o.passkeys.length
+    ? `These passkeys can still sign in to the account:\n${list(o.passkeys)}\n\nIf you don't recognise one, remove it at ${base}/account.`
+    : "The account has no passkeys.";
+  const phones = o.phones.length
+    ? `These phones were unpaired by the reset; pair the ones that are yours again from ${base}/account:\n${list(o.phones)}`
+    : "No phones were paired.";
+  const totp = o.totp ? "\n\nThe authenticator app stays on: signing in still asks for its code." : "";
+  return {
+    to,
+    subject: "Check what can sign in to your Lapboard account",
+    text: `Your Lapboard password was just reset.\n\n${keys}\n\n${phones}${totp}\n\n${NOT_YOU(base)}`,
+  };
+}
+
+export const twoFactorMail =(to: string, base: string, on: boolean): Mail => ({
   to,
   subject: on ? "Two-step sign-in is on for Lapboard" : "Two-step sign-in was turned off for Lapboard",
   text: on

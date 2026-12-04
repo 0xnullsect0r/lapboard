@@ -13,7 +13,8 @@ export const runtime = "nodejs";
  * `session` in the answer is the client id the chunk and complete URLs use.
  * 507 {error, code: "quota" | "disk"} when a declared video doesn't fit the account's
  * quota or the server's disk; nothing is started, and the same body without the video
- * then succeeds (telemetry is never refused for quota).
+ * then succeeds (telemetry is refused for quota only past the quota + 1 GB). 429 {code:
+ * "uploads"} with five uploads already open, 507 {code: "disk"} when the disk is short.
  */
 export async function POST(req: Request) {
   const who = await uploaderFromRequest(req);

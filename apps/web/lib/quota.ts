@@ -105,7 +105,7 @@ export function storageMail(to: string, used: number, quota: number): Mail {
   return {
     to,
     subject: `Your Lapboard storage is ${pct}% full`,
-    text: `You're using ${fmtGB(used)} of your ${fmtGB(quota)} on Lapboard (${pct}%).\n\nOriginal phone videos are removed automatically 4 days after their overlay video is ready, which frees space by itself. To make room now, delete old sessions or their original videos on the website.\n\nOnce it's full, new videos aren't uploaded (your phone keeps them); telemetry always is.`,
+    text: `You're using ${fmtGB(used)} of your ${fmtGB(quota)} on Lapboard (${pct}%).\n\nOriginal phone videos are removed automatically 4 days after their overlay video is ready, which frees space by itself. To make room now, delete old sessions or their original videos on the website.\n\nOnce it's full, new videos aren't uploaded (your phone keeps them); telemetry still is, up to 1 GB past the limit.`,
   };
 }
 
@@ -135,47 +135,111 @@ export function disk(): { total: number; free: number } {
 /* ---------------------------------------------------------------- upload checks */
 
 export interface Refusal {
-  status: 507;
-  body: { error: string; code: "quota" | "disk"; quota?: { usedBytes: number; quotaBytes: number } };
-}
-
-export const quotaMessage = (quota: number) =>
-  `Your ${fmtGB(quota)} of storage is full. Delete old sessions or videos on the website to make room; your phone keeps this video.`;
-export const DISK_MESSAGE = "The server is short of space right now, so this video can't be stored. Telemetry still uploads; try the video again later.";
-
-function quotaRefusal(uid: number, used: number, quota: number): Refusal {
-  return { status: 507, body: { error: quotaMessage(quota), code: "quota", quota: { usedBytes: used, quotaBytes: quota } } };
+  status: 507 | 429;
+  body: { error: string; code: "quota" | "disk" | "uploads"; quota?: { usedBytes: number; quotaBytes: number } };
 }
 
 /**
- * Upload start: a declared video that doesn't fit the user's remaining quota, or
- * would leave the disk with less than DISK_RESERVE, is refused (507). Telemetry
- * is never refused for quota. `sid` is the session's server id (a resume's bytes
- * already received for this video don't count twice).
+ * Telemetry (CSV, .tad, .txt) may go this far past the quota before it too is refused:
+ * the phone contract keeps telemetry flowing when video can't, but not without end.
  */
-export function checkUploadStart(uid: number, sid: string, files: { name: string; size: number }[]): Refusal | null {
-  const video = files.find((f) => kindOf(f.name) === "video");
-  if (!video || video.size === 0) return null;
-  const have = one<{ size: number; received: number }>(
-    "SELECT size, received FROM files WHERE session_id = ? AND kind = 'video' AND deleted_at IS NULL",
-    sid,
+export const TELEMETRY_GRACE = GB;
+/** Uploads a user may have open (started, not finished, touched in the last day) at once. */
+export const MAX_OPEN_UPLOADS = 5;
+/** An unfinished upload stops holding (reserving) its declared bytes after this long without a chunk. */
+export const RESERVE_TTL = DAY;
+
+export const quotaMessage = (quota: number) =>
+  `Your ${fmtGB(quota)} of storage is full. Delete old sessions or videos on the website to make room; your phone keeps this video.`;
+export const telemetryQuotaMessage = (quota: number) =>
+  `Your ${fmtGB(quota)} of storage is full, and so is the extra room kept for telemetry. Delete old sessions or videos on the website to make room; your phone keeps this recording.`;
+export const DISK_MESSAGE = "The server is short of space right now, so this upload can't be stored. Your phone keeps it; try again later.";
+export const openUploadsMessage = (n: number) =>
+  `You have ${n} uploads still in progress. Let them finish (or delete the stuck ones on the website) before starting another.`;
+
+const diskRefusal = (): Refusal => ({ status: 507, body: { error: DISK_MESSAGE, code: "disk" } });
+function quotaRefusal(used: number, quota: number, telemetry = false): Refusal {
+  return { status: 507, body: { error: telemetry ? telemetryQuotaMessage(quota) : quotaMessage(quota), code: "quota", quota: { usedBytes: used, quotaBytes: quota } } };
+}
+
+const isVideo = (kind: string | null) => kind === "video";
+
+/**
+ * Bytes the user's unfinished uploads have declared but not sent yet (a reservation), so
+ * parallel uploads can't each see the same free room. Uploads quiet for RESERVE_TTL stop
+ * counting. `exceptSid` leaves one session out (the one being started or resumed).
+ */
+export function reservedBytes(uid: number, exceptSid = "", t = now()): number {
+  const r = one<{ n: number | null }>(
+    `SELECT SUM(f.size - f.received) AS n FROM files f JOIN sessions s ON s.id = f.session_id
+     WHERE s.user_id = ? AND s.id != ? AND s.status = 'uploading' AND f.kind != 'render' AND f.deleted_at IS NULL
+       AND f.received < f.size AND COALESCE(f.updated_at, f.created_at) >= ?`,
+    uid,
+    exceptSid,
+    t - RESERVE_TTL,
   );
-  const already = have ? have.received : 0;
-  const reuse = have && have.size === video.size ? have.received : 0;
+  return Number(r?.n ?? 0);
+}
+
+/** The user's other open uploads (sessions still uploading with a file short, touched in the last RESERVE_TTL). */
+export function openUploads(uid: number, exceptSid = "", t = now()): number {
+  return (
+    one<{ n: number }>(
+      `SELECT COUNT(DISTINCT s.id) AS n FROM sessions s JOIN files f ON f.session_id = s.id
+       WHERE s.user_id = ? AND s.id != ? AND s.status = 'uploading' AND f.kind != 'render' AND f.deleted_at IS NULL
+         AND f.received < f.size AND COALESCE(f.updated_at, f.created_at) >= ?`,
+      uid,
+      exceptSid,
+      t - RESERVE_TTL,
+    )?.n ?? 0
+  );
+}
+
+/**
+ * Upload start. Every file kind counts against the quota and the disk reserve:
+ * - more than MAX_OPEN_UPLOADS open uploads: 429 (a resume of an open one is fine);
+ * - video that doesn't fit the remaining quota: 507 quota (the same body without the
+ *   video then goes ahead);
+ * - telemetry only once the quota is exceeded by more than TELEMETRY_GRACE: 507 quota;
+ * - anything that would leave the disk with less than DISK_RESERVE: 507 disk.
+ * The remaining quota is net of other open uploads' declared bytes (reservedBytes).
+ * `sid` is the session's server id: its own bytes already received don't count twice.
+ */
+export function checkUploadStart(uid: number, sid: string, files: { name: string; size: number }[], t = now()): Refusal | null {
+  const exists = !!one("SELECT 1 AS x FROM sessions WHERE id = ? AND user_id = ?", sid, uid);
+  const open = openUploads(uid, sid, t);
+  if (!exists && open >= MAX_OPEN_UPLOADS) return { status: 429, body: { error: openUploadsMessage(open), code: "uploads" } };
+  let video = 0;
+  let telemetry = 0;
+  let fresh = 0;
+  for (const f of files) {
+    const kind = kindOf(f.name);
+    if (!kind || f.size <= 0) continue;
+    const have = one<{ size: number; received: number }>("SELECT size, received FROM files WHERE session_id = ? AND kind = ? AND deleted_at IS NULL", sid, kind);
+    // Bytes this file adds beyond what is already counted as used.
+    const add = f.size - (have ? have.received : 0);
+    if (isVideo(kind)) video += add;
+    else telemetry += add;
+    fresh += f.size - (have && have.size === f.size ? have.received : 0);
+  }
+  if (video + telemetry <= 0 && fresh <= 0) return null;
   const quota = quotaOf(uid);
   const used = usedBytes(uid);
-  if (used - already + video.size > quota) return quotaRefusal(uid, used, quota);
-  if (disk().free < video.size - reuse + DISK_RESERVE) return { status: 507, body: { error: DISK_MESSAGE, code: "disk" } };
+  const held = used + reservedBytes(uid, sid, t);
+  if (telemetry > 0 && held + telemetry > quota + TELEMETRY_GRACE) return quotaRefusal(used, quota, true);
+  if (video > 0 && held + telemetry + video > quota) return quotaRefusal(used, quota);
+  if (disk().free < fresh + DISK_RESERVE) return diskRefusal();
   return null;
 }
 
-/** A video chunk of up to `room` bytes: the same two rules, now for this chunk. */
+/** A chunk of up to `room` bytes of a `kind` file: the same rules, now for this chunk. */
 export function checkChunk(uid: number, kind: string, room: number): Refusal | null {
-  if (kind !== "video" || room <= 0) return null;
+  if (room <= 0) return null;
   const quota = quotaOf(uid);
   const used = usedBytes(uid);
-  if (used + room > quota) return quotaRefusal(uid, used, quota);
-  if (disk().free < room + DISK_RESERVE) return { status: 507, body: { error: DISK_MESSAGE, code: "disk" } };
+  const limit = isVideo(kind) ? quota : quota + TELEMETRY_GRACE;
+  if (used + room > limit) return quotaRefusal(used, quota, !isVideo(kind));
+  if (disk().free < room + DISK_RESERVE) return diskRefusal();
   return null;
 }
 

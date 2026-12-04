@@ -16,10 +16,11 @@ import { dropVideo, recomputeForSession, recomputeUsage, type DropReason } from 
 
 export const MAX_CHUNK = 64 * 1024 * 1024;
 const MAX_FILE: Record<FileKind, number> = {
-  csv: 512 * 1024 * 1024,
+  // A 27-minute drive's CSV is about 4.6 MB: 128 MB is half a day of logging.
+  csv: 128 * 1024 * 1024,
   video: 64 * 1024 * 1024 * 1024,
-  tad: 512 * 1024 * 1024,
-  txt: 16 * 1024 * 1024,
+  tad: 128 * 1024 * 1024,
+  txt: 4 * 1024 * 1024,
 };
 
 export const StartBody = z.object({

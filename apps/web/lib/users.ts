@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { hash, verify } from "@node-rs/argon2";
 import { all, hashToken, now, one, run, tx } from "@/lib/db";
 
@@ -115,9 +115,46 @@ export async function createUser(o: { email: string; password: string; name?: st
   });
 }
 
-export function markVerified(uid: number) {
-  run("UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?", now(), uid);
+/**
+ * Marks the address confirmed. The first confirmation of an account that already has
+ * second factors or paired phones (made before anyone proved the address: a pre-hijack,
+ * or an account from before this rule) wipes them and signs everything out: only the
+ * address owner's own factors may stand. Returns true when something was wiped.
+ */
+export function markVerified(uid: number, t = now()): boolean {
+  return tx(() => {
+    const u = one<{ v: number | null; totp: number }>("SELECT email_verified_at AS v, totp_secret IS NOT NULL AS totp FROM users WHERE id = ?", uid);
+    if (!u || u.v != null) return false;
+    const n = (sql: string) => one<{ n: number }>(sql, uid)!.n;
+    const factors = u.totp + n("SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?") + n("SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ?") + n("SELECT COUNT(*) AS n FROM devices WHERE user_id = ?");
+    run("UPDATE users SET email_verified_at = ? WHERE id = ?", t, uid);
+    if (!factors) return false;
+    run("UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL, epoch = epoch + 1 WHERE id = ?", uid);
+    run("DELETE FROM passkeys WHERE user_id = ?", uid);
+    run("DELETE FROM recovery_codes WHERE user_id = ?", uid);
+    run("DELETE FROM devices WHERE user_id = ?", uid);
+    audit("auth.factors_wiped_on_verify", { actor: uid, target: uid });
+    return true;
+  });
 }
+
+/* ---------------------------------------------------------------- session salt and signed-out cookies */
+
+/** The account's session salt (never sent to the browser except inside the signed cookie). */
+export const sessionSalt = (uid: number) => one<{ s: string }>("SELECT session_salt AS s FROM users WHERE id = ?", uid)?.s ?? null;
+
+/** A new session salt: every cookie of the account stops working. */
+export function rotateSessionSalt(uid: number) {
+  run("UPDATE users SET session_salt = ? WHERE id = ?", randomBytes(16).toString("hex"), uid);
+}
+
+/** Signs out one cookie (plain sign-out): its jti is refused until the cookie would have expired anyway. */
+export function revokeSessionId(jti: string, exp: number, t = now()) {
+  run("DELETE FROM revoked_sessions WHERE expires_at < ?", t);
+  run("INSERT OR IGNORE INTO revoked_sessions (jti, expires_at) VALUES (?, ?)", jti.slice(0, 64), exp);
+}
+
+export const isSessionRevoked = (jti: string) => !!one("SELECT 1 AS x FROM revoked_sessions WHERE jti = ?", jti);
 
 /** last_seen / last_ip, written at most once a minute per user. */
 export function touchSeen(u: Pick<User, "id" | "last_seen">, ip?: string) {
@@ -133,6 +170,28 @@ export function touchSeen(u: Pick<User, "id" | "last_seen">, ip?: string) {
 export const needsSetup = () => !one("SELECT 1 AS x FROM users WHERE pass_hash != ''");
 
 /**
+ * Does /setup need SETUP_TOKEN? Only a truly empty install (no users, no data) can be
+ * claimed by whoever gets there first. A site with accounts or data that nobody can sign
+ * in to (e.g. the accounts migration's placeholder) is claimed with the token from .env,
+ * so a stranger who finds /setup before the owner can't take the existing data.
+ */
+export function setupNeedsToken(): boolean {
+  const r = one<{ x: number }>(
+    "SELECT EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM sessions) OR EXISTS (SELECT 1 FROM tracks) OR EXISTS (SELECT 1 FROM cars) OR EXISTS (SELECT 1 FROM devices) OR EXISTS (SELECT 1 FROM live_sessions) AS x",
+  );
+  return !!r?.x;
+}
+
+/** Is `given` the SETUP_TOKEN (which must be at least 16 characters)? Compared in constant time. */
+export function setupTokenOk(given: string | null | undefined): boolean {
+  const want = process.env.SETUP_TOKEN ?? "";
+  if (want.length < 16 || !given) return false;
+  const a = createHash("sha256").update(want).digest();
+  const b = createHash("sha256").update(given).digest();
+  return timingSafeEqual(a, b);
+}
+
+/**
  * /setup: the first admin. Claims user 1 when the migration left it without a
  * password (so existing data stays with it), else creates a new admin.
  */
@@ -143,7 +202,14 @@ export async function setupFirstAdmin(o: { email: string; password: string; name
   return tx(() => {
     if (!needsSetup()) return null;
     if (one("SELECT 1 AS x FROM users WHERE id = 1")) {
-      run("UPDATE users SET email = ?, name = ?, pass_hash = ?, role = 'admin', email_verified_at = ?, disabled_at = NULL, epoch = epoch + 1 WHERE id = 1", email, o.name ?? "", h, t);
+      run(
+        "UPDATE users SET email = ?, name = ?, pass_hash = ?, role = 'admin', email_verified_at = ?, disabled_at = NULL, epoch = epoch + 1, session_salt = ? WHERE id = 1",
+        email,
+        o.name ?? "",
+        h,
+        t,
+        randomBytes(16).toString("hex"),
+      );
       return getUserById(1)!;
     }
     const id = Number(

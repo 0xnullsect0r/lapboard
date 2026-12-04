@@ -79,6 +79,6 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
         )}
       </div>
     ),
-    { width: W, height: H, headers: { "x-robots-tag": "noindex", "cache-control": "public, max-age=300" } },
+    { width: W, height: H, headers: { "x-robots-tag": "noindex", "cache-control": "private, no-store" } },
   );
 }

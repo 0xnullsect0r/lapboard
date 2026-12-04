@@ -1,11 +1,12 @@
 import "server-only";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { checkCode, endPending, has2fa, PENDING_TRIES, pendingCookie, readPending, type Pending, PENDING_COOKIE } from "@/lib/mfa";
 import { CHALLENGE_COOKIE, challengeCookie, finishAuthentication, takeChallenge } from "@/lib/passkeys";
 import { allowAttempt, isLimited } from "@/lib/ratelimit";
 import { issueSession } from "@/lib/session";
-import { audit, checkPassword, getUserById, passHash, type User } from "@/lib/users";
+import { audit, checkPassword, getUserById, passHash, sessionSalt, type User } from "@/lib/users";
 
 /** Shared steps of sign-in and re-authentication (route handlers only). */
 
@@ -33,7 +34,7 @@ export async function pendingFrom(req: Request): Promise<{ p: Pending; user: Use
   const p = await readPending(cookieFrom(req, PENDING_COOKIE));
   if (!p) return null;
   const user = getUserById(p.uid);
-  if (!user || user.disabled_at != null || user.epoch !== p.ep) return null;
+  if (!user || user.disabled_at != null || user.epoch !== p.ep || sessionSalt(user.id) !== p.ss) return null;
   return { p, user };
 }
 
@@ -57,7 +58,8 @@ export function failSecondStep(p: Pending, ip: string, how: string): NextRespons
 export const secondStepLimited = (p: Pending) => isLimited(`2fa-acct:${p.uid}`, 10);
 
 /**
- * Re-authentication for dangerous changes (turning 2FA off, deleting the
+ * Re-authentication for dangerous changes (adding or removing a passkey, turning
+ * the authenticator app on or off, a pairing code from an old session, deleting the
  * account): the password, plus a second factor when the account has one (a
  * TOTP or recovery code, or a passkey assertion made for purpose "reauth").
  * Returns an error response, or null when it passed.
@@ -85,4 +87,16 @@ export async function reauth(
   return fail(o.code ? "That code didn't work." : "Enter a code from your authenticator app or a recovery code, or use a passkey.");
 }
 
-export const jsonError = (error: string, status = 400) => NextResponse.json({ error }, { status });
+/** The re-authentication fields a request body may carry (see reauth()). */
+export const ReauthFields = {
+  password: z.string().max(1024).optional(),
+  code: z.string().trim().max(40).optional(),
+  passkey: z.record(z.string(), z.unknown()).optional(),
+};
+export type ReauthInput = { password?: string; code?: string; passkey?: Record<string, unknown> };
+
+/** reauth() with the fields of a parsed body. */
+export const reauthWith = (req: Request, user: User, b: ReauthInput, ip: string, what: string) =>
+  reauth(req, user, { password: b.password, code: b.code, passkey: b.passkey as unknown as AuthenticationResponseJSON | undefined }, ip, what);
+
+export const jsonError =(error: string, status = 400) => NextResponse.json({ error }, { status });
