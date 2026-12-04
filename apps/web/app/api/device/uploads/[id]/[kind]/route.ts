@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeDecode, sessionByClientId } from "@/lib/ids";
 import { fileRow, MAX_CHUNK, setReceived } from "@/lib/ingest";
 import { isSafeId } from "@/lib/names";
 import { fileSize, rawPath, writeChunk } from "@/lib/storage";
@@ -8,13 +9,16 @@ export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string; kind: string }> };
 
+/** `id` is the client id; the upload must be one the uploader's account started (else 404). */
 async function target(req: Request, ctx: Ctx) {
-  if (!(await uploaderFromRequest(req))) return { err: NextResponse.json({ error: "unauthorized" }, { status: 401 }) };
+  const who = await uploaderFromRequest(req);
+  if (who instanceof NextResponse) return { err: who };
   const { id, kind } = await ctx.params;
-  const sid = decodeURIComponent(id);
-  if (!isSafeId(sid)) return { err: NextResponse.json({ error: "bad id" }, { status: 400 }) };
-  const row = fileRow(sid, kind);
-  if (!row || row.kind === "render") return { err: NextResponse.json({ error: "Start the upload first." }, { status: 404 }) };
+  const cid = safeDecode(id);
+  if (cid == null || !isSafeId(cid)) return { err: NextResponse.json({ error: "bad id" }, { status: 400 }) };
+  const sid = sessionByClientId(who.uid, id);
+  const row = sid ? fileRow(sid, kind) : undefined;
+  if (!sid || !row || row.kind === "render") return { err: NextResponse.json({ error: "Start the upload first." }, { status: 404 }) };
   return { sid, kind, row };
 }
 

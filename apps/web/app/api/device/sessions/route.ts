@@ -3,7 +3,7 @@ import { all } from "@/lib/db";
 import { searchSessions } from "@/lib/data";
 import { theoreticalOf } from "@/lib/sectors";
 import { mpsOf } from "@/lib/session-view";
-import { deviceFromRequest } from "@/lib/tokens";
+import { requireDevice } from "@/lib/tokens";
 
 export const runtime = "nodejs";
 
@@ -11,18 +11,24 @@ export const runtime = "nodejs";
  * The server's sessions for the app's Sessions tab: what it already has (so phone recordings show
  * as uploaded / rendered) plus the list fields the website's Sessions page shows. Optional query,
  * the same as /sessions: `track`, `q` (title or notes), `sort` (newest | fastest), `n` (default 500).
+ * The device's user's sessions only; `id` is the client id (the phone's name for it).
  */
 export function GET(req: Request) {
-  if (!deviceFromRequest(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const d = requireDevice(req);
+  if (d instanceof NextResponse) return d;
+  const uid = d.user_id;
   const sp = new URL(req.url).searchParams;
   const trackId = Number(sp.get("track")) || undefined;
   const q = (sp.get("q") ?? "").slice(0, 100);
   const sort = sp.get("sort") === "fastest" ? "fastest" : "newest";
   const limit = Math.min(5000, Math.max(1, Number(sp.get("n")) || 500));
-  const { rows, total } = searchSessions({ trackId, q, sort, limit });
+  const { rows, total } = searchSessions(uid, { trackId, q, sort, limit });
 
   const ids = new Set(rows.map((r) => r.id));
-  const files = all<{ session_id: string; kind: string; size: number; received: number }>("SELECT session_id, kind, size, received FROM files");
+  const files = all<{ session_id: string; kind: string; size: number; received: number }>(
+    "SELECT f.session_id, f.kind, f.size, f.received FROM files f JOIN sessions s ON s.id = f.session_id WHERE s.user_id = ?",
+    uid,
+  );
   const byId = new Map<string, Record<string, { size: number; received: number }>>();
   for (const f of files) {
     if (!ids.has(f.session_id)) continue;
@@ -32,16 +38,22 @@ export function GET(req: Request) {
   }
   // Theoretical best per session (its own best sectors summed), the same rule as the session view.
   const sectorRows = all<{ session_id: string; lap: number; sector: number; time_s: number; complete: number }>(
-    "SELECT session_id, lap, sector, time_s, complete FROM sectors WHERE complete = 1 AND lap >= 1",
+    "SELECT x.session_id, x.lap, x.sector, x.time_s, x.complete FROM sectors x JOIN sessions s ON s.id = x.session_id WHERE s.user_id = ? AND x.complete = 1 AND x.lap >= 1",
+    uid,
   );
   const sectorsBy = new Map<string, typeof sectorRows>();
   for (const x of sectorRows) if (ids.has(x.session_id)) sectorsBy.set(x.session_id, [...(sectorsBy.get(x.session_id) ?? []), x]);
-  const layouts = new Map(all<{ id: number; splits: string }>("SELECT id, splits FROM layouts").map((l) => [l.id, (JSON.parse(l.splits) as unknown[]).length + 1]));
+  const layouts = new Map(
+    all<{ id: number; splits: string }>("SELECT l.id, l.splits FROM layouts l JOIN tracks t ON t.id = l.track_id WHERE t.user_id = ?", uid).map((l) => [
+      l.id,
+      (JSON.parse(l.splits) as unknown[]).length + 1,
+    ]),
+  );
 
   return NextResponse.json({
     total,
     sessions: rows.map((r) => ({
-      id: r.id,
+      id: r.client_id ?? r.id,
       title: r.title,
       notes: r.notes,
       status: r.status,

@@ -20,12 +20,18 @@ export function AuthForm({
   fields,
   submit,
   onSubmit,
+  footer,
+  done,
 }: {
   title: string;
   intro?: ReactNode;
   fields: Field[];
   submit: string;
   onSubmit: (values: Record<string, string>) => Promise<string | null>;
+  /** Under the form: links to the other auth pages. */
+  footer?: ReactNode;
+  /** Shown instead of the form (e.g. "check your email" after signing up). */
+  done?: ReactNode;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,6 +55,11 @@ export function AuthForm({
         <div className="w-full max-w-sm">
           <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
           {intro && <div className="mt-2 text-sm leading-relaxed text-muted">{intro}</div>}
+          {done ? (
+            <div role="status" className="mt-8 text-sm leading-relaxed [&_a]:font-medium [&_a]:text-accent">
+              {done}
+            </div>
+          ) : (
           <form onSubmit={handle} className="mt-8 grid gap-5" noValidate>
             {fields.map((f) => (
               <label key={f.name} className="grid gap-1.5">
@@ -75,6 +86,8 @@ export function AuthForm({
               {busy ? "Working…" : submit}
             </button>
           </form>
+          )}
+          {footer && <div className="mt-6 text-sm text-muted [&_a]:font-medium [&_a]:text-accent">{footer}</div>}
         </div>
       </main>
     </div>

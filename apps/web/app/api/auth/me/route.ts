@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  const s = await getSession();
-  if (!s) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  return NextResponse.json({ email: s.sub, mustChange: s.mc });
+  const u = await requireUser();
+  if (u instanceof NextResponse) return u;
+  return NextResponse.json({ id: u.id, email: u.email, name: u.name, role: u.role, verified: u.email_verified_at != null });
 }

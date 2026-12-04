@@ -3,19 +3,21 @@ import { btnGhost, inputCls } from "@/components/styles";
 import { Empty, PageHead } from "@/components/ui";
 import { UploadsNote } from "@/components/UploadStatus";
 import { listTracks, searchSessions } from "@/lib/data";
+import { pageUser } from "@/lib/session";
 import { uploadsBody } from "@/lib/upload-status";
 
 const PAGE = 50;
 
 export default async function Sessions({ searchParams }: { searchParams: Promise<{ track?: string; q?: string; sort?: string; n?: string }> }) {
+  const uid = (await pageUser()).id;
   const sp = await searchParams;
-  const tracks = listTracks();
+  const tracks = listTracks(uid);
   const tid = sp.track ? Number(sp.track) || undefined : undefined;
   const q = (sp.q ?? "").slice(0, 100);
   const sort = sp.sort === "fastest" ? "fastest" : "newest";
   const limit = Math.min(5000, Math.max(PAGE, Number(sp.n) || PAGE));
-  const { rows, total } = searchSessions({ trackId: tid, q, sort, limit });
-  const uploads = uploadsBody();
+  const { rows, total } = searchSessions(uid, { trackId: tid, q, sort, limit });
+  const uploads = uploadsBody(uid);
   const href = (patch: Record<string, string | number | undefined>) => {
     const u = new URLSearchParams();
     const all = { track: tid, q: q || undefined, sort: sort === "newest" ? undefined : sort, ...patch };
@@ -78,7 +80,7 @@ export default async function Sessions({ searchParams }: { searchParams: Promise
               {total} {total === 1 ? "match" : "matches"} for “{q}”
             </p>
           )}
-          <SessionList sessions={rows} showTrack={!tid} />
+          <SessionList uid={uid} sessions={rows} showTrack={!tid} />
           {total > rows.length && (
             <div className="mt-5 flex items-center gap-4">
               <a href={href({ n: limit + PAGE })} className={btnGhost}>

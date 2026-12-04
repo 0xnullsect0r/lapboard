@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ingestBatch } from "@/lib/live";
 import { LiveBatch, MAX_BATCH_BYTES } from "@/lib/live-shared";
-import { deviceFromRequest } from "@/lib/tokens";
+import { requireVerifiedDevice } from "@/lib/tokens";
 
 export const runtime = "nodejs";
 
@@ -28,7 +28,8 @@ async function readCapped(req: Request, max: number): Promise<string | null> {
 
 /** One live telemetry batch from the recording phone (docs/spec/live.md). Best effort: { ok: true }, or an error the app drops. */
 export async function POST(req: Request) {
-  if (!deviceFromRequest(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const d = requireVerifiedDevice(req);
+  if (d instanceof NextResponse) return d;
   const text = await readCapped(req, MAX_BATCH_BYTES);
   if (text == null) return NextResponse.json({ error: "batch too large" }, { status: 413 });
   let json: unknown;
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
     const i = body.error.issues[0];
     return NextResponse.json({ error: `${i?.path.join(".") || "body"}: ${i?.message ?? "invalid"}` }, { status: 400 });
   }
-  const r = ingestBatch(body.data);
+  const r = ingestBatch(d.user_id, body.data);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   return NextResponse.json({ ok: true });
 }

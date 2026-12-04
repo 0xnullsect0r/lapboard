@@ -20,7 +20,7 @@ async function session(trackId: number, a: ReturnType<typeof loopAnalysis>) {
   const { startUpload, completeUpload, setReceived, storeAnalysis } = await import("@/lib/ingest");
   const { rawPath } = await import("@/lib/storage");
   const name = `Log-20261202-1916${String(seq++).padStart(2, "0")} Test Loop`;
-  const s = startUpload({ name, files: [{ name: `${name}.csv`, size: 3 }], trackId }, "device:test");
+  const s = startUpload(1, { name, files: [{ name: `${name}.csv`, size: 3 }], trackId }, "device:test");
   mkdirSync(path.dirname(rawPath(s.session, "csv")), { recursive: true });
   writeFileSync(rawPath(s.session, "csv"), "abc");
   setReceived(s.session, "csv", 3);
@@ -40,12 +40,12 @@ async function setup(withRoute = true) {
     finish: { lat: flat, lon: flon, radius: 20, heading: null },
     splits: loopSplits().map(([lat, lon]) => ({ lat, lon, radius: 20, heading: null })),
   });
-  const { id: trackId } = createTrack({ name: "Test Loop", definition: def });
-  if (withRoute) putRoute(trackId, { points: loopRoute(), source: "drawn" });
+  const { id: trackId } = createTrack(1, { name: "Test Loop", definition: def });
+  if (withRoute) putRoute(1, trackId, { points: loopRoute(), source: "drawn" });
   const key = definitionKey(def);
   const older = await session(trackId, loopAnalysis({ pace: [0.95], key, startedAt: 1796000000 }));
   const sid = await session(trackId, loopAnalysis({ pace: [1, 1.04, 0.98], key }));
-  const { token } = createDevice("Pixel");
+  const { token } = createDevice(1, "Pixel");
   return { token, trackId, sid, older };
 }
 
@@ -54,6 +54,7 @@ describe("device session API", () => {
     process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
     seq = 0;
     (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
   });
 
   it("GET /view needs a device token and 404s unknown or unsafe ids", async () => {
@@ -73,7 +74,7 @@ describe("device session API", () => {
     const res = await GET(req("GET", token), ctx(sid));
     expect(res.status).toBe(200);
     const v = await res.json();
-    const page = sessionPageData(sid)!;
+    const page = sessionPageData(1, sid)!;
 
     expect(v.version).toBe(1);
     expect(v.session).toMatchObject({ id: sid, trackId, track: "Test Loop", mode: "circuit", timed: true, lapWord: "Lap", unit: "MPH", status: "ready" });
@@ -202,8 +203,8 @@ describe("device session API", () => {
     expect(row).toMatchObject({ id: sid, status: "ready", video_status: "none", track_id: trackId, track: "Test Loop", laps_done: 3, mode: "circuit", car: null, started_at: 1796267797 });
     // the old fields stay
     expect(row.files).toEqual({ csv: { size: 3, received: 3 } });
-    expect(row.best_lap_s).toBe(sessionPageData(sid)!.x.best_lap_s);
-    expect(row.theoretical_s).toBe(sessionPageData(sid)!.theoretical);
+    expect(row.best_lap_s).toBe(sessionPageData(1, sid)!.x.best_lap_s);
+    expect(row.theoretical_s).toBe(sessionPageData(1, sid)!.theoretical);
     expect(row.distance_m).toBeGreaterThan(0);
     expect(row.vmax_mps).toBeGreaterThan(25);
 

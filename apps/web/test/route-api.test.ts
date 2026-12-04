@@ -4,7 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
-vi.mock("@/lib/session", () => ({ requireSession: async () => ({ sub: "me", mc: false, ep: 1 }), getSession: async () => ({ sub: "me", mc: false, ep: 1 }) }));
+vi.mock("@/lib/session", () => import("./session-mock").then((m) => m.sessionModule()));
+import { authState, signInAs } from "./session-mock";
 
 const LAT0 = 45.1;
 const LON0 = -123.4;
@@ -52,19 +53,21 @@ describe("track route API", () => {
   beforeEach(async () => {
     process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
     (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
+    await signInAs(1);
   });
   afterEach(() => vi.unstubAllGlobals());
 
   async function track(name = "Loop") {
     const { createTrack } = await import("@/lib/tracks");
-    return createTrack({ name, definition: DEF as never }).id;
+    return createTrack(1, { name, definition: DEF as never }).id;
   }
 
   it("PUT resamples and finds corners, GET returns it, DELETE removes it; the timing version never moves", async () => {
     const api = await import("@/app/api/tracks/[id]/route/route");
     const { getTrackFull } = await import("@/lib/tracks");
     const id = await track();
-    const v0 = getTrackFull(id)!.version;
+    const v0 = getTrackFull(1, id)!.version;
 
     expect(await (await api.GET(req("GET"), ctx(id))).json()).toEqual({ route: null });
     expect((await api.GET(req("GET"), ctx(999))).status).toBe(404);
@@ -83,7 +86,7 @@ describe("track route API", () => {
 
     const got = await (await api.GET(req("GET"), ctx(id))).json();
     expect(got.route.updatedAt).toBe(route.updatedAt);
-    expect(getTrackFull(id)!.version).toBe(v0);
+    expect(getTrackFull(1, id)!.version).toBe(v0);
 
     // a second save in the same second still moves updatedAt on
     const again = await (await api.PUT(req("PUT", { points: lShape(), source: "drawn" }), ctx(id))).json();
@@ -105,7 +108,7 @@ describe("track route API", () => {
     const { createDevice } = await import("@/lib/tokens");
     const id = await track();
     const other = await track("Other");
-    const { token } = createDevice("Phone");
+    const { token } = createDevice(1, "Phone");
     const auth = { authorization: `Bearer ${token}` };
 
     expect((await dev.GET(req("GET"), ctx(id))).status).toBe(401);
@@ -158,7 +161,7 @@ describe("track route API", () => {
     const { putRoute, getRoute } = await import("@/lib/route-store");
     const id = await track();
     expect((await api.POST(req("POST"), ctx(id))).status).toBe(404);
-    const before = putRoute(id, { points: lShape(), source: "gpx" });
+    const before = putRoute(1, id, { points: lShape(), source: "gpx" });
 
     const geom = (p: [number, number][]) => p.map(([lat, lon]) => ({ lat, lon }));
     const answer = {
@@ -191,7 +194,7 @@ describe("track route API", () => {
     const fail = await api.POST(req("POST"), ctx(id));
     expect(fail.status).toBe(502);
     expect((await fail.json()).error).toMatch(/Overpass/);
-    expect(getRoute(id)!.updatedAt).toBe(route.updatedAt);
+    expect(getRoute(1, id)!.updatedAt).toBe(route.updatedAt);
 
     vi.stubGlobal(
       "fetch",

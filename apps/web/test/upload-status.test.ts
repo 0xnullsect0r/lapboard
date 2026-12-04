@@ -5,14 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UploadsBody } from "@/lib/upload-progress";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
-const auth = vi.hoisted(() => ({ signedIn: true }));
-vi.mock("@/lib/session", async () => {
-  const { NextResponse } = await import("next/server");
-  return {
-    requireSession: async () => (auth.signedIn ? { sub: "me", mc: false, ep: 1 } : NextResponse.json({ error: "unauthorized" }, { status: 401 })),
-    getSession: async () => null,
-  };
-});
+vi.mock("@/lib/session", () => import("./session-mock").then((m) => m.sessionModule()));
+import { authState, signInAs } from "./session-mock";
 
 const T0 = Date.UTC(2026, 11, 3, 18, 0, 0);
 const NAME = "Log-20261203-100000 Test Track";
@@ -26,9 +20,10 @@ describe("GET /api/uploads", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
-    auth.signedIn = true;
     process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
     (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
+    await signInAs(1);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -37,8 +32,8 @@ describe("GET /api/uploads", () => {
     const { createDevice } = await import("@/lib/tokens");
     const { startUpload } = await import("@/lib/ingest");
     const { PUT } = await import("@/app/api/device/uploads/[id]/[kind]/route");
-    const { token } = createDevice("Phone");
-    const s = startUpload({ name: NAME, files }, "device:Phone");
+    const { token } = createDevice(1, "Phone");
+    const s = startUpload(1, { name: NAME, files }, "device:Phone");
     const sent: Record<string, number> = {};
     const chunk = async (kind: string, n: number) => {
       const off = sent[kind] ?? 0;
@@ -57,9 +52,9 @@ describe("GET /api/uploads", () => {
   }
 
   it("needs a signed-in owner and a safe id", async () => {
-    auth.signedIn = false;
+    authState.user = null;
     expect((await get()).status).toBe(401);
-    auth.signedIn = true;
+    await signInAs(1);
     expect((await get("?session=../etc")).status).toBe(400);
     const r = await get();
     expect(r.status).toBe(200);
@@ -109,6 +104,7 @@ describe("GET /api/uploads", () => {
     // A server restart: the speed samples are gone, the time of the last chunk is not.
     globalThis.__lapUploadRing = undefined;
     (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
     const u = (await body()).uploads[0];
     expect(u).toMatchObject({ id: session, paused: true, idle: 14 * 60, speed: null, pct: 40 });
     expect(u.files[0].paused).toBe(true);
@@ -119,7 +115,7 @@ describe("GET /api/uploads", () => {
     const { session, chunk } = await phone([{ name: `${NAME}.csv`, size: 1000 }]);
     await chunk("csv", 600);
     // The phone resumes with a different file: progress starts again from 0.
-    startUpload({ name: NAME, files: [{ name: `${NAME}.csv`, size: 2000 }] }, "device:Phone");
+    startUpload(1, { name: NAME, files: [{ name: `${NAME}.csv`, size: 2000 }] }, "device:Phone");
     let u = (await body()).uploads[0];
     expect(u).toMatchObject({ received: 0, size: 2000, speed: null });
 

@@ -4,9 +4,9 @@ import { AppShell } from "@/components/AppShell";
 import { LiveView } from "@/components/live/LiveView";
 import { Empty, PageHead, Wordmark } from "@/components/ui";
 import { getSettings } from "@/lib/db";
-import { currentShare, liveSnapshot, shareValid } from "@/lib/live";
-import { isSafeId } from "@/lib/names";
-import { getSession } from "@/lib/session";
+import { safeDecode } from "@/lib/ids";
+import { currentShare, liveAccess, liveOwner as liveOwnerOf, liveSnapshot } from "@/lib/live";
+import { getUser } from "@/lib/session";
 
 /**
  * /live/:id. Outside the (app) group because a share link opens it without a
@@ -33,15 +33,17 @@ function ShareFrame({ children }: { children: React.ReactNode }) {
 }
 
 export default async function LivePage({ params, searchParams }: Props) {
-  const id = decodeURIComponent((await params).id);
+  const id = safeDecode((await params).id) ?? "";
   const q = await searchParams;
   const share = typeof q.share === "string" ? q.share : null;
-  const s = await getSession();
-  const owner = !!s && !s.mc;
-  if (s?.mc) redirect("/first-run");
+  const user = await getUser();
+  const access = liveAccess(user?.id ?? null, id, share);
+  const owner = access === "owner";
 
-  if (!owner && !share) redirect(`/login?next=${encodeURIComponent(`/live/${encodeURIComponent(id)}`)}`);
-  if (!owner && !shareValid(id, share)) {
+  if (!user && !share) redirect(`/login?next=${encodeURIComponent(`/live/${encodeURIComponent(id)}`)}`);
+  // Signed in, no link, and not theirs: the same as a missing one.
+  if (user && !access && !share) notFound();
+  if (!access) {
     return (
       <ShareFrame>
         <PageHead title="This link no longer works" />
@@ -52,11 +54,11 @@ export default async function LivePage({ params, searchParams }: Props) {
     );
   }
 
-  const snap = isSafeId(id) ? liveSnapshot(id) : null;
+  const snap = liveSnapshot(id);
   if (!snap) {
-    if (!owner) notFound();
+    if (!owner || !user) notFound();
     return (
-      <AppShell>
+      <AppShell user={user}>
         <PageHead title="No such live session" />
         <div className="max-w-2xl">
           <Empty>
@@ -67,8 +69,9 @@ export default async function LivePage({ params, searchParams }: Props) {
     );
   }
 
-  const set = getSettings();
-  const token = owner ? currentShare(id) : null;
+  // A share viewer sees the owner's units and time zone, as before accounts.
+  const set = getSettings(owner && user ? user.id : (liveOwnerOf(id) ?? 0));
+  const token = owner && user ? currentShare(user.id, id) : null;
   const view = (
     <LiveView
       liveId={id}
@@ -80,5 +83,5 @@ export default async function LivePage({ params, searchParams }: Props) {
       meta={{ trackName: snap.trackName, mode: snap.mode, startedAt: snap.startedAt }}
     />
   );
-  return owner ? <AppShell>{view}</AppShell> : <ShareFrame>{view}</ShareFrame>;
+  return owner && user ? <AppShell user={user}>{view}</AppShell> : <ShareFrame>{view}</ShareFrame>;
 }

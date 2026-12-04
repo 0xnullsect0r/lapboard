@@ -1,16 +1,24 @@
 import "server-only";
-import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
 /**
- * One SQLite file in DATA_DIR. node:sqlite is synchronous, which is fine for a
- * single-user app: every query here is tiny next to a page render.
+ * One SQLite file in DATA_DIR. node:sqlite is synchronous, which is fine here:
+ * every query is tiny next to a page render. Every row of user data belongs to
+ * a user (user_id directly, or through its session or track); see
+ * docs/spec/accounts.md, "Authorisation rule".
  *
  * Migrations only add (tables, columns, indexes) so the previous image keeps
- * running on the same file if a release has to be rolled back.
+ * running on the same file if a release has to be rolled back. Migration 7
+ * (accounts) also rebuilds tracks and layouts to change a UNIQUE constraint;
+ * the previous image's queries still work on the rebuilt shapes.
+ *
+ * A migration is SQL, or a function for steps SQL can't do (hashing).
  */
-export const MIGRATIONS: string[] = [
+export type Migration = string | ((d: DatabaseSync) => void);
+export const MIGRATIONS: Migration[] = [
   `
   CREATE TABLE app_user (
     id          INTEGER PRIMARY KEY CHECK (id = 1),
@@ -185,7 +193,194 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE files ADD COLUMN updated_at INTEGER;
   `,
+  // 7: accounts (docs/spec/accounts.md). Users, their own settings, 2FA and passkey
+  // tables, mail outbox, audit log, share links; user_id on everything a user owns.
+  (d) => accountsMigration(d),
 ];
+
+/** Migration 7. Every existing row becomes user 1's; user 1 is the old single account. */
+function accountsMigration(d: DatabaseSync) {
+  d.exec(`
+  CREATE TABLE users (
+    id                INTEGER PRIMARY KEY,
+    email             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name              TEXT NOT NULL DEFAULT '',
+    pass_hash         TEXT NOT NULL,
+    role              TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+    email_verified_at INTEGER,
+    disabled_at       INTEGER,
+    epoch             INTEGER NOT NULL DEFAULT 1,
+    totp_secret       TEXT,
+    totp_enabled_at   INTEGER,
+    totp_last_step    INTEGER,
+    quota_bytes       INTEGER NOT NULL DEFAULT 53687091200,
+    created_at        INTEGER NOT NULL,
+    last_seen         INTEGER,
+    last_ip           TEXT
+  );
+  CREATE TABLE user_settings (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key     TEXT NOT NULL,
+    value   TEXT NOT NULL,
+    PRIMARY KEY (user_id, key)
+  );
+  CREATE TABLE user_channels (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    col     TEXT NOT NULL,
+    config  TEXT NOT NULL,
+    PRIMARY KEY (user_id, col)
+  );
+  CREATE TABLE passkeys (
+    id         TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    public_key BLOB NOT NULL,
+    counter    INTEGER NOT NULL DEFAULT 0,
+    transports TEXT NOT NULL DEFAULT '',
+    name       TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    last_used  INTEGER
+  );
+  CREATE INDEX passkeys_user ON passkeys(user_id);
+  CREATE TABLE recovery_codes (
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    used_at   INTEGER,
+    PRIMARY KEY (user_id, code_hash)
+  );
+  CREATE TABLE email_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('verify','reset','email_change')),
+    new_email  TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at    INTEGER
+  );
+  CREATE INDEX email_tokens_user ON email_tokens(user_id, kind);
+  CREATE TABLE outbox (
+    id         INTEGER PRIMARY KEY,
+    to_addr    TEXT NOT NULL,
+    subject    TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    html       TEXT,
+    created_at INTEGER NOT NULL,
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    next_at    INTEGER NOT NULL,
+    sent_at    INTEGER,
+    failed_at  INTEGER,
+    last_error TEXT
+  );
+  CREATE INDEX outbox_due ON outbox(sent_at, failed_at, next_at);
+  CREATE TABLE audit (
+    id             INTEGER PRIMARY KEY,
+    at             INTEGER NOT NULL,
+    actor_id       INTEGER,
+    target_user_id INTEGER,
+    action         TEXT NOT NULL,
+    detail         TEXT NOT NULL DEFAULT '',
+    ip             TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX audit_at ON audit(at);
+  CREATE INDEX audit_target ON audit(target_user_id, at);
+  CREATE TABLE shares (
+    id             INTEGER PRIMARY KEY,
+    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash     TEXT NOT NULL UNIQUE,
+    kind           TEXT NOT NULL CHECK (kind IN ('lap','session','track','profile','live','live_always')),
+    target         TEXT NOT NULL DEFAULT '',
+    options        TEXT NOT NULL DEFAULT '{}',
+    label          TEXT NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL,
+    expires_at     INTEGER,
+    revoked_at     INTEGER,
+    views          INTEGER NOT NULL DEFAULT 0,
+    last_viewed_at INTEGER
+  );
+  CREATE INDEX shares_user ON shares(user_id, kind);
+  `);
+
+  // User 1 = the old single account: admin, verified. A default credential that was
+  // never replaced (must_change) is not carried over: the account is left without a
+  // usable password, which sends the site to /setup to claim it.
+  d.exec(`
+  INSERT INTO users (id, email, pass_hash, role, email_verified_at, epoch, created_at)
+    SELECT 1, email, CASE WHEN must_change = 1 THEN '' ELSE pass_hash END, 'admin', updated_at, epoch, updated_at FROM app_user WHERE id = 1;
+  `);
+  // Data but no account row (nobody ever signed in): still give it an owner for /setup to claim.
+  const hasData = d
+    .prepare(
+      "SELECT EXISTS (SELECT 1 FROM tracks) OR EXISTS (SELECT 1 FROM sessions) OR EXISTS (SELECT 1 FROM cars) OR EXISTS (SELECT 1 FROM devices) OR EXISTS (SELECT 1 FROM live_sessions) AS x",
+    )
+    .get() as { x: number };
+  const t = Math.floor(Date.now() / 1000);
+  if (hasData.x) {
+    d.prepare("INSERT OR IGNORE INTO users (id, email, pass_hash, role, email_verified_at, created_at) VALUES (1, 'owner@lapboard.local', '', 'admin', ?, ?)").run(t, t);
+  }
+  d.exec(`
+  INSERT INTO user_settings (user_id, key, value) SELECT 1, key, value FROM settings WHERE EXISTS (SELECT 1 FROM users WHERE id = 1);
+  INSERT INTO user_channels (user_id, col, config) SELECT 1, col, config FROM channels WHERE EXISTS (SELECT 1 FROM users WHERE id = 1);
+
+  CREATE TABLE tracks_new (
+    id          INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL COLLATE NOCASE,
+    notes       TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL,
+    definition  TEXT,
+    def_version INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (user_id, name)
+  );
+  INSERT INTO tracks_new (id, user_id, name, notes, created_at, definition, def_version)
+    SELECT id, 1, name, notes, created_at, definition, def_version FROM tracks;
+  DROP TABLE tracks;
+  ALTER TABLE tracks_new RENAME TO tracks;
+
+  CREATE TABLE layouts_new (
+    id         INTEGER PRIMARY KEY,
+    track_id   INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    key        TEXT NOT NULL,
+    label      TEXT NOT NULL DEFAULT '',
+    finish     TEXT,
+    splits     TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    definition TEXT,
+    UNIQUE (track_id, key)
+  );
+  INSERT INTO layouts_new (id, track_id, key, label, finish, splits, created_at, definition)
+    SELECT id, track_id, key, label, finish, splits, created_at, definition FROM layouts;
+  DROP TABLE layouts;
+  ALTER TABLE layouts_new RENAME TO layouts;
+
+  ALTER TABLE cars ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE;
+  ALTER TABLE sessions ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE;
+  ALTER TABLE sessions ADD COLUMN client_id TEXT;
+  UPDATE sessions SET client_id = id;
+  ALTER TABLE devices ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE;
+  ALTER TABLE pair_codes ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE;
+  ALTER TABLE live_sessions ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE;
+
+  CREATE INDEX tracks_user ON tracks(user_id);
+  CREATE INDEX cars_user ON cars(user_id);
+  CREATE UNIQUE INDEX sessions_client ON sessions(user_id, client_id);
+  CREATE INDEX sessions_user ON sessions(user_id, created_at);
+  CREATE INDEX devices_user ON devices(user_id);
+  CREATE INDEX live_sessions_user ON live_sessions(user_id, last_seen);
+  `);
+
+  // Live share links move into shares, stored hashed. live_sessions.share_token stays
+  // (the owner's live page shows the link again); viewers are checked against shares.
+  const ins = d.prepare("INSERT OR IGNORE INTO shares (user_id, token_hash, kind, target, created_at) VALUES (?, ?, 'live', ?, ?)");
+  const rows = d.prepare("SELECT id, user_id, share_token, COALESCE(started_at, last_seen) AS t FROM live_sessions WHERE share_token IS NOT NULL").all() as {
+    id: string;
+    user_id: number;
+    share_token: string;
+    t: number;
+  }[];
+  for (const r of rows) ins.run(r.user_id, hashToken(r.share_token), r.id, r.t);
+}
+
+/** SHA-256 hex of a token (share link, email link): only the hash is stored. */
+export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 declare global {
   var __lapDb: DatabaseSync | undefined;
@@ -193,23 +388,66 @@ declare global {
 
 export const dataDir = () => process.env.DATA_DIR ?? path.resolve(process.cwd(), ".data");
 
+/** The schema version that moved to accounts: an older file is copied aside before it runs. */
+export const ACCOUNTS_VERSION = 7;
+/** Parent tables migration 7 rebuilt or added: a dangling reference to one of these fails it. */
+const CHECKED_PARENTS = new Set(["users", "tracks", "layouts"]);
+
+/**
+ * Brings a database up to date. Each migration runs in its own transaction with
+ * foreign keys off (SQLite can't toggle them inside one, and a table rebuild
+ * needs them off); before it commits, `foreign_key_check` must find nothing
+ * pointing at a table the accounts migration made or rebuilt. Before the
+ * accounts migration runs on an existing file, a consistent copy is written to
+ * `backupDir`/pre-accounts-<time>.db (VACUUM INTO, so WAL contents are included).
+ */
+export function migrate(d: DatabaseSync, backupDir?: string): { from: number; to: number; backup: string | null } {
+  const version = (d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+  if (version >= MIGRATIONS.length) return { from: version, to: version, backup: null };
+  let backup: string | null = null;
+  if (backupDir && version >= 1 && version < ACCOUNTS_VERSION) {
+    mkdirSync(backupDir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    backup = path.join(backupDir, `pre-accounts-${stamp}.db`);
+    for (let i = 1; existsSync(backup); i++) backup = path.join(backupDir, `pre-accounts-${stamp}-${i}.db`);
+    d.prepare("VACUUM INTO ?").run(backup);
+  }
+  d.exec("PRAGMA foreign_keys = OFF");
+  try {
+    for (let v = version; v < MIGRATIONS.length; v++) {
+      d.exec("BEGIN");
+      try {
+        const m = MIGRATIONS[v];
+        if (typeof m === "string") d.exec(m);
+        else m(d);
+        const bad = (d.prepare("PRAGMA foreign_key_check").all() as { table: string; rowid: number; parent: string }[]).filter((r) => CHECKED_PARENTS.has(r.parent));
+        if (bad.length) {
+          const parents = [...new Set(bad.map((b) => b.parent))].join(", ");
+          throw new Error(`migration ${v + 1}: ${bad.length} rows point at missing ${parents} (first: ${bad[0].table} rowid ${bad[0].rowid})`);
+        }
+        d.exec(`PRAGMA user_version = ${v + 1}`);
+        d.exec("COMMIT");
+      } catch (e) {
+        d.exec("ROLLBACK");
+        throw e;
+      }
+    }
+  } finally {
+    d.exec("PRAGMA foreign_keys = ON");
+  }
+  return { from: version, to: MIGRATIONS.length, backup };
+}
+
 function open(): DatabaseSync {
   const dir = dataDir();
   mkdirSync(dir, { recursive: true });
   const d = new DatabaseSync(path.join(dir, "lapboard.db"));
-  d.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-  const version = (d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
-  for (let v = version; v < MIGRATIONS.length; v++) {
-    d.exec("BEGIN");
-    try {
-      d.exec(MIGRATIONS[v]);
-      d.exec(`PRAGMA user_version = ${v + 1}`);
-      d.exec("COMMIT");
-    } catch (e) {
-      d.exec("ROLLBACK");
-      throw e;
-    }
-  }
+  d.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  const m = migrate(d, path.join(dir, "backups"));
+  if (m.backup) console.log(`lapboard: database copied to ${m.backup} before the accounts migration`);
+  d.exec("PRAGMA foreign_keys = ON");
+  // Sessions the previous image wrote after a rollback have no client_id: theirs is their id.
+  d.exec("UPDATE sessions SET client_id = id WHERE client_id IS NULL AND user_id = 1");
   return d;
 }
 
@@ -262,16 +500,22 @@ export const DEFAULT_SETTINGS = {
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 
-export function getSettings(): Settings {
-  const rows = all<{ key: string; value: string }>("SELECT key, value FROM settings");
+/** One user's settings (user_settings). The global `settings` table keeps site-wide keys only. */
+export function getSettings(uid: number): Settings {
+  const rows = all<{ key: string; value: string }>("SELECT key, value FROM user_settings WHERE user_id = ?", uid);
   const s: Record<string, unknown> = { ...DEFAULT_SETTINGS };
   for (const r of rows) if (r.key in DEFAULT_SETTINGS) s[r.key] = JSON.parse(r.value);
   return s as Settings;
 }
 
-export function setSettings(patch: Partial<Settings>) {
+export function setSettings(uid: number, patch: Partial<Settings>) {
   for (const [k, v] of Object.entries(patch)) {
     if (!(k in DEFAULT_SETTINGS) || v === undefined) continue;
-    run("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", k, JSON.stringify(v));
+    run(
+      "INSERT INTO user_settings(user_id, key, value) VALUES(?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value",
+      uid,
+      k,
+      JSON.stringify(v),
+    );
   }
 }

@@ -9,10 +9,10 @@ import { fmtLap } from "@/lib/sectors";
 import { uploadsBody } from "@/lib/upload-status";
 
 /** The logbook as a table. On a phone the secondary columns fold into a line under the date. */
-export function SessionList({ sessions, showTrack = false }: { sessions: SessionRow[]; showTrack?: boolean }) {
-  const s = getSettings();
+export function SessionList({ uid, sessions, showTrack = false }: { uid: number; sessions: SessionRow[]; showTrack?: boolean }) {
+  const s = getSettings(uid);
   if (!sessions.length) return <p className="text-sm text-muted">No sessions yet.</p>;
-  const uploads = sessions.some((x) => x.status === "uploading") ? uploadsBody() : null;
+  const uploads = sessions.some((x) => x.status === "uploading") ? uploadsBody(uid) : null;
   return (
     <table className="dtable text-[13px]">
       <thead>

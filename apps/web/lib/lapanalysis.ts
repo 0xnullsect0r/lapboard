@@ -11,6 +11,7 @@ import { fmtDate } from "@/lib/format";
  * phone's), falling back to the best lap's when no lap follows the route.
  */
 export function sessionLapAnalysis(o: {
+  uid: number;
   id: string;
   trace: Trace | null;
   laps: Lap[];
@@ -31,9 +32,9 @@ export function sessionLapAnalysis(o: {
   const fastest = [...lines].sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9))[0];
   let bestKey = fastest.key;
   if (o.pb && o.pb.session_id !== o.id && (fastest.time == null || o.pb.time_s < fastest.time)) {
-    const row = getSessionRow(o.pb.session_id);
-    const t = sessionTrace(o.pb.session_id);
-    const lap = sessionLaps(o.pb.session_id).find((q) => q.num === o.pb!.num);
+    const row = getSessionRow(o.uid, o.pb.session_id);
+    const t = sessionTrace(o.uid, o.pb.session_id);
+    const lap = sessionLaps(o.uid, o.pb.session_id).find((q) => q.num === o.pb!.num);
     const line = row && t && lap ? lapLine(t, lap, row.unit, "pb", `PB ${fmtDate(o.pb.started_at, o.timezone, { month: "short", day: "numeric" })}`) : null;
     if (line) {
       lines.push(line);

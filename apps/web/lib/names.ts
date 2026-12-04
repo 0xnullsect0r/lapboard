@@ -43,6 +43,6 @@ export function kindOf(filename: string): FileKind | null {
   return null;
 }
 
-/** Session ids become folder names: keep them to a safe alphabet. */
-export const SAFE_ID = /^[A-Za-z0-9._ -]{1,120}$/;
+/** Session ids become folder names: keep them to a safe alphabet. 140: a 120-character client id plus the "u<uid>-" prefix (lib/ids.ts). */
+export const SAFE_ID = /^[A-Za-z0-9._ -]{1,140}$/;
 export const isSafeId = (id: string) => SAFE_ID.test(id) && !id.includes("..") && id.trim() === id;

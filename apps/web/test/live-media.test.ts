@@ -3,15 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const session = vi.hoisted(() => ({ current: null as null | { sub: string; mc: boolean; ep: number } }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
-vi.mock("@/lib/session", async () => {
-  const { NextResponse } = await import("next/server");
-  return {
-    getSession: async () => session.current,
-    requireSession: async () => session.current ?? NextResponse.json({ error: "unauthorized" }, { status: 401 }),
-  };
-});
+vi.mock("@/lib/session", () => import("./session-mock").then((m) => m.sessionModule()));
+import { authState, signInAs } from "./session-mock";
 
 const ID = "Log-20261203-171500";
 const T0 = 1_796_330_100_000;
@@ -25,16 +19,20 @@ function box(type: string, n = 64, fill = 0): Uint8Array {
 }
 
 async function fresh() {
+  // Share links expire 24 h after the drive: keep the clock at the fixture's time.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(T0 + 1000);
   process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-media-"));
   (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
   const live = await import("@/lib/live");
   live.resetLive();
   const media = await import("@/lib/live-media");
   media.resetMedia();
-  session.current = null;
+  authState.user = null;
   // a live session to watch (telemetry batch)
   const { LiveBatch } = await import("@/lib/live-shared");
-  live.ingestBatch(
+  live.ingestBatch(1, 
     LiveBatch.parse({ liveId: ID, seq: 1, startedAt: T0, mode: "circuit", trackId: null, trackName: "Willamina Loop", points: [], state: { events: [] }, ended: false }),
     T0,
   );
@@ -117,7 +115,7 @@ describe("POST /api/device/live/:id/media", () => {
     const { mediaStart, MAX_MEDIA_BYTES } = await import("@/lib/live-media");
     const init = "kind=init&epoch=1&codecs=avc1.64001f&quality=1080p60";
     expect((await POST(post(init, box("ftyp")), ctx)).status).toBe(401);
-    const { token } = createDevice("Phone");
+    const { token } = createDevice(1, "Phone");
     expect((await POST(post("kind=init&epoch=1", box("ftyp"), token), ctx)).status).toBe(400);
     expect((await POST(post("kind=frag&epoch=1&seq=1&dur=1000", box("moof"), token), ctx)).status).toBe(409);
     expect((await POST(post(init, box("ftyp", MAX_MEDIA_BYTES + 1), token), ctx)).status).toBe(413);
@@ -153,7 +151,7 @@ describe("GET /api/live/:id/media", () => {
     const { GET } = await import("@/app/api/live/[id]/media/route");
     expect((await GET(new Request("http://x/m"), ctx)).status).toBe(401);
     expect((await GET(new Request("http://x/m?share=AAAAAAAAAAAAAAAAAAAAAA"), ctx)).status).toBe(401);
-    session.current = { sub: "me", mc: false, ep: 1 };
+    await signInAs(1);
     expect((await GET(new Request("http://x/m"), { params: Promise.resolve({ id: "Log-19990101-000000" }) })).status).toBe(404);
   });
 
@@ -162,7 +160,7 @@ describe("GET /api/live/:id/media", () => {
     const { FrameReader, FRAME } = await import("@/lib/live-media-shared");
     media.ingestMedia(ID, initMeta(1), box("ftyp", 100));
     for (let s = 1; s <= 4; s++) media.ingestMedia(ID, fragMeta(1, s), box("moof", 50 + s));
-    const tok = live.createShare(ID)!;
+    const tok = live.createShare(1, ID)!;
     const { GET } = await import("@/app/api/live/[id]/media/route");
     const ac = new AbortController();
     const res = await GET(new Request(`http://x/m?share=${tok}`, { signal: ac.signal }), ctx);
@@ -194,7 +192,7 @@ describe("GET /api/live/:id/media", () => {
     const { live, media } = await fresh();
     const { FrameReader, FRAME } = await import("@/lib/live-media-shared");
     const { liveMediaStream } = await import("@/lib/live-media-stream");
-    const tok = live.createShare(ID)!;
+    const tok = live.createShare(1, ID)!;
     const owner = liveMediaStream(ID, { share: null, heartbeatMs: 20 }).getReader();
     const viewer = liveMediaStream(ID, { share: tok, heartbeatMs: 20 }).getReader();
     const ofr = new FrameReader();
@@ -204,7 +202,7 @@ describe("GET /api/live/:id/media", () => {
     expect((await readFrames(owner, ofr, (f) => f.kind === FRAME.HEARTBEAT)).at(-1)?.kind).toBe(FRAME.HEARTBEAT);
     await readFrames(viewer, vfr, (f) => f.kind === FRAME.HEARTBEAT);
     expect(media.mediaListenerCount(ID)).toBe(2);
-    live.revokeShare(ID);
+    live.revokeShare(1, ID);
     await readFrames(viewer, vfr, () => false); // returns when the stream closes
     expect(media.mediaListenerCount(ID)).toBe(1);
     await owner.cancel();

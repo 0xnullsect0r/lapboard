@@ -41,7 +41,7 @@ async function upload(name: string, mode?: string) {
   const { startUpload, completeUpload, setReceived, StartBody } = await import("@/lib/ingest");
   const { rawPath } = await import("@/lib/storage");
   const body = StartBody.parse({ name, files: [{ name: `${name}.csv`, size: 3 }], ...(mode ? { mode } : {}) });
-  const s = startUpload(body, "device:1");
+  const s = startUpload(1, body, "device:1");
   mkdirSync(path.dirname(rawPath(s.session, "csv")), { recursive: true });
   writeFileSync(rawPath(s.session, "csv"), "abc");
   setReceived(s.session, "csv", 3);
@@ -54,14 +54,17 @@ describe("recording modes", () => {
     process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
     process.env.WORKER_TOKEN = WORKER;
     (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
   });
 
   it("migration 3 adds sessions.mode (default circuit) to an existing database", async () => {
     const { MIGRATIONS, db, one, resetDb } = await import("@/lib/db");
     // a database as release 2 left it, with one session
+    resetDb();
+    process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
     const old = new DatabaseSync(path.join(process.env.DATA_DIR!, "lapboard.db"));
-    old.exec(MIGRATIONS[0]);
-    old.exec(MIGRATIONS[1]);
+    old.exec(MIGRATIONS[0] as string);
+    old.exec(MIGRATIONS[1] as string);
     old.exec("PRAGMA user_version = 2");
     old.exec("INSERT INTO sessions (id, title, created_at, updated_at) VALUES ('Log-1', 'Old', 1, 1)");
     old.close();
@@ -145,12 +148,12 @@ describe("recording modes", () => {
     const d2 = await upload("Log-20261203-190000 Strip", "drag");
     storeAnalysis(d2, analysis({ drag: { runs: [run(1, 2.0, 12.5, 4.6)] } }));
 
-    const tid = listTracks()[0].id;
-    expect(trackLeaderboard(tid).map((l) => l.session_id)).toEqual([lap]);
-    expect(trackLapTrend(tid).map((l) => l.session_id)).toEqual([lap]);
-    expect(listTracks()[0].best_lap_s).toBe(45);
+    const tid = listTracks(1)[0].id;
+    expect(trackLeaderboard(1, tid).map((l) => l.session_id)).toEqual([lap]);
+    expect(trackLapTrend(1, tid).map((l) => l.session_id)).toEqual([lap]);
+    expect(listTracks(1)[0].best_lap_s).toBe(45);
 
-    const b = dragBests();
+    const b = dragBests(1);
     expect(b.sessions).toBe(2);
     expect(b.runs).toBe(3);
     expect(b.best["60ft"]).toMatchObject({ session_id: d1, run: 2, timeS: 1.95 });

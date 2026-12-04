@@ -12,10 +12,10 @@ const ITEMS: [DragBestKey, string][] = [
 ];
 
 /** The board's drag records: best 60 ft, 1/8, 1/4 and 0-60 of all time. Nothing when there are no drag sessions. */
-export function DragBoard({ className = "" }: { className?: string }) {
-  const { sessions, runs, best } = dragBests();
+export function DragBoard({ uid, className = "" }: { uid: number; className?: string }) {
+  const { sessions, runs, best } = dragBests(uid);
   if (!sessions) return null;
-  const s = getSettings();
+  const s = getSettings(uid);
   return (
     <Panel
       title="Drag"

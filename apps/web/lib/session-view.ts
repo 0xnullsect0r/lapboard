@@ -20,6 +20,7 @@ import { sessionJobs } from "@/lib/jobs";
 import { sessionLapAnalysis } from "@/lib/lapanalysis";
 import { asMode, bestRun, isTimed, sessionModeData } from "@/lib/modes";
 import { isSafeId } from "@/lib/names";
+import { clientIdOf } from "@/lib/ids";
 import { getRoute } from "@/lib/route-store";
 import { theoreticalOf } from "@/lib/sectors";
 import { fileSize, renderPath } from "@/lib/storage";
@@ -30,18 +31,22 @@ import { parseStoredDefinition } from "@/lib/trackdef";
  * session. The page renders it; GET /api/device/sessions/:id/view sends it to the phone as JSON
  * (deviceSessionView), so both show the same numbers from the same code.
  */
-export function sessionPageData(id: string) {
+export function sessionPageData(uid: number, id: string) {
   if (!isSafeId(id)) return null;
-  const x = getSessionRow(id);
+  const x = getSessionRow(uid, id);
   if (!x) return null;
-  const s = getSettings();
-  const laps = sessionLaps(id);
-  const sectors = sessionSectors(id, x.layout_id);
-  const trace = sessionTrace(id);
-  const files = sessionFiles(id);
-  const jobs = sessionJobs(id);
+  const s = getSettings(uid);
+  const laps = sessionLaps(uid, id);
+  const sectors = sessionSectors(uid, id, x.layout_id);
+  const trace = sessionTrace(uid, id);
+  const files = sessionFiles(uid, id);
+  const jobs = sessionJobs(uid, id);
   const layout = x.layout_id
-    ? one<{ finish: string | null; splits: string; label: string; definition: string | null }>("SELECT finish, splits, label, definition FROM layouts WHERE id = ?", x.layout_id)
+    ? one<{ finish: string | null; splits: string; label: string; definition: string | null }>(
+        "SELECT l.finish, l.splits, l.label, l.definition FROM layouts l JOIN tracks t ON t.id = l.track_id WHERE l.id = ? AND t.user_id = ?",
+        x.layout_id,
+        uid,
+      )
     : undefined;
   const ldef = parseStoredDefinition(layout?.definition);
   const zones = ldef ? [...(ldef.start ? [ldef.start] : []), ...ldef.splits, ldef.finish] : [];
@@ -56,30 +61,30 @@ export function sessionPageData(id: string) {
   const finish = layout?.finish ? (JSON.parse(layout.finish) as [number, number]) : null;
   const splits = layout ? (JSON.parse(layout.splits) as [number, number][]) : [];
   const timed = laps.filter((l) => l.num >= 1 && l.time_s != null);
-  const pb = x.layout_id ? leaderboard(x.layout_id, 1)[0] : undefined;
+  const pb = x.layout_id ? leaderboard(uid, x.layout_id, 1)[0] : undefined;
   const hasRaw = files.some((f) => f.kind === "video" && f.received === f.size && f.size > 0);
   const series = trace && timedMode ? lapSeries(trace, laps) : [];
 
   // Personal-best lap from another session, as the default comparison reference.
   let reference: (ReturnType<typeof lapSeries>[number] & { label: string }) | undefined;
   if (timedMode && pb && pb.session_id !== id) {
-    const t = sessionTrace(pb.session_id);
-    const l = sessionLaps(pb.session_id).filter((q) => q.num === pb.num);
+    const t = sessionTrace(uid, pb.session_id);
+    const l = sessionLaps(uid, pb.session_id).filter((q) => q.num === pb.num);
     const ser = t ? lapSeries(t, l)[0] : undefined;
     if (ser) reference = { ...ser, label: `PB ${fmtDateTime(pb.started_at, s.timezone)}` };
   }
 
   // Corners are found on the fastest lap on this track (any timing setup, it is the same road), so
   // their numbers match from session to session.
-  const trackBest = x.track_id ? trackLeaderboard(x.track_id, 1)[0] : pb;
+  const trackBest = x.track_id ? trackLeaderboard(uid, x.track_id, 1)[0] : pb;
   // With a planned route, its corners are used instead, numbered like the phone's.
-  const route = timedMode && x.track_id ? getRoute(x.track_id) : null;
-  const speedMap = timedMode ? sessionLapAnalysis({ id, trace, laps, unit: x.unit, pb: trackBest, word: lapWord, timezone: s.timezone, route }) : null;
+  const route = timedMode && x.track_id ? getRoute(uid, x.track_id) : null;
+  const speedMap = timedMode ? sessionLapAnalysis({ uid, id, trace, laps, unit: x.unit, pb: trackBest, word: lapWord, timezone: s.timezone, route }) : null;
 
   // Theoretical best: this session's best sectors summed, and the layout's (every session on it).
   const sectorCount = layout ? splits.length + 1 : 0;
   const theoretical = timedMode ? theoreticalOf(sectors, sectorCount) : null;
-  const layoutTheoretical = timedMode && x.layout_id ? sectorStats(x.layout_id).theoretical : null;
+  const layoutTheoretical = timedMode && x.layout_id ? sectorStats(uid, x.layout_id).theoretical : null;
 
   return {
     x, s, laps, sectors, trace, files, jobs, layout, ldef, zones, mode, timedMode, segment, lapWord, drag, trail, dragRuns, bestDrag,
@@ -136,11 +141,14 @@ const LINE_MAX = 3000;
 /**
  * GET /api/device/sessions/:id/view: one JSON bundle with everything the session page shows
  * (docs/spec/server-api.md, "Session view"). Speeds m/s, distances metres, times seconds.
+ * `id` is the server id; every session id in the bundle is a client id (the phone's).
  */
-export function deviceSessionView(id: string) {
-  const p = sessionPageData(id);
+export function deviceSessionView(uid: number, id: string) {
+  const p = sessionPageData(uid, id);
   if (!p) return null;
   const { x, s } = p;
+  const cid = (sid: string) => clientIdOf(uid, sid) ?? sid;
+  const me = cid(id);
   const k = mpsOf(x.unit);
   const ms = (v: number | null | undefined) => (v == null ? null : r(v * k, 2));
   const point = (z: { lat: number; lon: number; radius: number; heading: number | null }) => ({ lat: z.lat, lon: z.lon, radius: z.radius, heading: z.heading });
@@ -182,7 +190,7 @@ export function deviceSessionView(id: string) {
   return {
     version: 1,
     session: {
-      id: x.id,
+      id: me,
       title: x.title,
       notes: x.notes,
       trackId: x.track_id,
@@ -208,7 +216,7 @@ export function deviceSessionView(id: string) {
     },
     settings: { units: s.units, timezone: s.timezone },
     best: x.best_lap_s,
-    pb: p.pb ? { sessionId: p.pb.session_id, lap: p.pb.num, timeS: p.pb.time_s, startedAt: p.pb.started_at, thisSession: p.pb.session_id === id } : null,
+    pb: p.pb ? { sessionId: cid(p.pb.session_id), lap: p.pb.num, timeS: p.pb.time_s, startedAt: p.pb.started_at, thisSession: p.pb.session_id === id } : null,
     theoretical: p.theoretical,
     layoutTheoretical: p.layoutTheoretical,
     sectorCount: p.sectorCount,
@@ -233,15 +241,15 @@ export function deviceSessionView(id: string) {
         ? { runs: p.dragRuns, best: p.bestDrag?.run ?? null, series: p.trace && p.dragRuns.length ? dragSeries(p.trace, p.dragRuns).map((q) => ({ run: q.run, d: q.d, v: q.v.map((v) => r(v * k, 2)) })) : [] }
         : null,
     trail: p.mode === "trail" ? { summary: p.trail, elevation: p.elevation ? { d: p.elevation.d, altFt: p.elevation.alt } : null } : null,
-    files: p.files.map((f) => ({ ...f, complete: f.received === f.size && f.size > 0, url: deviceFileUrl(id, f.kind) })),
+    files: p.files.map((f) => ({ ...f, complete: f.received === f.size && f.size > 0, url: deviceFileUrl(me, f.kind) })),
     video: {
       status: x.video_status,
-      url: renderReady ? deviceFileUrl(id, "render") : null,
+      url: renderReady ? deviceFileUrl(me, "render") : null,
       hasRaw: p.hasRaw,
       jobs: p.jobs.slice(0, 5).map((j) => ({ kind: j.kind, status: j.status, progress: j.progress, error: j.error ? j.error.slice(-400) : "" })),
     },
-    cars: listCars().map((c) => ({ id: c.id, name: c.name })),
-    tracks: listTracks().map((t) => ({ id: t.id, name: t.name })),
+    cars: listCars(uid).map((c) => ({ id: c.id, name: c.name })),
+    tracks: listTracks(uid).map((t) => ({ id: t.id, name: t.name })),
   };
 }
 
