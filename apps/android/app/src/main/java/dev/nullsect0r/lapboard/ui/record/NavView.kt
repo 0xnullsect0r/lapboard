@@ -104,6 +104,8 @@ private const val TILT_DEG = 35.0
 private const val CAMERA_H = 1.1
 /** The car sits this far down the pane. */
 internal const val CAR_Y = 0.78f
+/** …and higher in a narrow pane, where the road name sits above the stop button / status strip. */
+internal const val CAR_Y_LIFTED = 0.62f
 
 /**
  * Heading-up camera with optional perspective: world metres (x east, y north) → pane pixels.
@@ -111,11 +113,12 @@ internal const val CAR_Y = 0.78f
  */
 internal class NavCamera(
     val w: Float, val h: Float, val carX: Double, val carY: Double, headingDeg: Double, val scale: Double, tilt: Boolean,
+    carFrac: Float = CAR_Y,
 ) {
     private val hr = Math.toRadians(headingDeg)
     private val ch = cos(hr); private val sh = sin(hr)
     val cx = w / 2.0
-    val cy = h * CAR_Y.toDouble()
+    val cy = h * carFrac.toDouble()
     private val sa = if (tilt) sin(Math.toRadians(TILT_DEG)) else 0.0
     private val ca = if (tilt) cos(Math.toRadians(TILT_DEG)) else 1.0
     private val dist = h * CAMERA_H
@@ -138,8 +141,8 @@ internal class NavCamera(
 
     companion object {
         /** Px per metre so [aheadM] metres ahead of the car reach [topPx] from the top of the pane. */
-        fun scaleFor(h: Float, aheadM: Double, tilt: Boolean, topPx: Float): Double {
-            val a = h * CAR_Y - topPx
+        fun scaleFor(h: Float, aheadM: Double, tilt: Boolean, topPx: Float, carFrac: Float = CAR_Y): Double {
+            val a = h * carFrac - topPx
             if (!tilt) return a / aheadM
             val sa = sin(Math.toRadians(TILT_DEG)); val ca = cos(Math.toRadians(TILT_DEG))
             val dist = h * CAMERA_H
@@ -221,6 +224,9 @@ internal fun NavView(
             else -> "Navigation" + (progress?.next?.firstOrNull()?.let { ", next: ${TurnPhrases.banner(it.corner)}" } ?: "")
         }
     }) {
+        // the road name goes between the stop button and the status strip when there's room, else above them
+        val lift = showRoadName && maxWidth - bottomInsetStart - bottomInsetEnd < 230.dp
+        val carFrac = if (lift) CAR_Y_LIFTED else CAR_Y
         Canvas(Modifier.fillMaxSize()) {
             frame // redraw every frame
             if (background) drawNavBackground()
@@ -244,9 +250,9 @@ internal fun NavView(
             }
             // with the turn banner up, the look-ahead ends at its lower edge so the next corner shows below it
             val topPx = if (showBanner && opts.turnBanner && planned && on) size.height * 0.34f else size.height * 0.05f
-            val sTarget = NavCamera.scaleFor(size.height, NavCamera.aheadM(speed, opts.lookaheadS), opts.tilt, topPx)
+            val sTarget = NavCamera.scaleFor(size.height, NavCamera.aheadM(speed, opts.lookaheadS), opts.tilt, topPx, carFrac)
             ease.step(now, hTarget, sTarget, tx, ty)
-            val cam = NavCamera(size.width, size.height, ease.carX, ease.carY, ease.heading, ease.scale, opts.tilt)
+            val cam = NavCamera(size.width, size.height, ease.carX, ease.carY, ease.heading, ease.scale, opts.tilt, carFrac)
             val roadW = (7.0 * cam.scale).toFloat().coerceIn(1.5.dp.toPx(), 5.dp.toPx())
             val routeW = (12.0 * cam.scale).toFloat().coerceIn(7.dp.toPx(), 12.dp.toPx())
             val viewM = (size.height * 2.6 / cam.scale) // generous cull radius, metres
@@ -336,9 +342,8 @@ internal fun NavView(
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(84.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, NavColors.bg.copy(alpha = 0.8f)))))
             // between the stop button and the status strip when there's room; above them in a narrow pane
-            val lift = maxWidth - bottomInsetStart - bottomInsetEnd < 260.dp
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(start = if (lift) 0.dp else bottomInsetStart, end = if (lift) 0.dp else bottomInsetEnd, bottom = if (lift) 78.dp else 18.dp),
+                .padding(start = if (lift) 0.dp else bottomInsetStart, end = if (lift) 0.dp else bottomInsetEnd, bottom = if (lift) 70.dp else 18.dp),
                 contentAlignment = Alignment.Center) {
                 RoadName(TurnPhrases.displayRoad(road))
             }
