@@ -3,14 +3,16 @@ import { ActionButton, Field, JsonForm } from "@/components/forms";
 import { btnDanger, btnGhost, inputCls } from "@/components/styles";
 import { Back, Group, Icon, PageHead } from "@/components/ui";
 import { getSettings, one } from "@/lib/db";
+import { pageUser } from "@/lib/session";
 import { getTrackFull } from "@/lib/tracks";
 
 export default async function TrackSettings({ params }: { params: Promise<{ id: string }> }) {
+  const uid = (await pageUser()).id;
   const id = Number((await params).id);
-  const t = getTrackFull(id);
+  const t = getTrackFull(uid, id);
   if (!t) notFound();
-  const isDefault = getSettings().defaultTrackId === id;
-  const n = one<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE track_id = ?", id)!.n;
+  const isDefault = getSettings(uid).defaultTrackId === id;
+  const n = one<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE track_id = ? AND user_id = ?", id, uid)!.n;
   return (
     <>
       <PageHead eyebrow={<Back href={`/tracks/${id}`}>{t.name}</Back>} title="Track settings" />

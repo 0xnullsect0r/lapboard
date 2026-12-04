@@ -54,7 +54,7 @@ async function session(trackId: number, a: ReturnType<typeof analysis>) {
   const { startUpload, completeUpload, setReceived, storeAnalysis } = await import("@/lib/ingest");
   const { rawPath } = await import("@/lib/storage");
   const name = `Log-20261202-1916${String(seq++).padStart(2, "0")} T`;
-  const s = startUpload({ name, files: [{ name: `${name}.csv`, size: 3 }], trackId }, "web");
+  const s = startUpload(1, { name, files: [{ name: `${name}.csv`, size: 3 }], trackId }, "web");
   mkdirSync(path.dirname(rawPath(s.session, "csv")), { recursive: true });
   writeFileSync(rawPath(s.session, "csv"), "abc");
   setReceived(s.session, "csv", 3);
@@ -70,7 +70,7 @@ async function setup() {
   const { createTrack } = await import("@/lib/tracks");
   const { DefinitionInput, definitionKey } = await import("@/lib/trackdef");
   const route = await import("@/app/api/device/tracks/[id]/line/route");
-  const { token } = createDevice("Pixel");
+  const { token } = createDevice(1, "Pixel");
   const def = DefinitionInput.parse(DEF);
   const call = async (id: number | string) => {
     const r = await route.GET(get(token), ctx(id));
@@ -84,11 +84,12 @@ describe("GET /api/device/tracks/:id/line", () => {
     process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
     seq = 0;
     (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
   });
 
   it("needs a device token and 404s unknown tracks", async () => {
     const { route, createTrack, call } = await setup();
-    const { id } = createTrack({ name: "T" });
+    const { id } = createTrack(1, { name: "T" });
     expect((await route.GET(get(), ctx(id))).status).toBe(401);
     expect((await route.GET(get("nope"), ctx(id))).status).toBe(401);
     expect(await call(999)).toEqual({ status: 404, body: { error: "not found" } });
@@ -97,7 +98,7 @@ describe("GET /api/device/tracks/:id/line", () => {
 
   it("is empty for a track with no timed lap", async () => {
     const { createTrack, call } = await setup();
-    const { id } = createTrack({ name: "T" });
+    const { id } = createTrack(1, { name: "T" });
     // an untimed out lap only
     await session(id, analysis({ key: "k", laps: [{ num: 0, start_t: 0, end_t: 50, time_s: null, vmax: null }] }));
     expect(await call(id)).toEqual({
@@ -108,7 +109,7 @@ describe("GET /api/device/tracks/:id/line", () => {
 
   it("picks the fastest lap across sessions", async () => {
     const { createTrack, call } = await setup();
-    const { id } = createTrack({ name: "T" });
+    const { id } = createTrack(1, { name: "T" });
     await session(id, analysis({ key: "k", laps: [lap(1, 5, 95), lap(2, 95, 100)].map((l, i) => (i === 1 ? { ...l, time_s: null } : l)) }));
     const fast = await session(id, analysis({ key: "k", laps: [lap(1, 0, 85), lap(2, 10, 90)], startedAt: 1796300000 }));
     const { body } = await call(id);
@@ -120,7 +121,7 @@ describe("GET /api/device/tracks/:id/line", () => {
 
   it("prefers a lap on the track's current layout, else the best on any", async () => {
     const { createTrack, call, def, curKey } = await setup();
-    const { id } = createTrack({ name: "T", definition: def });
+    const { id } = createTrack(1, { name: "T", definition: def });
     const other = await session(id, analysis({ key: "old", laps: [lap(1, 0, 60)] }));
     expect((await call(id)).body).toMatchObject({ sessionId: other, lapTimeS: 60, layoutKey: "old" });
     const cur = await session(id, analysis({ key: curKey, laps: [lap(1, 0, 90)] }));
@@ -130,7 +131,7 @@ describe("GET /api/device/tracks/:id/line", () => {
   it("drops points closer than 5 m, keeping the first and last", async () => {
     const { createTrack, call } = await setup();
     const { distanceM } = await import("@/lib/trackdef");
-    const { id } = createTrack({ name: "T" });
+    const { id } = createTrack(1, { name: "T" });
     // 1.2 m/s at 4 Hz: 0.3 m between samples; lap 10 s → 50 s is 48 m
     await session(id, analysis({ key: "k", laps: [lap(1, 10, 50.1)], trace: trace(60, 1.2) }));
     const { body } = await call(id);
@@ -149,7 +150,7 @@ describe("GET /api/device/tracks/:id/line", () => {
   it("thins a long line evenly to 2000 points", async () => {
     const { createTrack, call } = await setup();
     const { decimateLine } = await import("@/lib/tracks");
-    const { id } = createTrack({ name: "T" });
+    const { id } = createTrack(1, { name: "T" });
     // 40 m/s at 4 Hz: every sample is 10 m on; a 900 s lap is 3600 samples
     await session(id, analysis({ key: "k", laps: [lap(1, 0, 900)], trace: trace(900, 40) }));
     const { body } = await call(id);
@@ -171,7 +172,7 @@ describe("GET /api/device/tracks/:id/line", () => {
 
   it("assigns sectors from the lap's sector rows", async () => {
     const { createTrack, call, def, curKey } = await setup();
-    const { id } = createTrack({ name: "T", definition: def });
+    const { id } = createTrack(1, { name: "T", definition: def });
     // 12 m/s: samples 3 m apart, so a point every 6 m = every 0.5 s. Lap 10 → 70; sector rows cover 12 → 68.
     const sec = (sector: number, a: number, b: number): Sec => ({ lap: 1, sector, start_t: a, end_t: b, time_s: b - a, complete: true });
     await session(id, analysis({ key: curKey, laps: [lap(1, 10, 70)], sectors: [sec(1, 12, 30), sec(2, 30, 50), sec(3, 50, 68)], trace: trace(80, 12) }));
@@ -189,7 +190,7 @@ describe("GET /api/device/tracks/:id/line", () => {
 
   it("assigns sectors from the definition's splits when the best lap is on another layout", async () => {
     const { createTrack, call, def } = await setup();
-    const { id } = createTrack({ name: "T", definition: def });
+    const { id } = createTrack(1, { name: "T", definition: def });
     // sector rows of the old layout don't count; 12 m/s from t = 0, a point every 6 m
     const rows: Sec[] = [{ lap: 1, sector: 2, start_t: 0, end_t: 30, time_s: 30, complete: true }];
     await session(id, analysis({ key: "old", laps: [lap(1, 0, 30)], sectors: rows, trace: trace(40, 12) }));
@@ -205,7 +206,7 @@ describe("GET /api/device/tracks/:id/line", () => {
 
   it("without a definition or sector rows every point is sector 1", async () => {
     const { createTrack, call } = await setup();
-    const { id } = createTrack({ name: "T" });
+    const { id } = createTrack(1, { name: "T" });
     await session(id, analysis({ key: "k", laps: [lap(1, 0, 30)], trace: trace(40, 10) }));
     const { body } = await call(id);
     expect(body.points.length).toBeGreaterThan(30);
@@ -214,7 +215,7 @@ describe("GET /api/device/tracks/:id/line", () => {
 
   it("sector history: complete times on the current layout, oldest first, newest 100", async () => {
     const { createTrack, call, def, curKey } = await setup();
-    const { id } = createTrack({ name: "T", definition: def });
+    const { id } = createTrack(1, { name: "T", definition: def });
     const sec = (l: number, sector: number, time: number, complete = true): Sec => ({ lap: l, sector, start_t: l * 100 + sector, end_t: l * 100 + sector + time, time_s: time, complete });
     // newer session first, to show ordering is by when it was driven
     await session(id, analysis({ key: curKey, startedAt: 1796400000, laps: [lap(1, 0, 90)], sectors: [sec(1, 1, 30.12345), sec(1, 2, 31), sec(1, 3, 29, false)] }));
@@ -236,7 +237,7 @@ describe("GET /api/device/tracks/:id/line", () => {
 
   it("sector history without a definition is the best lap's layout", async () => {
     const { createTrack, call } = await setup();
-    const { id } = createTrack({ name: "T" });
+    const { id } = createTrack(1, { name: "T" });
     const sec = (sector: number, time: number): Sec => ({ lap: 1, sector, start_t: sector * 10, end_t: sector * 10 + time, time_s: time, complete: true });
     await session(id, analysis({ key: "a", laps: [lap(1, 0, 60)], sectors: [sec(1, 21), sec(2, 22)] }));
     await session(id, analysis({ key: "b", laps: [lap(1, 0, 70)], sectors: [sec(1, 25)] }));

@@ -40,13 +40,13 @@ export function routeFail(e: unknown) {
 }
 
 /** PUT { points, roadNames?, sideRoads?, source } → { route }: shared by the cookie and device routes. */
-export async function handlePut(req: Request, id: number) {
+export async function handlePut(req: Request, uid: number, id: number) {
   const json = await readJson(req);
   if (json === undefined) return NextResponse.json({ error: "route too large" }, { status: 413 });
   const body = RouteInput.safeParse(json);
   if (!body.success) return NextResponse.json({ error: issueText(body.error) }, { status: 400 });
   try {
-    return NextResponse.json({ route: putRoute(id, body.data) });
+    return NextResponse.json({ route: putRoute(uid, id, body.data) });
   } catch (e) {
     return routeFail(e);
   }

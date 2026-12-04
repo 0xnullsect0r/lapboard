@@ -27,12 +27,14 @@ type Row = { id: number; name: string; notes: string; definition: string | null;
 
 const full = (r: Row): TrackFull => ({ id: r.id, name: r.name, notes: r.notes, definition: parseStoredDefinition(r.definition), version: r.def_version });
 
-export function getTrackFull(id: number): TrackFull | null {
-  const r = one<Row>("SELECT id, name, notes, definition, def_version FROM tracks WHERE id = ?", id);
+/** One of the user's tracks; null when missing or someone else's. */
+export function getTrackFull(uid: number, id: number): TrackFull | null {
+  if (!Number.isInteger(id)) return null;
+  const r = one<Row>("SELECT id, name, notes, definition, def_version FROM tracks WHERE id = ? AND user_id = ?", id, uid);
   return r ? full(r) : null;
 }
 
-export const allTracksFull = () => all<Row>("SELECT id, name, notes, definition, def_version FROM tracks ORDER BY name").map(full);
+export const allTracksFull = (uid: number) => all<Row>("SELECT id, name, notes, definition, def_version FROM tracks WHERE user_id = ? ORDER BY name", uid).map(full);
 
 /** Stores a definition (or clears it) and bumps the track's version. */
 function writeDefinition(id: number, def: Omit<Definition, "version" | "updatedAt"> | null): number {
@@ -42,52 +44,61 @@ function writeDefinition(id: number, def: Omit<Definition, "version" | "updatedA
   return v;
 }
 
-export function createTrack(b: { name: string; notes?: string; definition?: Omit<Definition, "version" | "updatedAt"> | null; makeDefault?: boolean }): { id: number; version: number } {
+export function createTrack(
+  uid: number,
+  b: { name: string; notes?: string; definition?: Omit<Definition, "version" | "updatedAt"> | null; makeDefault?: boolean },
+): { id: number; version: number } {
   return tx(() => {
-    if (one("SELECT 1 FROM tracks WHERE name = ?", b.name)) throw new TrackError("A track with that name already exists.", 409);
-    const id = Number(run("INSERT INTO tracks (name, notes, created_at) VALUES (?, ?, ?)", b.name, b.notes ?? "", now()).lastInsertRowid);
+    if (one("SELECT 1 FROM tracks WHERE name = ? AND user_id = ?", b.name, uid)) throw new TrackError("A track with that name already exists.", 409);
+    const id = Number(run("INSERT INTO tracks (user_id, name, notes, created_at) VALUES (?, ?, ?, ?)", uid, b.name, b.notes ?? "", now()).lastInsertRowid);
     const version = b.definition ? writeDefinition(id, b.definition) : 0;
-    if (b.makeDefault || getSettings().defaultTrackId == null) setSettings({ defaultTrackId: id });
+    if (b.makeDefault || getSettings(uid).defaultTrackId == null) setSettings(uid, { defaultTrackId: id });
     return { id, version };
   });
 }
 
 export function updateTrack(
+  uid: number,
   id: number,
   b: { name?: string; notes?: string; makeDefault?: boolean; definition?: Omit<Definition, "version" | "updatedAt"> | null },
 ): { version: number } {
   return tx(() => {
-    const t = getTrackFull(id);
+    const t = getTrackFull(uid, id);
     if (!t) throw new TrackError("not found", 404);
     if (b.name !== undefined && b.name !== t.name) {
-      if (one("SELECT 1 FROM tracks WHERE name = ? AND id != ?", b.name, id)) throw new TrackError("Another track already has that name.", 409);
+      if (one("SELECT 1 FROM tracks WHERE name = ? AND id != ? AND user_id = ?", b.name, id, uid)) throw new TrackError("Another track already has that name.", 409);
       run("UPDATE tracks SET name = ? WHERE id = ?", b.name, id);
     }
     if (b.notes !== undefined) run("UPDATE tracks SET notes = ? WHERE id = ?", b.notes, id);
-    if (b.makeDefault) setSettings({ defaultTrackId: id });
+    if (b.makeDefault) setSettings(uid, { defaultTrackId: id });
     const version = b.definition !== undefined ? writeDefinition(id, b.definition) : t.version;
     return { version };
   });
 }
 
-export function deleteTrack(id: number) {
+export function deleteTrack(uid: number, id: number) {
   return tx(() => {
-    if (!one("SELECT 1 FROM tracks WHERE id = ?", id)) throw new TrackError("not found", 404);
+    if (!getTrackFull(uid, id)) throw new TrackError("not found", 404);
     const n = one<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE track_id = ?", id)!.n;
     if (n) throw new TrackError(`Move or delete its ${n} ${n === 1 ? "session" : "sessions"} first.`, 409);
     run("DELETE FROM tracks WHERE id = ?", id);
-    const s = getSettings();
+    const s = getSettings(uid);
     if (s.defaultTrackId === id) {
-      const next = one<{ id: number }>("SELECT id FROM tracks ORDER BY id LIMIT 1");
-      setSettings({ defaultTrackId: next?.id ?? null });
+      const next = one<{ id: number }>("SELECT id FROM tracks WHERE user_id = ? ORDER BY id LIMIT 1", uid);
+      setSettings(uid, { defaultTrackId: next?.id ?? null });
     }
   });
 }
 
 /** Device sync: replaces the definition unless the app edited an older copy. */
-export function putDeviceDefinition(id: number, def: Omit<Definition, "version" | "updatedAt">, baseVersion: number): { ok: true; version: number } | { ok: false; track: TrackFull } {
+export function putDeviceDefinition(
+  uid: number,
+  id: number,
+  def: Omit<Definition, "version" | "updatedAt">,
+  baseVersion: number,
+): { ok: true; version: number } | { ok: false; track: TrackFull } {
   return tx(() => {
-    const t = getTrackFull(id);
+    const t = getTrackFull(uid, id);
     if (!t) throw new TrackError("not found", 404);
     if (t.version !== baseVersion) return { ok: false as const, track: t };
     return { ok: true as const, version: writeDefinition(id, def) };
@@ -102,9 +113,9 @@ const hasRawVideo = (sid: string) => {
 };
 
 /** Queues analysis for every session on the track; `render` also re-renders those whose original video is still here. */
-export function retimeTrack(id: number, render: boolean): { queued: number; renders: number } {
+export function retimeTrack(uid: number, id: number, render: boolean): { queued: number; renders: number } {
   return tx(() => {
-    const ids = all<{ id: string }>("SELECT id FROM sessions WHERE track_id = ? AND status != 'uploading'", id).map((r) => r.id);
+    const ids = all<{ id: string }>("SELECT id FROM sessions WHERE track_id = ? AND user_id = ? AND status != 'uploading'", id, uid).map((r) => r.id);
     let renders = 0;
     for (const sid of ids) {
       const r = render && hasRawVideo(sid);
@@ -117,16 +128,17 @@ export function retimeTrack(id: number, render: boolean): { queued: number; rend
 }
 
 /** Sessions on a track whose original video is still on the server (for the re-render estimate). */
-export function retimeInfo(id: number) {
-  const rows = all<{ id: string; duration_s: number | null }>("SELECT id, duration_s FROM sessions WHERE track_id = ?", id);
+export function retimeInfo(uid: number, id: number) {
+  const rows = all<{ id: string; duration_s: number | null }>("SELECT id, duration_s FROM sessions WHERE track_id = ? AND user_id = ?", id, uid);
   const withVideo = rows.filter((r) => hasRawVideo(r.id));
   return { sessions: rows.length, withVideo: withVideo.length, videoSeconds: withVideo.reduce((a, r) => a + (r.duration_s ?? 0), 0) };
 }
 
 /** Re-assigns a session's track (null = no track) and re-times it. */
-export function setSessionTrack(sid: string, trackId: number | null) {
+export function setSessionTrack(uid: number, sid: string, trackId: number | null) {
   tx(() => {
-    run("UPDATE sessions SET track_id = ?, track_set = 1, status = 'analyzing', updated_at = ? WHERE id = ?", trackId, now(), sid);
+    if (trackId != null && !getTrackFull(uid, trackId)) throw new TrackError("No such track.", 400);
+    if (Number(run("UPDATE sessions SET track_id = ?, track_set = 1, status = 'analyzing', updated_at = ? WHERE id = ? AND user_id = ?", trackId, now(), sid, uid).changes) !== 1) return;
     enqueue("analyze", sid, "queued", undefined, true);
   });
 }
@@ -141,11 +153,12 @@ interface TraceData {
 }
 
 /** Driven lines of the newest sessions on a track; the newest keeps full rate plus time and speed for the preview. */
-export function referenceLines(trackId: number, n = 5): RefLine[] {
+export function referenceLines(uid: number, trackId: number, n = 5): RefLine[] {
   const rows = all<{ id: string; started_at: number | null; unit: string; data: string }>(
     `SELECT s.id, s.started_at, s.unit, tr.data FROM sessions s JOIN traces tr ON tr.session_id = s.id
-     WHERE s.track_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`,
+     WHERE s.track_id = ? AND s.user_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`,
     trackId,
+    uid,
     Math.max(1, Math.min(10, n)),
   );
   return rows.map((r, k) => {
@@ -249,8 +262,8 @@ export function sectorsFromSplits(pts: [number, number][], splits: { lat: number
  * the history of complete sector times on the layout the app times against.
  * null when the track doesn't exist.
  */
-export function trackLine(trackId: number): TrackLine | null {
-  const track = getTrackFull(trackId);
+export function trackLine(uid: number, trackId: number): TrackLine | null {
+  const track = getTrackFull(uid, trackId);
   if (!track) return null;
   const curKey = track.definition ? definitionKey(track.definition) : null;
   type Best = { session_id: string; num: number; time_s: number; start_t: number; end_t: number; layout_key: string | null };
@@ -258,10 +271,10 @@ export function trackLine(trackId: number): TrackLine | null {
     one<Best>(
       `SELECT l.session_id, l.num, l.time_s, l.start_t, l.end_t, ly.key AS layout_key
        FROM laps l JOIN sessions s ON s.id = l.session_id LEFT JOIN layouts ly ON ly.id = s.layout_id
-       WHERE s.track_id = ? AND l.num >= 1 AND l.time_s IS NOT NULL AND l.end_t IS NOT NULL
+       WHERE s.track_id = ? AND s.user_id = ? AND l.num >= 1 AND l.time_s IS NOT NULL AND l.end_t IS NOT NULL
          AND EXISTS (SELECT 1 FROM traces tr WHERE tr.session_id = s.id) ${key != null ? "AND ly.key = ?" : ""}
        ORDER BY l.time_s, COALESCE(s.started_at, s.created_at), l.session_id, l.num LIMIT 1`,
-      ...(key != null ? [trackId, key] : [trackId]),
+      ...(key != null ? [trackId, uid, key] : [trackId, uid]),
     );
   const best = (curKey != null ? bestOn(curKey) : undefined) ?? bestOn(null);
   if (!best) return { trackId, sessionId: null, lap: null, lapTimeS: null, layoutKey: null, points: [], t: [], sectorHistory: {} };
@@ -297,9 +310,10 @@ export function trackLine(trackId: number): TrackLine | null {
   if (histKey != null) {
     const hist = all<{ sector: number; time_s: number }>(
       `SELECT x.sector, x.time_s FROM sectors x JOIN sessions s ON s.id = x.session_id JOIN layouts ly ON ly.id = s.layout_id
-       WHERE s.track_id = ? AND ly.key = ? AND x.complete = 1
+       WHERE s.track_id = ? AND s.user_id = ? AND ly.key = ? AND x.complete = 1
        ORDER BY COALESCE(s.started_at, s.created_at), s.id, x.lap`,
       trackId,
+      uid,
       histKey,
     );
     for (const h of hist) (sectorHistory[String(h.sector)] ??= []).push(+h.time_s.toFixed(3));
@@ -351,8 +365,8 @@ export function csvHeaderPoints(path: string): { finish: TimingPointT; splits: T
 }
 
 /** TrackAddict's points from the newest session on the track that has them. */
-export function suggestPoints(trackId: number) {
-  const rows = all<{ id: string }>("SELECT id FROM sessions WHERE track_id = ? ORDER BY COALESCE(started_at, created_at) DESC LIMIT 10", trackId);
+export function suggestPoints(uid: number, trackId: number) {
+  const rows = all<{ id: string }>("SELECT id FROM sessions WHERE track_id = ? AND user_id = ? ORDER BY COALESCE(started_at, created_at) DESC LIMIT 10", trackId, uid);
   for (const r of rows) {
     const p = csvHeaderPoints(rawPath(r.id, "csv"));
     if (p) return { ...p, sessionId: r.id };
@@ -362,33 +376,38 @@ export function suggestPoints(trackId: number) {
 
 /* ---------------------------------------------------------------- which track a session is timed against */
 
-/** For a worker claim: the session's track, else (unless the owner chose "none") the track named like the recording. */
+/**
+ * For a worker claim (no user in the request: the session's owner decides):
+ * the session's track, else (unless the owner chose "none") the owner's track
+ * named like the recording.
+ */
 export function claimTrack(sid: string): { id: number; name: string; definition: Definition | null } | null {
-  const s = one<{ track_id: number | null; track_set: number }>("SELECT track_id, track_set FROM sessions WHERE id = ?", sid);
+  const s = one<{ track_id: number | null; track_set: number; user_id: number }>("SELECT track_id, track_set, user_id FROM sessions WHERE id = ?", sid);
   if (!s) return null;
   let id = s.track_id;
-  if (id == null && !s.track_set) id = nameMatch(sid)?.id ?? null;
+  if (id == null && !s.track_set) id = nameMatch(s.user_id, sid)?.id ?? null;
   if (id == null) return null;
-  const t = getTrackFull(id);
+  const t = getTrackFull(s.user_id, id);
   return t ? { id: t.id, name: t.name, definition: t.definition } : null;
 }
 
-/** The existing track whose name TrackAddict put in the recording's name. */
-export function nameMatch(sid: string): { id: number } | null {
+/** The user's existing track whose name TrackAddict put in the recording's name. */
+export function nameMatch(uid: number, sid: string): { id: number } | null {
   const f = one<{ name: string }>("SELECT name FROM files WHERE session_id = ? AND kind = 'csv'", sid);
-  const track = parseName(f?.name ?? sid).track;
-  return track ? (one<{ id: number }>("SELECT id FROM tracks WHERE name = ?", track) ?? null) : null;
+  const cid = one<{ client_id: string | null }>("SELECT client_id FROM sessions WHERE id = ?", sid)?.client_id ?? sid;
+  const track = parseName(f?.name ?? cid).track;
+  return track ? (one<{ id: number }>("SELECT id FROM tracks WHERE name = ? AND user_id = ?", track, uid) ?? null) : null;
 }
 
 export const PROXIMITY_M = 150;
 
 /** A defined track whose finish point the driven line passes within PROXIMITY_M of. */
-export function proximityTrack(trace: { lat?: unknown; lon?: unknown }): { id: number; name: string; definition: Definition } | null {
+export function proximityTrack(uid: number, trace: { lat?: unknown; lon?: unknown }): { id: number; name: string; definition: Definition } | null {
   const lat = Array.isArray(trace.lat) ? (trace.lat as number[]) : [];
   const lon = Array.isArray(trace.lon) ? (trace.lon as number[]) : [];
   if (!lat.length || lat.length !== lon.length) return null;
   let best: { id: number; name: string; definition: Definition; d: number } | null = null;
-  for (const t of allTracksFull()) {
+  for (const t of allTracksFull(uid)) {
     const f = t.definition?.finish;
     if (!f) continue;
     for (let i = 0; i < lat.length; i++) {

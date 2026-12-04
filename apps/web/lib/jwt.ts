@@ -1,47 +1,47 @@
 import { SignJWT, jwtVerify } from "jose";
+import { subKey } from "@/lib/secret";
 
-/** Session cookie + JWT, as in fleetboard: HS256, issuer/audience pinned, 7 days. */
+/** Session cookie + JWT: HS256, issuer/audience pinned, 7 days. */
 export const SESSION_COOKIE = "lb_session";
 export const JWT_ISSUER = "lapboard";
 export const JWT_AUDIENCE = "lapboard-ui";
 export const SESSION_TTL_SEC = 7 * 24 * 3600;
 
 export interface SessionClaims {
-  /** Account email. */
-  sub: string;
-  /** must_change: the default credential is still active. */
-  mc: boolean;
-  /** Credential epoch: bumped on every password change, so older cookies stop working. */
+  /** User id (also the JWT `sub`, as a string). */
+  uid: number;
+  /** Admin role when the cookie was issued. Admin routes re-check the role in the database. */
+  adm: boolean;
+  /** The user's credential epoch: bumped on password change, reset, 2FA change, sign out everywhere. */
   ep: number;
 }
 
-function secret(): Uint8Array {
-  const s = process.env.JWT_SECRET;
-  if (!s || s.length < 32) throw new Error("JWT_SECRET must be set (at least 32 characters)");
-  return new TextEncoder().encode(s);
-}
+const key = () => subKey("lapboard:jwt");
 
-export async function signSession(email: string, mustChange: boolean, epoch: number): Promise<string> {
-  return new SignJWT({ mc: mustChange, ep: epoch })
+export async function signSession(c: SessionClaims): Promise<string> {
+  return new SignJWT({ uid: c.uid, adm: c.adm, ep: c.ep })
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject(email)
+    .setSubject(String(c.uid))
     .setIssuer(JWT_ISSUER)
     .setAudience(JWT_AUDIENCE)
     .setIssuedAt()
     .setExpirationTime(`${SESSION_TTL_SEC}s`)
-    .sign(secret());
+    .sign(key());
 }
 
+/** The claims of a valid cookie, or null. Cookies from before accounts (no uid) are not valid. */
 export async function verifySession(token: string | undefined): Promise<SessionClaims | null> {
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secret(), {
+    const { payload } = await jwtVerify(token, key(), {
       algorithms: ["HS256"],
       issuer: JWT_ISSUER,
       audience: JWT_AUDIENCE,
     });
-    if (typeof payload.sub !== "string") return null;
-    return { sub: payload.sub, mc: payload.mc === true, ep: typeof payload.ep === "number" ? payload.ep : 0 };
+    const uid = payload.uid;
+    if (typeof uid !== "number" || !Number.isInteger(uid) || uid < 1 || payload.sub !== String(uid)) return null;
+    if (typeof payload.ep !== "number") return null;
+    return { uid, adm: payload.adm === true, ep: payload.ep };
   } catch {
     return null;
   }
@@ -52,10 +52,10 @@ export const sessionCookie = (value: string, maxAge = SESSION_TTL_SEC) => ({
   value,
   httpOnly: true,
   secure: process.env.COOKIE_SECURE !== "false",
-  // Lax rather than fleetboard's Strict: the phone's share sheet and links
-  // from the Lapboard app open pages here from outside the site, and Strict
-  // would drop the cookie on those. Every state-changing route is POST with a
-  // JSON body or a same-origin check, which Lax never sends cross-site.
+  // Lax: the phone's share sheet and links from the Lapboard app open pages here
+  // from outside the site, and Strict would drop the cookie on those. Every
+  // state-changing route is POST with a JSON body or a same-origin check, which
+  // Lax never sends cross-site.
   sameSite: "lax" as const,
   path: "/",
   maxAge,

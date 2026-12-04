@@ -46,14 +46,14 @@ interface Row {
   last_at: number | null;
 }
 
-/** Every session still uploading (or just that one), newest first. */
-export function activeUploads(sessionId?: string): UploadProgress[] {
+/** Every one of the user's sessions still uploading (or just that one), newest first. */
+export function activeUploads(uid: number, sessionId?: string): UploadProgress[] {
   const rows = all<Row>(
     `SELECT f.session_id, s.title, f.kind, f.name, f.size, f.received, COALESCE(f.updated_at, f.created_at) AS last_at
      FROM files f JOIN sessions s ON s.id = f.session_id
-     WHERE s.status = 'uploading' AND f.kind != 'render' ${sessionId ? "AND s.id = ?" : ""}
+     WHERE s.user_id = ? AND s.status = 'uploading' AND f.kind != 'render' ${sessionId ? "AND s.id = ?" : ""}
      ORDER BY s.created_at DESC, s.id`,
-    ...(sessionId ? [sessionId] : []),
+    ...(sessionId ? [uid, sessionId] : [uid]),
   );
   const by = new Map<string, Row[]>();
   for (const r of rows) by.set(r.session_id, [...(by.get(r.session_id) ?? []), r]);
@@ -69,6 +69,6 @@ export function activeUploads(sessionId?: string): UploadProgress[] {
 }
 
 /** The JSON for GET /api/uploads. */
-export function uploadsBody(sessionId?: string): UploadsBody {
-  return { now: now(), autoRender: getSettings().autoRender, uploads: activeUploads(sessionId) };
+export function uploadsBody(uid: number, sessionId?: string): UploadsBody {
+  return { now: now(), autoRender: getSettings(uid).autoRender, uploads: activeUploads(uid, sessionId) };
 }

@@ -13,7 +13,11 @@ export interface Track {
 }
 
 export interface SessionRow {
+  /** Server id (the website's URLs). */
   id: string;
+  /** The phone's / file's id (device APIs). */
+  client_id: string | null;
+  user_id: number;
   title: string;
   track_id: number | null;
   track: string | null;
@@ -44,20 +48,25 @@ const TIMED = "s.mode IN ('circuit','segment')";
 const SESSION_SELECT = `SELECT s.*, t.name AS track, c.name AS car FROM sessions s
   LEFT JOIN tracks t ON t.id = s.track_id LEFT JOIN cars c ON c.id = s.car_id`;
 
-export const listTracks = () =>
+/**
+ * Every function here takes the user's id first and only ever reads that
+ * user's rows (docs/spec/accounts.md, "Authorisation rule"): sessions and
+ * tracks by their user_id, everything else through its session or track.
+ */
+export const listTracks = (uid: number) =>
   all<Track>(`SELECT t.id, t.name, t.notes, COUNT(s.id) AS sessions, MIN(CASE WHEN ${TIMED} THEN s.best_lap_s END) AS best_lap_s, MAX(s.started_at) AS last_at
-              FROM tracks t LEFT JOIN sessions s ON s.track_id = t.id GROUP BY t.id ORDER BY last_at DESC NULLS LAST, t.name`);
+              FROM tracks t LEFT JOIN sessions s ON s.track_id = t.id AND s.user_id = t.user_id WHERE t.user_id = ? GROUP BY t.id ORDER BY last_at DESC NULLS LAST, t.name`, uid);
 
-export function listSessions(trackId?: number, limit = 200) {
+export function listSessions(uid: number, trackId?: number, limit = 200) {
   return trackId
-    ? all<SessionRow>(`${SESSION_SELECT} WHERE s.track_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, trackId, limit)
-    : all<SessionRow>(`${SESSION_SELECT} ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, limit);
+    ? all<SessionRow>(`${SESSION_SELECT} WHERE s.user_id = ? AND s.track_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, uid, trackId, limit)
+    : all<SessionRow>(`${SESSION_SELECT} WHERE s.user_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, uid, limit);
 }
 
 /** The Sessions page: filter by track, search title and notes, newest or fastest first. */
-export function searchSessions(o: { trackId?: number; q?: string; sort?: "newest" | "fastest"; limit: number }): { rows: SessionRow[]; total: number } {
-  const where: string[] = [];
-  const p: (string | number)[] = [];
+export function searchSessions(uid: number, o: { trackId?: number; q?: string; sort?: "newest" | "fastest"; limit: number }): { rows: SessionRow[]; total: number } {
+  const where: string[] = ["s.user_id = ?"];
+  const p: (string | number)[] = [uid];
   if (o.trackId) {
     where.push("s.track_id = ?");
     p.push(o.trackId);
@@ -68,13 +77,13 @@ export function searchSessions(o: { trackId?: number; q?: string; sort?: "newest
     const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     p.push(like, like);
   }
-  const w = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const w = `WHERE ${where.join(" AND ")}`;
   const order = o.sort === "fastest" ? "s.best_lap_s IS NULL, s.best_lap_s" : "COALESCE(s.started_at, s.created_at) DESC";
   const total = one<{ n: number }>(`SELECT COUNT(*) AS n FROM sessions s ${w}`, ...p)!.n;
   return { rows: all<SessionRow>(`${SESSION_SELECT} ${w} ORDER BY ${order} LIMIT ?`, ...p, o.limit), total };
 }
 
-export const getSessionRow =(id: string) => one<SessionRow>(`${SESSION_SELECT} WHERE s.id = ?`, id);
+export const getSessionRow = (uid: number, id: string) => one<SessionRow>(`${SESSION_SELECT} WHERE s.id = ? AND s.user_id = ?`, id, uid);
 
 export interface Lap {
   num: number;
@@ -93,21 +102,30 @@ export interface Sector {
   color: SectorColor;
 }
 
-export function sessionLaps(id: string) {
-  return all<Lap>("SELECT num, time_s, start_t, end_t, vmax FROM laps WHERE session_id = ? ORDER BY num", id);
-}
-
-export function layoutSectorRows(layoutId: number) {
-  return all<SectorRow>(
-    `SELECT x.session_id, s.started_at, x.lap, x.sector, x.time_s, x.complete FROM sectors x
-     JOIN sessions s ON s.id = x.session_id WHERE s.layout_id = ? AND ${TIMED}`,
-    layoutId,
+export function sessionLaps(uid: number, id: string) {
+  return all<Lap>(
+    "SELECT l.num, l.time_s, l.start_t, l.end_t, l.vmax FROM laps l JOIN sessions s ON s.id = l.session_id WHERE l.session_id = ? AND s.user_id = ? ORDER BY l.num",
+    id,
+    uid,
   );
 }
 
-export function sessionSectors(id: string, layoutId: number | null): Sector[] {
-  const own = all<Omit<Sector, "color">>("SELECT lap, sector, time_s, start_t, end_t, complete FROM sectors WHERE session_id = ? ORDER BY lap, sector", id);
-  const colors = layoutId ? colorSession(id, layoutSectorRows(layoutId), getSettings().sectorMargin) : new Map();
+export function layoutSectorRows(uid: number, layoutId: number) {
+  return all<SectorRow>(
+    `SELECT x.session_id, s.started_at, x.lap, x.sector, x.time_s, x.complete FROM sectors x
+     JOIN sessions s ON s.id = x.session_id WHERE s.layout_id = ? AND s.user_id = ? AND ${TIMED}`,
+    layoutId,
+    uid,
+  );
+}
+
+export function sessionSectors(uid: number, id: string, layoutId: number | null): Sector[] {
+  const own = all<Omit<Sector, "color">>(
+    "SELECT x.lap, x.sector, x.time_s, x.start_t, x.end_t, x.complete FROM sectors x JOIN sessions s ON s.id = x.session_id WHERE x.session_id = ? AND s.user_id = ? ORDER BY x.lap, x.sector",
+    id,
+    uid,
+  );
+  const colors = layoutId ? colorSession(id, layoutSectorRows(uid, layoutId), getSettings(uid).sectorMargin) : new Map();
   return own.map((x) => ({ ...x, color: colors.get(`${x.lap}:${x.sector}`) ?? "grey" }));
 }
 
@@ -120,8 +138,9 @@ export interface Layout {
   splits: string;
   definition: string | null;
 }
-export const trackLayouts = (trackId: number) => all<Layout>("SELECT * FROM layouts WHERE track_id = ? ORDER BY id", trackId);
-export const getTrack = (id: number) => one<{ id: number; name: string; notes: string }>("SELECT id, name, notes FROM tracks WHERE id = ?", id);
+export const trackLayouts = (uid: number, trackId: number) =>
+  all<Layout>("SELECT l.* FROM layouts l JOIN tracks t ON t.id = l.track_id WHERE l.track_id = ? AND t.user_id = ? ORDER BY l.id", trackId, uid);
+export const getTrack = (uid: number, id: number) => one<{ id: number; name: string; notes: string }>("SELECT id, name, notes FROM tracks WHERE id = ? AND user_id = ?", id, uid);
 
 export interface LeaderLap {
   session_id: string;
@@ -134,12 +153,13 @@ export interface LeaderLap {
 }
 
 /** Fastest complete laps on a layout. */
-export const leaderboard = (layoutId: number, limit = 15) =>
+export const leaderboard = (uid: number, layoutId: number, limit = 15) =>
   all<LeaderLap>(
     `SELECT l.session_id, s.layout_id, s.title, l.num, l.time_s, s.started_at, c.name AS car FROM laps l
      JOIN sessions s ON s.id = l.session_id LEFT JOIN cars c ON c.id = s.car_id
-     WHERE s.layout_id = ? AND ${TIMED} AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
+     WHERE s.layout_id = ? AND s.user_id = ? AND ${TIMED} AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
     layoutId,
+    uid,
     limit,
   );
 
@@ -152,32 +172,35 @@ export interface SectorStat {
 }
 
 /** Fastest complete laps on a track, across every timing layout it has had. */
-export const trackLeaderboard = (trackId: number, limit = 15) =>
+export const trackLeaderboard = (uid: number, trackId: number, limit = 15) =>
   all<LeaderLap>(
     `SELECT l.session_id, s.layout_id, s.title, l.num, l.time_s, s.started_at, c.name AS car FROM laps l
      JOIN sessions s ON s.id = l.session_id LEFT JOIN cars c ON c.id = s.car_id
-     WHERE s.track_id = ? AND ${TIMED} AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
+     WHERE s.track_id = ? AND s.user_id = ? AND ${TIMED} AND l.num >= 1 AND l.time_s IS NOT NULL ORDER BY l.time_s LIMIT ?`,
     trackId,
+    uid,
     limit,
   );
 
 /** Best lap of each session on a track, oldest first. */
-export const trackLapTrend = (trackId: number) =>
+export const trackLapTrend = (uid: number, trackId: number) =>
   all<{ session_id: string; started_at: number; best: number; laps: number }>(
     `SELECT s.id AS session_id, s.started_at, MIN(l.time_s) AS best, COUNT(l.num) AS laps FROM sessions s
      JOIN laps l ON l.session_id = s.id AND l.num >= 1 AND l.time_s IS NOT NULL
-     WHERE s.track_id = ? AND ${TIMED} AND s.started_at IS NOT NULL GROUP BY s.id ORDER BY s.started_at`,
+     WHERE s.track_id = ? AND s.user_id = ? AND ${TIMED} AND s.started_at IS NOT NULL GROUP BY s.id ORDER BY s.started_at`,
     trackId,
+    uid,
   );
 
 /** Best and usual time per sector, and the theoretical best lap (sum of best sectors). */
-export function sectorStats(layoutId: number): { stats: SectorStat[]; theoretical: number | null; sectors: number } {
+export function sectorStats(uid: number, layoutId: number): { stats: SectorStat[]; theoretical: number | null; sectors: number } {
   const rows = all<{ sector: number; time_s: number; session_id: string }>(
     `SELECT x.sector, x.time_s, x.session_id FROM sectors x JOIN sessions s ON s.id = x.session_id
-     WHERE s.layout_id = ? AND ${TIMED} AND x.complete = 1 AND x.lap >= 1`,
+     WHERE s.layout_id = ? AND s.user_id = ? AND ${TIMED} AND x.complete = 1 AND x.lap >= 1`,
     layoutId,
+    uid,
   );
-  const layout = one<{ splits: string }>("SELECT splits FROM layouts WHERE id = ?", layoutId);
+  const layout = one<{ splits: string }>("SELECT l.splits FROM layouts l JOIN tracks t ON t.id = l.track_id WHERE l.id = ? AND t.user_id = ?", layoutId, uid);
   const n = layout ? (JSON.parse(layout.splits) as unknown[]).length + 1 : 0;
   const by = new Map<number, { t: number; s: string }[]>();
   for (const r of rows) by.set(r.sector, [...(by.get(r.sector) ?? []), { t: r.time_s, s: r.session_id }]);
@@ -198,12 +221,13 @@ export function sectorStats(layoutId: number): { stats: SectorStat[]; theoretica
 }
 
 /** Best lap of each session on a layout, oldest first, for the progress chart. */
-export const lapTrend = (layoutId: number) =>
+export const lapTrend = (uid: number, layoutId: number) =>
   all<{ session_id: string; started_at: number; best: number; laps: number }>(
     `SELECT s.id AS session_id, s.started_at, MIN(l.time_s) AS best, COUNT(l.num) AS laps FROM sessions s
      JOIN laps l ON l.session_id = s.id AND l.num >= 1 AND l.time_s IS NOT NULL
-     WHERE s.layout_id = ? AND ${TIMED} AND s.started_at IS NOT NULL GROUP BY s.id ORDER BY s.started_at`,
+     WHERE s.layout_id = ? AND s.user_id = ? AND ${TIMED} AND s.started_at IS NOT NULL GROUP BY s.id ORDER BY s.started_at`,
     layoutId,
+    uid,
   );
 
 export interface Trace {
@@ -220,26 +244,30 @@ export interface Trace {
   roll?: number[];
 }
 
-export function sessionTrace(id: string): Trace | null {
-  const r = one<{ data: string }>("SELECT data FROM traces WHERE session_id = ?", id);
+export function sessionTrace(uid: number, id: string): Trace | null {
+  const r = one<{ data: string }>("SELECT tr.data FROM traces tr JOIN sessions s ON s.id = tr.session_id WHERE tr.session_id = ? AND s.user_id = ?", id, uid);
   return r ? (JSON.parse(r.data) as Trace) : null;
 }
 
 /** A layout's reference shape: the trace of its fastest lap. */
-export function layoutShape(layoutId: number): { trace: Trace; start: number; end: number } | null {
-  const best = leaderboard(layoutId, 1)[0];
+export function layoutShape(uid: number, layoutId: number): { trace: Trace; start: number; end: number } | null {
+  const best = leaderboard(uid, layoutId, 1)[0];
   if (!best) return null;
-  const lap = one<Lap>("SELECT num, time_s, start_t, end_t, vmax FROM laps WHERE session_id = ? AND num = ?", best.session_id, best.num);
-  const trace = sessionTrace(best.session_id);
+  const lap = sessionLaps(uid, best.session_id).find((l) => l.num === best.num);
+  const trace = sessionTrace(uid, best.session_id);
   if (!lap || !trace || lap.end_t == null) return null;
   return { trace, start: lap.start_t, end: lap.end_t };
 }
 
-export function sessionFiles(id: string) {
-  return all<{ kind: string; name: string; size: number; received: number }>("SELECT kind, name, size, received FROM files WHERE session_id = ?", id);
+export function sessionFiles(uid: number, id: string) {
+  return all<{ kind: string; name: string; size: number; received: number }>(
+    "SELECT f.kind, f.name, f.size, f.received FROM files f JOIN sessions s ON s.id = f.session_id WHERE f.session_id = ? AND s.user_id = ?",
+    id,
+    uid,
+  );
 }
 
-export const listCars = () => all<{ id: number; name: string; notes: string }>("SELECT id, name, notes FROM cars ORDER BY name");
+export const listCars = (uid: number) => all<{ id: number; name: string; notes: string }>("SELECT id, name, notes FROM cars WHERE user_id = ? ORDER BY name", uid);
 
 /* ---------------------------------------------------------------- drag */
 
@@ -254,10 +282,11 @@ export interface DragBest {
 }
 
 /** Best 60 ft, 1/8, 1/4 and 0-60 mph of all time, over every analysed drag session. */
-export function dragBests(): { sessions: number; runs: number; best: Partial<Record<DragBestKey, DragBest>> } {
+export function dragBests(uid: number): { sessions: number; runs: number; best: Partial<Record<DragBestKey, DragBest>> } {
   const rows = all<{ id: string; meta: string; started_at: number | null; created_at: number; car: string | null }>(
     `SELECT s.id, s.meta, s.started_at, s.created_at, c.name AS car FROM sessions s LEFT JOIN cars c ON c.id = s.car_id
-     WHERE s.mode = 'drag' AND s.status = 'ready'`,
+     WHERE s.user_id = ? AND s.mode = 'drag' AND s.status = 'ready'`,
+    uid,
   );
   const best: Partial<Record<DragBestKey, DragBest>> = {};
   let runs = 0;

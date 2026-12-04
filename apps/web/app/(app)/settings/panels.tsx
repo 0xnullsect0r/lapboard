@@ -19,7 +19,7 @@ export function AccountForm({ email }: { email: string }) {
       }}
     >
       <Field label="Email">
-        <input name="newEmail" type="email" autoComplete="username" defaultValue={email} className={inputCls} />
+        <input name="newEmail" type="email" autoComplete="username" defaultValue={email} readOnly className={inputCls} />
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="New password" hint="At least 10 characters.">
@@ -33,7 +33,7 @@ export function AccountForm({ email }: { email: string }) {
         <input name="currentPassword" type="password" autoComplete="current-password" className={inputCls} />
       </Field>
       <div className="flex items-center gap-4 pt-1">
-        <button className={btnCls}>Update account</button>
+        <button className={btnCls}>Change password</button>
         {msg && (
           <span role={msg.err ? "alert" : "status"} className={`text-[13px] ${msg.err ? "text-crit" : "text-ok"}`}>
             {msg.t}
@@ -51,9 +51,10 @@ interface Device {
   last_seen: number | null;
 }
 
-export function DevicesPanel({ initial }: { initial: Device[] }) {
+export function DevicesPanel({ initial, verified = true }: { initial: Device[]; verified?: boolean }) {
   const [devices, setDevices] = useState(initial);
   const [code, setCode] = useState<{ code: string; expiresAt: number; name: string } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [name, setName] = useState("Pixel");
   const ago = (t: number | null) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never");
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -95,14 +96,23 @@ export function DevicesPanel({ initial }: { initial: Device[] }) {
         </div>
         <button
           className={btnGhost}
+          disabled={!verified}
           onClick={async () => {
+            setErr(null);
             const { ok, data } = await postJson("/api/devices", { name });
             if (ok) setCode({ code: String(data.code), expiresAt: Number(data.expiresAt), name });
+            else setErr(String(data.error ?? "Couldn't make a code."));
           }}
         >
           Pair a phone
         </button>
       </div>
+      {!verified && <p className="text-[13px] text-muted">Confirm your email address first: pairing a phone needs it.</p>}
+      {err && (
+        <p role="alert" className="text-[13px] text-crit">
+          {err}
+        </p>
+      )}
       {code && (
         <div className="grid gap-3 rounded-md border border-accent/50 bg-accent-soft p-4" role="status">
           <div className="text-[13px] font-medium">Pairing code for {code.name}</div>

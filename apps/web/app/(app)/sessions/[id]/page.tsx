@@ -22,20 +22,22 @@ import { channelConfigs } from "@/lib/ingest";
 import { isSafeId } from "@/lib/names";
 import { sessionPageData } from "@/lib/session-view";
 import { fmtDelta, fmtLap } from "@/lib/sectors";
+import { pageUser } from "@/lib/session";
 import { uploadsBody } from "@/lib/upload-status";
 import { SessionMeta } from "./SessionMeta";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
+  const uid = (await pageUser()).id;
   const id = decodeURIComponent((await params).id);
   if (!isSafeId(id)) notFound();
-  const data = sessionPageData(id);
+  const data = sessionPageData(uid, id);
   if (!data) notFound();
   const { x, s, laps, sectors, trace, files, jobs, zones, mode, timedMode, segment, lapWord, trail, dragRuns, bestDrag, elevation, finish, splits, timed, pb, hasRaw, series, reference, speedMap, theoretical } = data;
 
   const extra = JSON.parse(x.extra) as { col: string; min: number; max: number }[];
-  const cfg = channelConfigs();
+  const cfg = channelConfigs(uid);
   const pending = extra.filter((e) => !(e.col in cfg));
-  const uploads = x.status === "uploading" ? uploadsBody(id) : null;
+  const uploads = x.status === "uploading" ? uploadsBody(uid, id) : null;
   const videoUploading = x.status === "uploading" && files.some((f) => f.kind === "video" && f.received < f.size);
 
   return (
@@ -241,7 +243,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
       <div className="mt-12 grid gap-x-14 gap-y-12 border-t border-line pt-10 lg:grid-cols-2">
         <Panel title="Details">
-          <SessionMeta id={id} title={x.title} notes={x.notes} carId={x.car_id} cars={listCars()} trackId={x.track_id} tracks={listTracks().map((t) => ({ id: t.id, name: t.name }))} />
+          <SessionMeta id={id} title={x.title} notes={x.notes} carId={x.car_id} cars={listCars(uid)} trackId={x.track_id} tracks={listTracks(uid).map((t) => ({ id: t.id, name: t.name }))} />
         </Panel>
         <Panel title="Files">
           <table className="dtable text-[13px]">

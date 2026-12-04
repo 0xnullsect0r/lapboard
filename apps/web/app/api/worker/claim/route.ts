@@ -24,11 +24,13 @@ export async function POST(req: Request) {
   const job = claim(body.data.worker, body.data.kinds);
   if (!job) return NextResponse.json({ job: null });
 
-  const s = getSettings();
-  const session = one<{ id: string; title: string; track_id: number | null; layout_id: number | null; started_at: number | null; unit: string; mode: string; mode_set: number }>(
-    "SELECT id, title, track_id, layout_id, started_at, unit, mode, mode_set FROM sessions WHERE id = ?",
+  // No user in a worker request: the session's owner's settings, channels and history apply.
+  const session = one<{ id: string; title: string; track_id: number | null; layout_id: number | null; started_at: number | null; unit: string; mode: string; mode_set: number; user_id: number }>(
+    "SELECT id, title, track_id, layout_id, started_at, unit, mode, mode_set, user_id FROM sessions WHERE id = ?",
     job.session_id,
   )!;
+  const uid = session.user_id;
+  const s = getSettings(uid);
   const files = all<{ kind: string; name: string; size: number; received: number }>(
     "SELECT kind, name, size, received FROM files WHERE session_id = ? AND kind != 'render'",
     job.session_id,
@@ -41,9 +43,10 @@ export async function POST(req: Request) {
   // The track this session is timed against: its definition (if any) decides
   // laps and sectors in both the analysis and the overlay video.
   const t = claimTrack(job.session_id);
+  const { user_id: _owner, ...sessionOut } = session;
   const out: Record<string, unknown> = {
     job: { id: job.id, kind: job.kind, attempt: job.attempts },
-    session,
+    session: sessionOut,
     files,
     track: t ? { name: t.name, definition: t.definition } : null,
   };
@@ -53,8 +56,9 @@ export async function POST(req: Request) {
     const hist = session.layout_id
       ? all<{ sector: number; time_s: number }>(
           `SELECT x.sector, x.time_s FROM sectors x JOIN sessions s ON s.id = x.session_id
-           WHERE s.layout_id = ? AND x.complete = 1 AND s.id != ? AND COALESCE(s.started_at, 0) < COALESCE(?, 9e18)`,
+           WHERE s.layout_id = ? AND s.user_id = ? AND x.complete = 1 AND s.id != ? AND COALESCE(s.started_at, 0) < COALESCE(?, 9e18)`,
           session.layout_id,
+          uid,
           session.id,
           session.started_at,
         )
@@ -65,7 +69,7 @@ export async function POST(req: Request) {
       track,
       quality: s.renderQuality,
       sectorMargin: s.sectorMargin,
-      channels: channelConfigs(),
+      channels: channelConfigs(uid),
       history,
       output: { local: relToData(renderPath(job.session_id)), upload: `/api/worker/upload/${job.id}` },
     };

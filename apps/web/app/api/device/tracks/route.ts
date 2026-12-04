@@ -3,17 +3,18 @@ import { getSettings } from "@/lib/db";
 import { DeviceCreateBody, issueText } from "@/lib/trackdef";
 import { routeUpdatedMap } from "@/lib/route-store";
 import { allTracksFull, createTrack, TrackError } from "@/lib/tracks";
-import { deviceFromRequest } from "@/lib/tokens";
+import { requireDevice } from "@/lib/tokens";
 
 export const runtime = "nodejs";
 
-/** Every track with its definition, for the app's live timing cache; routeUpdatedAt says when to refetch its route. */
+/** The user's tracks with their definitions, for the app's live timing cache; routeUpdatedAt says when to refetch its route. */
 export function GET(req: Request) {
-  if (!deviceFromRequest(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const def = getSettings().defaultTrackId;
-  const routes = routeUpdatedMap();
+  const d = requireDevice(req);
+  if (d instanceof NextResponse) return d;
+  const def = getSettings(d.user_id).defaultTrackId;
+  const routes = routeUpdatedMap(d.user_id);
   return NextResponse.json({
-    tracks: allTracksFull().map((t) => ({
+    tracks: allTracksFull(d.user_id).map((t) => ({
       id: t.id,
       name: t.name,
       definition: t.definition,
@@ -26,11 +27,12 @@ export function GET(req: Request) {
 
 /** A track made on the phone: { name, definition } → { id, version }. */
 export async function POST(req: Request) {
-  if (!deviceFromRequest(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const d = requireDevice(req);
+  if (d instanceof NextResponse) return d;
   const body = DeviceCreateBody.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: issueText(body.error) }, { status: 400 });
   try {
-    return NextResponse.json(createTrack(body.data));
+    return NextResponse.json(createTrack(d.user_id, body.data));
   } catch (e) {
     if (e instanceof TrackError) return NextResponse.json({ error: e.message }, { status: e.status });
     throw e;

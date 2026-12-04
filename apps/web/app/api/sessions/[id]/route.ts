@@ -1,64 +1,60 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { now, one, run } from "@/lib/db";
+import { ownedSession } from "@/lib/ids";
 import { deleteSession, dropRawVideo } from "@/lib/ingest";
 import { enqueue, sessionJobs } from "@/lib/jobs";
-import { isSafeId } from "@/lib/names";
-import { requireSession } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { fileSize, rawPath } from "@/lib/storage";
 import { patchSession } from "@/lib/session-edit";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string }> };
-
-async function sid(ctx: Ctx) {
-  const id = decodeURIComponent((await ctx.params).id);
-  return isSafeId(id) && one("SELECT 1 FROM sessions WHERE id = ?", id) ? id : null;
-}
+const notFound = () => NextResponse.json({ error: "not found" }, { status: 404 });
 
 /** Live status for the session page (render progress). */
 export async function GET(_req: Request, ctx: Ctx) {
-  const s = await requireSession();
-  if (s instanceof NextResponse) return s;
-  const id = await sid(ctx);
-  if (!id) return NextResponse.json({ error: "not found" }, { status: 404 });
-  const row = one<{ status: string; video_status: string; status_note: string }>("SELECT status, video_status, status_note FROM sessions WHERE id = ?", id)!;
-  return NextResponse.json({ ...row, jobs: sessionJobs(id).slice(0, 5) });
+  const u = await requireUser();
+  if (u instanceof NextResponse) return u;
+  const id = ownedSession(u.id, (await ctx.params).id);
+  if (!id) return notFound();
+  const row = one<{ status: string; video_status: string; status_note: string }>("SELECT status, video_status, status_note FROM sessions WHERE id = ? AND user_id = ?", id, u.id)!;
+  return NextResponse.json({ ...row, jobs: sessionJobs(u.id, id).slice(0, 5) });
 }
 
 export async function PATCH(req: Request, ctx: Ctx) {
-  const s = await requireSession();
-  if (s instanceof NextResponse) return s;
-  const id = await sid(ctx);
-  if (!id) return NextResponse.json({ error: "not found" }, { status: 404 });
-  const r = patchSession(id, await req.json().catch(() => null));
+  const u = await requireUser();
+  if (u instanceof NextResponse) return u;
+  const id = ownedSession(u.id, (await ctx.params).id);
+  if (!id) return notFound();
+  const r = patchSession(u.id, id, await req.json().catch(() => null));
   return NextResponse.json(r.body, { status: r.status });
 }
 
 const Action = z.object({ action: z.enum(["render", "reanalyze", "drop-raw", "delete"]) });
 
 export async function POST(req: Request, ctx: Ctx) {
-  const s = await requireSession();
-  if (s instanceof NextResponse) return s;
-  const id = await sid(ctx);
-  if (!id) return NextResponse.json({ error: "not found" }, { status: 404 });
+  const u = await requireUser();
+  if (u instanceof NextResponse) return u;
+  const id = ownedSession(u.id, (await ctx.params).id);
+  if (!id) return notFound();
   const body = Action.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "unknown action" }, { status: 400 });
   switch (body.data.action) {
     case "render":
       if (!fileSize(rawPath(id, "video"))) return NextResponse.json({ error: "The original video is no longer on the server. Upload it again to re-render." }, { status: 409 });
       enqueue("render", id);
-      run("UPDATE sessions SET video_status = 'queued', updated_at = ? WHERE id = ?", now(), id);
+      run("UPDATE sessions SET video_status = 'queued', updated_at = ? WHERE id = ? AND user_id = ?", now(), id, u.id);
       break;
     case "reanalyze":
       enqueue("analyze", id, "queued", undefined, true);
-      run("UPDATE sessions SET status = 'analyzing', updated_at = ? WHERE id = ?", now(), id);
+      run("UPDATE sessions SET status = 'analyzing', updated_at = ? WHERE id = ? AND user_id = ?", now(), id, u.id);
       break;
     case "drop-raw":
       dropRawVideo(id);
       break;
     case "delete":
-      deleteSession(id);
+      if (!deleteSession(u.id, id)) return notFound();
       return NextResponse.json({ ok: true, redirect: "/sessions" });
   }
   return NextResponse.json({ ok: true });

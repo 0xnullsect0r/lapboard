@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { ingestMedia, MAX_MEDIA_BYTES, parseMeta } from "@/lib/live-media";
-import { deviceFromRequest } from "@/lib/tokens";
+import { liveOwner, liveServerId } from "@/lib/live";
+import { isSafeId } from "@/lib/names";
+import { safeDecode } from "@/lib/ids";
+import { requireVerifiedDevice } from "@/lib/tokens";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string }> };
@@ -31,8 +34,14 @@ async function readCapped(req: Request, max: number): Promise<Uint8Array | null>
  * or ?kind=frag&epoch&seq&dur, the body being the bytes. Best effort; 409 asks for the init again.
  */
 export async function POST(req: Request, ctx: Ctx) {
-  if (!deviceFromRequest(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const id = decodeURIComponent((await ctx.params).id);
+  const d = requireVerifiedDevice(req);
+  if (d instanceof NextResponse) return d;
+  const cid = safeDecode((await ctx.params).id);
+  if (cid == null || !isSafeId(cid)) return NextResponse.json({ error: "bad liveId" }, { status: 400 });
+  // The phone names its live session; the server id is per user (lib/ids.ts).
+  const id = liveServerId(d.user_id, cid);
+  const owner = liveOwner(id);
+  if (owner != null && owner !== d.user_id) return NextResponse.json({ error: "not found" }, { status: 404 });
   const meta = parseMeta(new URL(req.url).searchParams);
   if (typeof meta === "string") return NextResponse.json({ error: meta }, { status: 400 });
   const data = await readCapped(req, MAX_MEDIA_BYTES);

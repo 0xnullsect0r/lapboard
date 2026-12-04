@@ -15,16 +15,16 @@ import { RoutePanel } from "@/components/route/RoutePanel";
 import { getRoute, routeLapChoices } from "@/lib/route-store";
 
 /** Everything about one track: the board on "/" (default track) and /tracks/[id]. */
-export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault: boolean }) {
-  const s = getSettings();
-  const track = getTrack(trackId);
+export function TrackBoard({ uid, trackId, isDefault }: { uid: number; trackId: number; isDefault: boolean }) {
+  const s = getSettings(uid);
+  const track = getTrack(uid, trackId);
   if (!track) return <Empty>Track not found.</Empty>;
-  const layouts = trackLayouts(trackId);
-  const sessions = listSessions(trackId, 12);
+  const layouts = trackLayouts(uid, trackId);
+  const sessions = listSessions(uid, trackId, 12);
   // Sector table, map and theoretical best follow the newest timing setup;
   // laps from older setups still show, each with its own sectors.
   // With Lapboard timing points, that is the layout their key names (once a session has been timed with them).
-  const full = getTrackFull(trackId);
+  const full = getTrackFull(uid, trackId);
   const defKey = full?.definition ? definitionKey(full.definition) : null;
   const layout =
     layouts.find((l) => l.key === defKey) ?? layouts.find((l) => l.id === sessions.find((x) => x.layout_id && isTimed(x.mode))?.layout_id) ?? layouts[layouts.length - 1];
@@ -56,8 +56,8 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
     <Panel title="Route" right="The road you plan to drive: the phone navigates along it" className="mt-12" id="route">
       <RoutePanel
         trackId={trackId}
-        route={getRoute(trackId)}
-        choices={routeLapChoices(trackId).map((c) => ({ sessionId: c.sessionId, label: `${fmtDate(c.startedAt, s.timezone)} · ${c.title}`, laps: c.laps }))}
+        route={getRoute(uid, trackId)}
+        choices={routeLapChoices(uid, trackId).map((c) => ({ sessionId: c.sessionId, label: `${fmtDate(c.startedAt, s.timezone)} · ${c.title}`, laps: c.laps }))}
         system={s.units}
         timezone={s.timezone}
       />
@@ -75,10 +75,10 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
     );
   }
 
-  const board = trackLeaderboard(trackId, 10);
-  const { stats, theoretical, sectors: nSec } = sectorStats(layout.id);
-  const trend = trackLapTrend(trackId);
-  const shape = layoutShape(layout.id);
+  const board = trackLeaderboard(uid, trackId, 10);
+  const { stats, theoretical, sectors: nSec } = sectorStats(uid, layout.id);
+  const trend = trackLapTrend(uid, trackId);
+  const shape = layoutShape(uid, layout.id);
   const best = board[0];
   const finish = layout.finish ? (JSON.parse(layout.finish) as [number, number]) : null;
   const splits = JSON.parse(layout.splits) as [number, number][];
@@ -86,7 +86,7 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
   const zones = ldef ? [...(ldef.start ? [ldef.start] : []), ...ldef.splits, ldef.finish] : [];
   const stripCache = new Map<string, ReturnType<typeof sessionSectors>>();
   const strip = (sid: string, layoutId: number | null, lap: number) => {
-    if (!stripCache.has(sid)) stripCache.set(sid, sessionSectors(sid, layoutId));
+    if (!stripCache.has(sid)) stripCache.set(sid, sessionSectors(uid, sid, layoutId));
     return stripCache.get(sid)!.filter((x) => x.lap === lap);
   };
   const laps = trend.reduce((a, b) => a + b.laps, 0);
@@ -150,7 +150,7 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
               </a>
             }
           >
-            <SessionList sessions={sessions} />
+            <SessionList uid={uid} sessions={sessions} />
           </Panel>
         </div>
 

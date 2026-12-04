@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 // Route handlers: act as the signed-in owner.
-vi.mock("@/lib/session", () => ({ requireSession: async () => ({ sub: "me", mc: false, ep: 1 }), getSession: async () => ({ sub: "me", mc: false, ep: 1 }) }));
+vi.mock("@/lib/session", () => import("./session-mock").then((m) => m.sessionModule()));
+import { authState, signInAs } from "./session-mock";
 
 const FIN = { lat: 45.1093, lon: -123.432089, radius: 20, heading: 92 };
 const DEF = { mode: "circuit", finish: FIN, splits: [{ lat: 45.146349, lon: -123.464804 }] };
@@ -35,7 +36,7 @@ async function session(name: string, opts: { video?: boolean; trackId?: number }
   const { startUpload, completeUpload, setReceived } = await import("@/lib/ingest");
   const { rawPath } = await import("@/lib/storage");
   const files = [{ name: `${name}.csv`, size: 3 }, ...(opts.video ? [{ name: `${name}.mp4`, size: 4 }] : [])];
-  const s = startUpload({ name, files, trackId: opts.trackId }, "web");
+  const s = startUpload(1, { name, files, trackId: opts.trackId }, "web");
   for (const [kind, data] of [["csv", "abc"], ...(opts.video ? [["video", "vide"]] : [])] as const) {
     mkdirSync(path.dirname(rawPath(s.session, kind)), { recursive: true });
     writeFileSync(rawPath(s.session, kind), data);
@@ -50,6 +51,8 @@ describe("tracks", () => {
     process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
     process.env.WORKER_TOKEN = "w".repeat(40);
     (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
+    await signInAs(1);
   });
 
   it("creates, renames, defines, clears and deletes through the API", async () => {
@@ -90,7 +93,7 @@ describe("tracks", () => {
     const { all } = await import("@/lib/db");
     const { claim, finish } = await import("@/lib/jobs");
     const retime = await import("@/app/api/tracks/[id]/retime/route");
-    const { id } = createTrack({ name: "T", definition: null });
+    const { id } = createTrack(1, { name: "T", definition: null });
     const a = await session("Log-20261201-195733 T - 14.07.287", { trackId: id, video: true });
     const b = await session("Log-20261202-191636 T - 13.28.937", { trackId: id });
     // one analysis already running with the old points: the re-time must queue another
@@ -110,7 +113,7 @@ describe("tracks", () => {
     const { createTrack } = await import("@/lib/tracks");
     const { storeAnalysis } = await import("@/lib/ingest");
     const { one, all } = await import("@/lib/db");
-    const { id: chosen } = createTrack({ name: "Chosen", definition: null });
+    const { id: chosen } = createTrack(1, { name: "Chosen", definition: null });
     const sid = await session("Log-20261202-191636 Willamina Loop - 13.28.937", { trackId: chosen, video: true });
     const r = storeAnalysis(sid, analysis("Willamina Loop", "k1"), { render: false });
     expect(r.render).toBe("none");
@@ -126,7 +129,7 @@ describe("tracks", () => {
     const { definitionKey, DefinitionInput } = await import("@/lib/trackdef");
     const { one } = await import("@/lib/db");
     const def = DefinitionInput.parse(DEF);
-    const { id } = createTrack({ name: "Defined", definition: def });
+    const { id } = createTrack(1, { name: "Defined", definition: def });
     const sid = await session("Log-20261202-191636 Defined - 13.28.937");
     storeAnalysis(sid, analysis("Defined", definitionKey(def)));
     const lay = one<{ track_id: number; finish: string; splits: string; definition: string; label: string }>("SELECT * FROM layouts");
@@ -143,7 +146,7 @@ describe("tracks", () => {
     const { DefinitionInput } = await import("@/lib/trackdef");
     const claimRoute = await import("@/app/api/worker/claim/route");
     const { finish } = await import("@/lib/jobs");
-    createTrack({ name: "Willamina Loop", definition: DefinitionInput.parse(DEF) });
+    createTrack(1, { name: "Willamina Loop", definition: DefinitionInput.parse(DEF) });
     // new upload with no trackId: matched by TrackAddict's name
     const sid = await session("Log-20261202-191636 Willamina Loop - 13.28.937", { video: true });
     const auth = { authorization: `Bearer ${"w".repeat(40)}` };
@@ -170,7 +173,7 @@ describe("tracks", () => {
     const { DefinitionInput, definitionKey } = await import("@/lib/trackdef");
     const { all, one } = await import("@/lib/db");
     const def = DefinitionInput.parse(DEF);
-    const { id } = createTrack({ name: "Willamina Loop", definition: def });
+    const { id } = createTrack(1, { name: "Willamina Loop", definition: def });
     const sid = await session("Log-20261204-090000 Somewhere Else - 13.00.000");
     // passes ~100 m north of the finish
     const near = { hz: 1, t: [0, 1, 2], lat: [45.2, FIN.lat + 0.0009, 45.0], lon: [FIN.lon, FIN.lon, FIN.lon], spd: [0, 50, 0] };
@@ -201,7 +204,7 @@ describe("tracks", () => {
     const sid = await session("Log-20261202-191636 Willamina Loop - 13.28.937");
     storeAnalysis(sid, analysis("Willamina Loop", "k"));
     run("UPDATE jobs SET status = 'done'");
-    const { id: other } = createTrack({ name: "Other" });
+    const { id: other } = createTrack(1, { name: "Other" });
     expect((await route.PATCH(json({ track_id: other }, "PATCH"), ctx(sid))).status).toBe(200);
     expect(one<{ track_id: number; status: string }>("SELECT track_id, status FROM sessions")).toEqual({ track_id: other, status: "analyzing" });
     expect(one("SELECT 1 FROM jobs WHERE status = 'queued' AND kind = 'analyze'")).toBeTruthy();
@@ -216,7 +219,7 @@ describe("tracks", () => {
     const list = await import("@/app/api/device/tracks/route");
     const put = await import("@/app/api/device/tracks/[id]/route");
     const sessions = await import("@/app/api/device/sessions/route");
-    const { token } = createDevice("Pixel");
+    const { token } = createDevice(1, "Pixel");
     const auth = { authorization: `Bearer ${token}` };
     expect((await list.GET(new Request("http://x"))).status).toBe(401);
     const c = await (await list.POST(json({ name: "Phone Track", definition: DEF }, "POST", auth))).json();
@@ -244,13 +247,13 @@ describe("tracks", () => {
   it("reads TrackAddict's points from a CSV header for the editor", async () => {
     const { createTrack, suggestPoints } = await import("@/lib/tracks");
     const { rawPath } = await import("@/lib/storage");
-    const { id } = createTrack({ name: "W" });
+    const { id } = createTrack(1, { name: "W" });
     const sid = await session("Log-20261202-191636 W - 13.28.937", { trackId: id });
     writeFileSync(
       rawPath(sid, "csv"),
       "# RaceRender Data: TrackAddict 5.0.5\n# End Point: 45.109300, -123.432089  @ -1.00 deg\n# Split Point 2: 45.144604, -123.492302  @ 92.00 deg\n# Split Point 1: 45.146349, -123.464804  @ -1.00 deg\n\"Time\"\n0\n",
     );
-    expect(suggestPoints(id)).toEqual({
+    expect(suggestPoints(1, id)).toEqual({
       sessionId: sid,
       finish: { lat: 45.1093, lon: -123.432089, radius: 20, heading: null },
       splits: [

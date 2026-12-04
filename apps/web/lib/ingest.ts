@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { all, getSettings, now, one, run, tx } from "@/lib/db";
+import { all, getSettings, now, one, run, setSettings, tx } from "@/lib/db";
 import { enqueue, type JobOpts } from "@/lib/jobs";
 import { DragResult, isTimed, ModeEnum, TrailResult, type Mode } from "@/lib/modes";
 import { kindOf, parseName, type FileKind } from "@/lib/names";
@@ -8,6 +8,7 @@ import { fileSize, rawPath, removeTree, renderPath, sessionDir } from "@/lib/sto
 import { definitionKey } from "@/lib/trackdef";
 import { liveUploaded } from "@/lib/live";
 import { getTrackFull, proximityTrack } from "@/lib/tracks";
+import { serverIdFor, sessionOwner } from "@/lib/ids";
 import { clearSamples, recordSample } from "@/lib/upload-status";
 
 /* ---------------------------------------------------------------- uploads */
@@ -40,21 +41,27 @@ export interface FileRow {
 }
 
 /**
- * Starts (or resumes) an upload. Files already on the server with the same
- * size keep their progress, so an interrupted upload picks up where it left off.
+ * Starts (or resumes) an upload for user `uid`. Files already on the server
+ * with the same size keep their progress, so an interrupted upload picks up
+ * where it left off. `session` in the answer is the client id (what the phone
+ * and the upload URLs use); `id` is the server id (the website's URLs).
  */
-export function startUpload(body: z.infer<typeof StartBody>, source: string) {
+export function startUpload(uid: number, body: z.infer<typeof StartBody>, source: string) {
   const parsed = parseName(body.name);
-  const id = parsed.id;
+  const cid = parsed.id;
+  const id = serverIdFor(uid, cid);
   const t = now();
   const title = [parsed.track, parsed.lap].filter(Boolean).join(" - ") || body.name;
   const files: FileRow[] = [];
   tx(() => {
-    const existing = one<{ id: string }>("SELECT id FROM sessions WHERE id = ?", id);
+    const existing = one<{ user_id: number }>("SELECT user_id FROM sessions WHERE id = ?", id);
+    if (existing && existing.user_id !== uid) throw new UploadError("That recording name can't be used.");
     if (!existing) {
       run(
-        "INSERT INTO sessions (id, title, status, source, created_at, updated_at) VALUES (?, ?, 'uploading', ?, ?, ?)",
+        "INSERT INTO sessions (id, client_id, user_id, title, status, source, created_at, updated_at) VALUES (?, ?, ?, ?, 'uploading', ?, ?, ?)",
         id,
+        cid,
+        uid,
         title,
         source.startsWith("device:") ? "phone" : source,
         t,
@@ -90,13 +97,13 @@ export function startUpload(body: z.infer<typeof StartBody>, source: string) {
     }
     if (!files.some((f) => f.kind === "csv")) throw new UploadError("A TrackAddict .csv file is required.");
     if (body.trackId != null) {
-      if (!one("SELECT 1 FROM tracks WHERE id = ?", body.trackId)) throw new UploadError("That track no longer exists.");
+      if (!one("SELECT 1 FROM tracks WHERE id = ? AND user_id = ?", body.trackId, uid)) throw new UploadError("That track no longer exists.");
       run("UPDATE sessions SET track_id = ?, track_set = 1 WHERE id = ?", body.trackId, id);
     }
     if (body.mode) run("UPDATE sessions SET mode = ?, mode_set = 1 WHERE id = ?", body.mode, id);
     run("UPDATE sessions SET status = 'uploading', updated_at = ? WHERE id = ? AND status IN ('uploading','failed')", t, id);
   });
-  return { session: id, title, files, chunkSize: 8 * 1024 * 1024 };
+  return { session: cid, id, title, files, chunkSize: 8 * 1024 * 1024 };
 }
 
 export class UploadError extends Error {}
@@ -167,12 +174,12 @@ export const Analysis = z.object({
 });
 export type AnalysisT = z.infer<typeof Analysis>;
 
-export function trackIdFor(name: string): number {
-  const row = one<{ id: number }>("SELECT id FROM tracks WHERE name = ?", name);
+/** The user's track called `name`, made (and made their default if they have none) when missing. */
+export function trackIdFor(uid: number, name: string): number {
+  const row = one<{ id: number }>("SELECT id FROM tracks WHERE name = ? AND user_id = ?", name, uid);
   if (row) return row.id;
-  const id = Number(run("INSERT INTO tracks (name, created_at) VALUES (?, ?)", name, now()).lastInsertRowid);
-  const s = getSettings();
-  if (s.defaultTrackId == null) run("INSERT OR REPLACE INTO settings(key, value) VALUES('defaultTrackId', ?)", JSON.stringify(id));
+  const id = Number(run("INSERT INTO tracks (user_id, name, created_at) VALUES (?, ?, ?)", uid, name, now()).lastInsertRowid);
+  if (getSettings(uid).defaultTrackId == null) setSettings(uid, { defaultTrackId: id });
   return id;
 }
 
@@ -183,28 +190,29 @@ export function trackIdFor(name: string): number {
  * finish the driven line passes within 150 m of (which then needs one more
  * analysis with its points); else a new track from the name.
  */
-function resolveTrack(id: string, a: AnalysisT, opts: JobOpts): { trackId: number | null; requeue: boolean } {
+function resolveTrack(uid: number, id: string, a: AnalysisT, opts: JobOpts): { trackId: number | null; requeue: boolean } {
   const cur = one<{ track_id: number | null; track_set: number }>("SELECT track_id, track_set FROM sessions WHERE id = ?", id);
-  if (cur?.track_id != null && one("SELECT 1 FROM tracks WHERE id = ?", cur.track_id)) return { trackId: cur.track_id, requeue: false };
+  if (cur?.track_id != null && one("SELECT 1 FROM tracks WHERE id = ? AND user_id = ?", cur.track_id, uid)) return { trackId: cur.track_id, requeue: false };
   if (cur?.track_set) return { trackId: null, requeue: false };
-  const named = one<{ id: number }>("SELECT id FROM tracks WHERE name = ?", a.track);
+  const named = one<{ id: number }>("SELECT id FROM tracks WHERE name = ? AND user_id = ?", a.track, uid);
   if (named) return { trackId: named.id, requeue: false };
   // Drag and trail recordings aren't timed, so a defined track's points don't apply to them.
   if (!opts.matched && a.mode !== "drag" && a.mode !== "trail") {
-    const near = proximityTrack(a.trace);
+    const near = proximityTrack(uid, a.trace);
     if (near) return { trackId: near.id, requeue: a.layout.key !== definitionKey(near.definition) };
   }
   // An untimed drag/trail recording doesn't make a track out of its file name.
   if (a.mode === "drag" || a.mode === "trail") return { trackId: null, requeue: false };
-  return { trackId: trackIdFor(a.track), requeue: false };
+  return { trackId: trackIdFor(uid, a.track), requeue: false };
 }
 
-function layoutFor(trackId: number, a: AnalysisT): number {
-  const have = one<{ id: number }>("SELECT id FROM layouts WHERE key = ?", a.layout.key);
+/** The track's layout with these timing points (layouts are per track, so per user). */
+function layoutFor(uid: number, trackId: number, a: AnalysisT): number {
+  const have = one<{ id: number }>("SELECT id FROM layouts WHERE track_id = ? AND key = ?", trackId, a.layout.key);
   if (have) return have.id;
   // A key from Lapboard's own points: keep the definition with the layout, so
   // maps can draw each point's radius and heading.
-  const def = a.layout.key.startsWith("def:") ? getTrackFull(trackId)?.definition : null;
+  const def = a.layout.key.startsWith("def:") ? getTrackFull(uid, trackId)?.definition : null;
   const own = def && definitionKey(def) === a.layout.key ? def : null;
   const finish = own ? [own.finish.lat, own.finish.lon] : a.layout.finish;
   const splits = own ? own.splits.map((p) => [p.lat, p.lon]) : a.layout.splits;
@@ -224,9 +232,11 @@ function layoutFor(trackId: number, a: AnalysisT): number {
   );
 }
 
-/** Stores an analysis and decides what happens to the video next. */
+/** Stores an analysis (from the worker) and decides what happens to the video next. The session's owner's tracks and settings apply. */
 export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { render: "queued" | "held" | "none"; requeued?: boolean } {
-  const s = getSettings();
+  const uid = sessionOwner(id);
+  if (uid == null) throw new UploadError("No such session.");
+  const s = getSettings(uid);
   return tx(() => {
     const cur = one<{ mode: string; mode_set: number }>("SELECT mode, mode_set FROM sessions WHERE id = ?", id);
     // A mode the app declared at upload stands; otherwise the CSV header's (via the worker).
@@ -234,8 +244,8 @@ export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { r
     // Only circuit and segment sessions have laps (drag runs live in meta.drag).
     const laps = isTimed(mode) ? a.laps : [];
     const sectors = isTimed(mode) ? a.sectors : [];
-    const { trackId, requeue } = resolveTrack(id, { ...a, mode }, opts);
-    const layout = trackId != null ? { id: layoutFor(trackId, a) } : { id: null };
+    const { trackId, requeue } = resolveTrack(uid, id, { ...a, mode }, opts);
+    const layout = trackId != null ? { id: layoutFor(uid, trackId, a) } : { id: null };
     const timed = laps.filter((l) => l.num >= 1 && l.time_s != null);
     const meta: Record<string, unknown> = { ...a.meta };
     delete meta.drag;
@@ -243,7 +253,8 @@ export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { r
     if (a.drag) meta.drag = a.drag;
     if (a.trail) meta.trail = a.trail;
     const best = timed.length ? Math.min(...timed.map((l) => l.time_s!)) : null;
-    const car = one<{ car_id: number | null }>("SELECT car_id FROM sessions WHERE id = ?", id)?.car_id ?? s.defaultCarId;
+    const defaultCar = s.defaultCarId != null && one("SELECT 1 FROM cars WHERE id = ? AND user_id = ?", s.defaultCarId, uid) ? s.defaultCarId : null;
+    const car = one<{ car_id: number | null }>("SELECT car_id FROM sessions WHERE id = ?", id)?.car_id ?? defaultCar;
     run(
       `UPDATE sessions SET track_id = ?, layout_id = ?, car_id = ?, started_at = ?, duration_s = ?, distance_m = ?, vmax = ?, unit = ?,
          best_lap_s = ?, laps_done = ?, extra = ?, meta = ?, mode = ?, status = 'ready', status_note = '', updated_at = ? WHERE id = ?`,
@@ -298,7 +309,7 @@ export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { r
       // A re-time without re-rendering: the video (and its status) stays as it is.
       return { render: "none" as const };
     }
-    if (unconfiguredChannels(a.extra.map((e) => e.col)).length) {
+    if (unconfiguredChannels(uid, a.extra.map((e) => e.col)).length) {
       run("UPDATE sessions SET video_status = 'needs_input' WHERE id = ?", id);
       enqueue("render", id, "held");
       return { render: "held" as const };
@@ -340,29 +351,36 @@ export const BUILTIN_CHANNELS: Record<string, ChannelConfigT> = {
   "Pitch (deg)": { widget: "hide", label: "PITCH", unit: "deg", decimals: 0 },
 };
 
-export function channelConfigs(): Record<string, ChannelConfigT> {
+/** The user's display choice per extra column (user_channels), over the built-in defaults. */
+export function channelConfigs(uid: number): Record<string, ChannelConfigT> {
   const out: Record<string, ChannelConfigT> = { ...BUILTIN_CHANNELS };
-  for (const r of all<{ col: string; config: string }>("SELECT col, config FROM channels")) out[r.col] = JSON.parse(r.config);
+  for (const r of all<{ col: string; config: string }>("SELECT col, config FROM user_channels WHERE user_id = ?", uid)) out[r.col] = JSON.parse(r.config);
   return out;
 }
 
-export function unconfiguredChannels(cols: string[]): string[] {
-  const have = channelConfigs();
+export function unconfiguredChannels(uid: number, cols: string[]): string[] {
+  const have = channelConfigs(uid);
   return cols.filter((c) => !(c in have));
 }
 
-/** Saves display choices, then releases any render that was waiting on them. */
-export function saveChannels(configs: Record<string, ChannelConfigT>) {
+/** Saves the user's display choices, then releases any of their renders that was waiting on them. */
+export function saveChannels(uid: number, configs: Record<string, ChannelConfigT>) {
   tx(() => {
     for (const [col, cfg] of Object.entries(configs)) {
-      run("INSERT INTO channels (col, config) VALUES (?, ?) ON CONFLICT(col) DO UPDATE SET config = excluded.config", col, JSON.stringify(cfg));
+      run(
+        "INSERT INTO user_channels (user_id, col, config) VALUES (?, ?, ?) ON CONFLICT(user_id, col) DO UPDATE SET config = excluded.config",
+        uid,
+        col,
+        JSON.stringify(cfg),
+      );
     }
     const held = all<{ session_id: string; extra: string }>(
-      "SELECT j.session_id, s.extra FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE j.kind = 'render' AND j.status = 'held'",
+      "SELECT j.session_id, s.extra FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE j.kind = 'render' AND j.status = 'held' AND s.user_id = ?",
+      uid,
     );
     for (const h of held) {
       const cols = (JSON.parse(h.extra) as { col: string }[]).map((e) => e.col);
-      if (!unconfiguredChannels(cols).length) {
+      if (!unconfiguredChannels(uid, cols).length) {
         enqueue("render", h.session_id);
         run("UPDATE sessions SET video_status = 'queued' WHERE id = ?", h.session_id);
       }
@@ -373,7 +391,7 @@ export function saveChannels(configs: Record<string, ChannelConfigT>) {
 /* ---------------------------------------------------------------- render results */
 
 export function renderDone(id: string) {
-  const s = getSettings();
+  const s = getSettings(sessionOwner(id) ?? 0);
   const size = fileSize(renderPath(id));
   tx(() => {
     run(
@@ -394,8 +412,10 @@ export function dropRawVideo(id: string) {
   run("UPDATE files SET received = 0 WHERE session_id = ? AND kind = 'video'", id);
 }
 
-export function deleteSession(id: string) {
-  run("DELETE FROM sessions WHERE id = ?", id);
+/** Deletes one of the user's sessions (laps, files, jobs cascade) and its folder. False when it isn't theirs. */
+export function deleteSession(uid: number, id: string): boolean {
+  if (Number(run("DELETE FROM sessions WHERE id = ? AND user_id = ?", id, uid).changes) !== 1) return false;
   removeTree(sessionDir(id));
   clearSamples(id);
+  return true;
 }

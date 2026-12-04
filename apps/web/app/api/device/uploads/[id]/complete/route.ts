@@ -1,15 +1,21 @@
 import { NextResponse } from "next/server";
+import { safeDecode, sessionByClientId } from "@/lib/ids";
 import { completeUpload } from "@/lib/ingest";
 import { isSafeId } from "@/lib/names";
 import { uploaderFromRequest } from "@/lib/tokens";
 
 export const runtime = "nodejs";
 
+/** All files in: queue the analysis. `id` is the client id; `url` is the website's page for it. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await uploaderFromRequest(req))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const id = decodeURIComponent((await ctx.params).id);
-  if (!isSafeId(id)) return NextResponse.json({ error: "bad id" }, { status: 400 });
+  const who = await uploaderFromRequest(req);
+  if (who instanceof NextResponse) return who;
+  const raw = (await ctx.params).id;
+  const cid = safeDecode(raw);
+  if (cid == null || !isSafeId(cid)) return NextResponse.json({ error: "bad id" }, { status: 400 });
+  const id = sessionByClientId(who.uid, raw);
+  if (!id) return NextResponse.json({ error: "No such upload." }, { status: 404 });
   const r = completeUpload(id);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 409 });
-  return NextResponse.json({ ok: true, session: id, url: `/sessions/${encodeURIComponent(id)}` });
+  return NextResponse.json({ ok: true, session: cid, url: `/sessions/${encodeURIComponent(id)}` });
 }

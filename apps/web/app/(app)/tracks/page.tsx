@@ -2,29 +2,31 @@ import { btnCls } from "@/components/styles";
 import { TrackMap } from "@/components/TrackMap";
 import { Empty, Icon, PageHead, Status } from "@/components/ui";
 import { getSettings, one } from "@/lib/db";
-import { listTracks, sessionTrace, trackLeaderboard, type Lap } from "@/lib/data";
+import { listTracks, sessionLaps, sessionTrace, trackLeaderboard } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
 import { fmtLap } from "@/lib/sectors";
 import { routeUpdatedMap } from "@/lib/route-store";
+import { pageUser } from "@/lib/session";
 import { getTrackFull } from "@/lib/tracks";
 
 /** The fastest lap's line, or failing that the newest session's whole drive. */
-function outline(trackId: number) {
-  const best = trackLeaderboard(trackId, 1)[0];
+function outline(uid: number, trackId: number) {
+  const best = trackLeaderboard(uid, trackId, 1)[0];
   if (best) {
-    const lap = one<Lap>("SELECT num, time_s, start_t, end_t, vmax FROM laps WHERE session_id = ? AND num = ?", best.session_id, best.num);
-    const trace = sessionTrace(best.session_id);
+    const lap = sessionLaps(uid, best.session_id).find((l) => l.num === best.num);
+    const trace = sessionTrace(uid, best.session_id);
     if (trace && lap?.end_t != null) return { trace, range: [lap.start_t, lap.end_t] as [number, number] };
   }
-  const s = one<{ id: string }>("SELECT s.id FROM sessions s JOIN traces t ON t.session_id = s.id WHERE s.track_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT 1", trackId);
-  const trace = s ? sessionTrace(s.id) : null;
+  const s = one<{ id: string }>("SELECT s.id FROM sessions s JOIN traces t ON t.session_id = s.id WHERE s.track_id = ? AND s.user_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT 1", trackId, uid);
+  const trace = s ? sessionTrace(uid, s.id) : null;
   return trace ? { trace, range: undefined } : null;
 }
 
 export default async function Tracks() {
-  const s = getSettings();
-  const tracks = listTracks();
-  const routes = routeUpdatedMap();
+  const uid = (await pageUser()).id;
+  const s = getSettings(uid);
+  const tracks = listTracks(uid);
+  const routes = routeUpdatedMap(uid);
   return (
     <>
       <PageHead
@@ -48,9 +50,9 @@ export default async function Tracks() {
       ) : (
         <ul className="border-t border-line-strong">
           {tracks.map((t) => {
-            const full = getTrackFull(t.id);
+            const full = getTrackFull(uid, t.id);
             const def = full?.definition;
-            const shape = outline(t.id);
+            const shape = outline(uid, t.id);
             return (
               <li key={t.id} className="group relative grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-5 gap-y-3 border-b border-line py-4 hover:bg-zebra sm:grid-cols-[128px_minmax(0,1fr)_auto] sm:px-2">
                 <div className="panel aspect-[16/10] w-full p-1.5">

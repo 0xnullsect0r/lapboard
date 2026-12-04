@@ -1,8 +1,10 @@
 import { PageHead, Panel } from "@/components/ui";
 import { listTracks } from "@/lib/data";
+import { pageUser } from "@/lib/session";
 import { Uploader } from "./Uploader";
 
-export default function UploadPage() {
+export default async function UploadPage() {
+  const uid = (await pageUser()).id;
   const step = (n: number, body: React.ReactNode) => (
     <li className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-3">
       <span aria-hidden className="timing grid size-7 place-items-center rounded-full border border-line-strong text-[13px] text-muted">
@@ -16,7 +18,7 @@ export default function UploadPage() {
       <PageHead eyebrow="Add sessions" title="Upload" meta="A TrackAddict recording: the .csv, plus the .mp4 if you want an overlay video." />
       <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Panel title="From this computer">
-          <Uploader tracks={listTracks().map((t) => ({ id: t.id, name: t.name }))} />
+          <Uploader tracks={listTracks(uid).map((t) => ({ id: t.id, name: t.name }))} />
         </Panel>
         <Panel title="From your phone">
           <ol className="grid gap-4">

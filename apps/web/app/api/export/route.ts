@@ -1,23 +1,26 @@
 import { NextResponse } from "next/server";
 import { all, getSettings } from "@/lib/db";
-import { requireSession } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 
 export const runtime = "nodejs";
 
-/** Everything except videos and raw files, as one JSON download. */
+/** Everything of the signed-in user's except videos and raw files, as one JSON download. */
 export async function GET() {
-  const s = await requireSession();
-  if (s instanceof NextResponse) return s;
+  const u = await requireUser();
+  if (u instanceof NextResponse) return u;
+  const uid = u.id;
   const dump = {
     exported_at: new Date().toISOString(),
-    settings: getSettings(),
-    tracks: all("SELECT * FROM tracks"),
-    layouts: all("SELECT * FROM layouts"),
-    cars: all("SELECT * FROM cars"),
-    sessions: all("SELECT * FROM sessions"),
-    laps: all("SELECT * FROM laps"),
-    sectors: all("SELECT * FROM sectors"),
-    channels: all("SELECT * FROM channels"),
+    account: { email: u.email, name: u.name },
+    settings: getSettings(uid),
+    tracks: all("SELECT id, name, notes, created_at, definition, def_version FROM tracks WHERE user_id = ?", uid),
+    layouts: all("SELECT l.* FROM layouts l JOIN tracks t ON t.id = l.track_id WHERE t.user_id = ?", uid),
+    routes: all("SELECT r.* FROM track_routes r JOIN tracks t ON t.id = r.track_id WHERE t.user_id = ?", uid),
+    cars: all("SELECT id, name, notes, created_at FROM cars WHERE user_id = ?", uid),
+    sessions: all("SELECT * FROM sessions WHERE user_id = ?", uid),
+    laps: all("SELECT l.* FROM laps l JOIN sessions s ON s.id = l.session_id WHERE s.user_id = ?", uid),
+    sectors: all("SELECT x.* FROM sectors x JOIN sessions s ON s.id = x.session_id WHERE s.user_id = ?", uid),
+    channels: all("SELECT col, config FROM user_channels WHERE user_id = ?", uid),
   };
   return new NextResponse(JSON.stringify(dump, null, 1), {
     headers: { "content-type": "application/json", "content-disposition": `attachment; filename="lapboard-${new Date().toISOString().slice(0, 10)}.json"` },

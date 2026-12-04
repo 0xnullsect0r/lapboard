@@ -1,6 +1,7 @@
 import "server-only";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { all, one, run } from "@/lib/db";
+import { randomBytes } from "node:crypto";
+import { all, hashToken, one, run, tx } from "@/lib/db";
+import { serverIdFor } from "@/lib/ids";
 import { isSafeId } from "@/lib/names";
 import { getTrackFull } from "@/lib/tracks";
 import { distanceM } from "@/lib/trackdef";
@@ -23,13 +24,19 @@ import {
 /**
  * The live hub (docs/spec/live.md). One web process holds every live session
  * in memory: its recent fixes, latest state and events, and who is watching.
- * The live_sessions table keeps just enough (times, track, lap, best, share
- * token) for the list and share links to survive a restart; the fixes don't
- * need to, since the normal upload brings the real data.
+ * The live_sessions table keeps just enough (owner, times, track, lap, best)
+ * for the list and share links to survive a restart; the fixes don't need to,
+ * since the normal upload brings the real data.
+ *
+ * Ids are server ids (lib/ids.ts): the phone's liveId for user 1, "u<uid>-<liveId>"
+ * for everyone else, the same rule as session ids, so a live session and its
+ * uploaded session share one id. Owners reach theirs through liveAccess();
+ * share-link viewers through a `shares` row of kind 'live'.
  */
 
 interface Entry {
   id: string;
+  userId: number;
   seq: number;
   startedAt: number | null;
   mode: string;
@@ -69,6 +76,7 @@ export function resetLive() {
 
 interface Row {
   id: string;
+  user_id: number;
   started_at: number | null;
   track_id: number | null;
   track_name: string;
@@ -83,9 +91,9 @@ interface Row {
 const rowOf = (id: string) => one<Row>("SELECT * FROM live_sessions WHERE id = ?", id);
 const sec = (ms: number) => Math.floor(ms / 1000);
 
-function trackOf(trackId: number | null): LiveTrack | null {
+function trackOf(uid: number, trackId: number | null): LiveTrack | null {
   if (trackId == null) return null;
-  const d = getTrackFull(trackId)?.definition;
+  const d = getTrackFull(uid, trackId)?.definition;
   if (!d) return null;
   const p = (x: { lat: number; lon: number; radius: number; heading: number | null }) => ({ lat: x.lat, lon: x.lon, radius: x.radius, heading: x.heading });
   return { mode: d.mode, start: d.start ? p(d.start) : null, finish: p(d.finish), splits: d.splits.map(p) };
@@ -100,12 +108,13 @@ function entry(id: string): Entry | null {
   if (!r) return null;
   const e: Entry = {
     id,
+    userId: r.user_id,
     seq: -1,
     startedAt: r.started_at != null ? r.started_at * 1000 : null,
     mode: r.mode,
     trackId: r.track_id,
     trackName: r.track_name,
-    track: trackOf(r.track_id),
+    track: trackOf(r.user_id, r.track_id),
     points: [],
     state: r.lap != null || r.best_lap_s != null ? { lap: r.lap, bestLapS: r.best_lap_s } : null,
     events: [],
@@ -125,11 +134,12 @@ function persist(e: Entry, now: number, force = false) {
   const key = `${e.state?.lap ?? ""}|${e.state?.bestLapS ?? ""}|${e.ended}`;
   if (!force && key === e.persistedKey && now - e.persistedAt < 10_000) return;
   run(
-    `INSERT INTO live_sessions (id, started_at, track_id, track_name, mode, last_seen, ended_at, lap, best_lap_s)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO live_sessions (id, user_id, started_at, track_id, track_name, mode, last_seen, ended_at, lap, best_lap_s)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen, ended_at = excluded.ended_at, lap = excluded.lap,
        best_lap_s = excluded.best_lap_s, track_id = excluded.track_id, track_name = excluded.track_name, mode = excluded.mode`,
     e.id,
+    e.userId,
     e.startedAt != null ? sec(e.startedAt) : null,
     e.trackId,
     e.trackName,
@@ -184,21 +194,29 @@ function sweep(now: number) {
 
 export type IngestResult = { ok: true; accepted: boolean } | { ok: false; status: number; error: string };
 
-/** One batch from the phone. Duplicate or old `seq`s, and anything after the last batch, are dropped. */
-export function ingestBatch(b: LiveBatchT, now = Date.now()): IngestResult {
+/** The server id of user `uid`'s live session `liveId` (the phone's id). */
+export const liveServerId = (uid: number, liveId: string) => serverIdFor(uid, liveId);
+
+/** One batch from user `uid`'s phone. Duplicate or old `seq`s, and anything after the last batch, are dropped. */
+export function ingestBatch(uid: number, b: LiveBatchT, now = Date.now()): IngestResult {
   if (!isSafeId(b.liveId)) return { ok: false, status: 400, error: "bad liveId" };
+  const id = liveServerId(uid, b.liveId);
+  if (!isSafeId(id)) return { ok: false, status: 400, error: "bad liveId" };
   const h = hub();
-  let e = entry(b.liveId);
+  let e = entry(id);
+  if (e && e.userId !== uid) return { ok: false, status: 404, error: "not found" };
   if (!e) {
-    const trackId = b.trackId ?? null;
+    // Only the user's own track: another user's id is treated as no track.
+    const trackId = b.trackId != null && getTrackFull(uid, b.trackId) ? b.trackId : null;
     e = {
-      id: b.liveId,
+      id,
+      userId: uid,
       seq: -1,
       startedAt: b.startedAt ?? b.points[0]?.[0] ?? now,
       mode: b.mode,
       trackId,
-      trackName: (b.trackName ?? "").trim() || (trackId != null ? (getTrackFull(trackId)?.name ?? "") : ""),
-      track: trackOf(trackId),
+      trackName: (b.trackName ?? "").trim() || (trackId != null ? (getTrackFull(uid, trackId)?.name ?? "") : ""),
+      track: trackOf(uid, trackId),
       points: [],
       state: null,
       events: [],
@@ -253,8 +271,8 @@ export function ingestBatch(b: LiveBatchT, now = Date.now()): IngestResult {
   return { ok: true, accepted: true };
 }
 
-function uploadedSession(id: string): string | null {
-  return one("SELECT 1 AS x FROM sessions WHERE id = ? AND status != 'uploading'", id) ? id : null;
+function uploadedSession(uid: number, id: string): string | null {
+  return one("SELECT 1 AS x FROM sessions WHERE id = ? AND user_id = ? AND status != 'uploading'", id, uid) ? id : null;
 }
 
 /** The normal upload of a live session finished: point watchers at the session page. */
@@ -263,6 +281,23 @@ export function liveUploaded(id: string) {
   emit(id, { event: "session", data: { sessionId: id } });
 }
 
+/**
+ * Who may watch live session `id`: "owner" for its user's cookie, "share" for a
+ * valid share token, null otherwise (another user's id is the same as a missing one).
+ */
+export function liveAccess(uid: number | null, id: string, token: string | null | undefined, now = Date.now()): "owner" | "share" | null {
+  if (!isSafeId(id)) return null;
+  if (uid != null && liveOwner(id) === uid) return "owner";
+  return token != null && shareValid(id, token, now) ? "share" : null;
+}
+
+/** The user who owns live session `id`, or null. */
+export function liveOwner(id: string): number | null {
+  if (!isSafeId(id)) return null;
+  return hub().entries.get(id)?.userId ?? rowOf(id)?.user_id ?? null;
+}
+
+/** The stream's first event. Call after liveAccess(): this doesn't check who is asking. */
 export function liveSnapshot(id: string, now = Date.now()): LiveSnapshot | null {
   if (!isSafeId(id)) return null;
   const e = entry(id);
@@ -279,15 +314,15 @@ export function liveSnapshot(id: string, now = Date.now()): LiveSnapshot | null 
     ageMs: e.lastSeen ? Math.max(0, now - e.lastSeen) : null,
     ended: e.ended,
     track: e.track,
-    sessionId: uploadedSession(e.id),
+    sessionId: uploadedSession(e.userId, e.id),
   };
 }
 
-/** Active sessions first, then the ones that ended (or went quiet) in the last 24 h. */
-export function listLive(now = Date.now()): LiveSummary[] {
+/** The user's live sessions: active first, then the ones that ended (or went quiet) in the last 24 h. */
+export function listLive(uid: number, now = Date.now()): LiveSummary[] {
   sweep(now);
   const since = sec(now - RECENT_MS);
-  const rows = all<Row>("SELECT * FROM live_sessions WHERE COALESCE(ended_at, last_seen) >= ? ORDER BY started_at DESC LIMIT 100", since);
+  const rows = all<Row>("SELECT * FROM live_sessions WHERE user_id = ? AND COALESCE(ended_at, last_seen) >= ? ORDER BY started_at DESC LIMIT 100", uid, since);
   const out = rows.map((r): LiveSummary => {
     const e = hub().entries.get(r.id);
     const lastSeen = e ? e.lastSeen : r.last_seen * 1000;
@@ -302,13 +337,13 @@ export function listLive(now = Date.now()): LiveSummary[] {
       lastSeen,
       lap: e?.state?.lap ?? r.lap,
       bestLapS: e?.state?.bestLapS ?? r.best_lap_s,
-      sessionId: ended ? uploadedSession(r.id) : null,
+      sessionId: ended ? uploadedSession(uid, r.id) : null,
     };
   });
   return out.sort((a, b) => Number(b.active) - Number(a.active) || (b.startedAt ?? 0) - (a.startedAt ?? 0));
 }
 
-export const anyActive = (now = Date.now()) => [...hub().entries.values()].some((e) => isActive(e, now));
+export const anyActive = (uid: number, now = Date.now()) => [...hub().entries.values()].some((e) => e.userId === uid && isActive(e, now));
 
 /* ---------------------------------------------------------------- watching */
 
@@ -330,38 +365,56 @@ export const listenerCount = (id?: string) =>
 
 /* ---------------------------------------------------------------- share links */
 
-const TOKEN = /^[A-Za-z0-9_-]{22}$/;
-const sha = (s: string) => createHash("sha256").update(s).digest();
+/* Links live in `shares` (kind 'live', target = live id), stored hashed. The owner's live page
+ * shows the link again, so live_sessions.share_token keeps the plaintext of the current one
+ * until it is revoked (docs/spec/accounts.md "Sharing" replaces this with the share sheet). */
+const TOKEN = /^[A-Za-z0-9_-]{22,64}$/;
 
-/** The share token for a live session (made on first ask; the same one until revoked). Null if there is no such session. */
-export function createShare(id: string): string | null {
+const ownRow = (uid: number, id: string) => (isSafeId(id) ? one<Row>("SELECT * FROM live_sessions WHERE id = ? AND user_id = ?", id, uid) : undefined);
+
+/** The share token for one of the user's live sessions (made on first ask; the same one until revoked). Null if it isn't theirs. */
+export function createShare(uid: number, id: string): string | null {
   if (!isSafeId(id) || !entry(id)) return null;
-  const r = rowOf(id);
+  const r = ownRow(uid, id);
   if (!r) return null;
   if (r.share_token) return r.share_token;
   const token = randomBytes(16).toString("base64url");
-  run("UPDATE live_sessions SET share_token = ? WHERE id = ?", token, id);
+  tx(() => {
+    run("INSERT INTO shares (user_id, token_hash, kind, target, created_at) VALUES (?, ?, 'live', ?, ?)", uid, hashToken(token), id, Math.floor(Date.now() / 1000));
+    run("UPDATE live_sessions SET share_token = ? WHERE id = ? AND user_id = ?", token, id, uid);
+  });
   return token;
 }
 
-export function revokeShare(id: string): boolean {
-  if (!isSafeId(id)) return false;
-  const ok = Number(run("UPDATE live_sessions SET share_token = NULL WHERE id = ?", id).changes) > 0;
-  if (ok) emit(id, { event: "revoked", data: {} });
-  return ok;
+export function revokeShare(uid: number, id: string): boolean {
+  if (!ownRow(uid, id)) return false;
+  const t = Math.floor(Date.now() / 1000);
+  const n = tx(
+    () =>
+      Number(run("UPDATE shares SET revoked_at = ? WHERE user_id = ? AND kind = 'live' AND target = ? AND revoked_at IS NULL", t, uid, id).changes) +
+      Number(run("UPDATE live_sessions SET share_token = NULL WHERE id = ? AND user_id = ? AND share_token IS NOT NULL", id, uid).changes),
+  );
+  if (n > 0) emit(id, { event: "revoked", data: {} });
+  return n > 0;
 }
 
-export const currentShare = (id: string) => (isSafeId(id) ? (rowOf(id)?.share_token ?? null) : null);
+export const currentShare = (uid: number, id: string) => ownRow(uid, id)?.share_token ?? null;
 
 /**
- * Does `token` open live session `id`? Only that session's own token, compared
- * in constant time, and only until 24 h after the session ended (or went quiet).
+ * Does `token` open live session `id`? Only a link made for that session by its
+ * owner, not revoked, and only until 24 h after the session ended (or went quiet).
  */
 export function shareValid(id: string, token: string | null | undefined, now = Date.now()): boolean {
   if (!token || !TOKEN.test(token) || !isSafeId(id)) return false;
   const r = rowOf(id);
-  if (!r?.share_token) return false;
-  if (!timingSafeEqual(sha(r.share_token), sha(token))) return false;
+  if (!r) return false;
+  const sh = one<{ expires_at: number | null }>(
+    "SELECT expires_at FROM shares WHERE token_hash = ? AND kind = 'live' AND target = ? AND user_id = ? AND revoked_at IS NULL",
+    hashToken(token),
+    id,
+    r.user_id,
+  );
+  if (!sh || (sh.expires_at != null && sh.expires_at * 1000 <= now)) return false;
   const e = hub().entries.get(id);
   const ended = e ? e.ended : r.ended_at != null;
   const lastSeen = e ? e.lastSeen : r.last_seen * 1000;

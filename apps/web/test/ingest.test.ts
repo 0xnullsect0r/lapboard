@@ -9,6 +9,7 @@ describe("upload → analysis → render flow", () => {
   beforeEach(async () => {
     process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
     (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
   });
 
   it("queues analysis on complete, then a render, then marks the video ready", async () => {
@@ -17,7 +18,7 @@ describe("upload → analysis → render flow", () => {
     const { rawPath, renderPath } = await import("@/lib/storage");
     const { one } = await import("@/lib/db");
     const name = "Log-20261202-191636 Willamina Loop - 13.28.937";
-    const s = startUpload({ name, files: [{ name: `${name}.csv`, size: 3 }, { name: `${name}.mp4`, size: 4 }] }, "device:test");
+    const s = startUpload(1, { name, files: [{ name: `${name}.csv`, size: 3 }, { name: `${name}.mp4`, size: 4 }] }, "device:test");
     expect(s.session).toBe("Log-20261202-191636");
     expect(completeUpload(s.session).ok).toBe(false);
     for (const [kind, data] of [["csv", "abc"], ["video", "vide"]] as const) {
@@ -62,7 +63,7 @@ describe("upload → analysis → render flow", () => {
     const { rawPath } = await import("@/lib/storage");
     const { one } = await import("@/lib/db");
     const name = "Log-20261203-100000 Track - 1.00.000";
-    const s = startUpload({ name, files: [{ name: `${name}.csv`, size: 1 }, { name: `${name}.mp4`, size: 1 }] }, "web");
+    const s = startUpload(1, { name, files: [{ name: `${name}.csv`, size: 1 }, { name: `${name}.mp4`, size: 1 }] }, "web");
     for (const kind of ["csv", "video"] as const) {
       mkdirSync(path.dirname(rawPath(s.session, kind)), { recursive: true });
       writeFileSync(rawPath(s.session, kind), "x");
@@ -75,7 +76,7 @@ describe("upload → analysis → render flow", () => {
       extra: [{ col: "Engine Speed (RPM)", min: 800, max: 6500 }], trace: {}, meta: {},
     });
     expect(r.render).toBe("held");
-    saveChannels({ "Engine Speed (RPM)": { widget: "rpm", max: 7000, redline: 6500 } });
+    saveChannels(1, { "Engine Speed (RPM)": { widget: "rpm", max: 7000, redline: 6500 } });
     expect(one<{ video_status: string }>("SELECT video_status FROM sessions")!.video_status).toBe("queued");
   });
 
@@ -83,7 +84,7 @@ describe("upload → analysis → render flow", () => {
     const { startUpload, completeUpload, setReceived, storeAnalysis, channelConfigs, saveChannels } = await import("@/lib/ingest");
     const { rawPath } = await import("@/lib/storage");
     const name = "Log-20261203-110000 Track - 1.00.000";
-    const s = startUpload({ name, files: [{ name: `${name}.csv`, size: 1 }, { name: `${name}.mp4`, size: 1 }] }, "web");
+    const s = startUpload(1, { name, files: [{ name: `${name}.csv`, size: 1 }, { name: `${name}.mp4`, size: 1 }] }, "web");
     for (const kind of ["csv", "video"] as const) {
       mkdirSync(path.dirname(rawPath(s.session, kind)), { recursive: true });
       writeFileSync(rawPath(s.session, kind), "x");
@@ -96,9 +97,9 @@ describe("upload → analysis → render flow", () => {
       extra: [{ col: "Roll (deg)", min: -12, max: 9 }, { col: "Pitch (deg)", min: -4, max: 6 }], trace: {}, meta: {},
     });
     expect(r.render).not.toBe("held");
-    expect(channelConfigs()["Roll (deg)"].widget).toBe("hide");
+    expect(channelConfigs(1)["Roll (deg)"].widget).toBe("hide");
     // the owner's choice wins over the built-in default
-    saveChannels({ "Roll (deg)": { widget: "number", label: "LEAN", decimals: 0 } });
-    expect(channelConfigs()["Roll (deg)"].widget).toBe("number");
+    saveChannels(1, { "Roll (deg)": { widget: "number", label: "LEAN", decimals: 0 } });
+    expect(channelConfigs(1)["Roll (deg)"].widget).toBe("number");
   });
 });

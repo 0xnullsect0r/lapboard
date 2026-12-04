@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSettings, setSettings } from "@/lib/db";
-import { requireSession } from "@/lib/session";
+import { ownsCar, ownsTrack } from "@/lib/ids";
+import { requireUser } from "@/lib/session";
 
 export const runtime = "nodejs";
 
@@ -26,16 +27,20 @@ const Body = z
   .partial();
 
 export async function GET() {
-  const s = await requireSession();
-  if (s instanceof NextResponse) return s;
-  return NextResponse.json(getSettings());
+  const u = await requireUser();
+  if (u instanceof NextResponse) return u;
+  return NextResponse.json(getSettings(u.id));
 }
 
 export async function POST(req: Request) {
-  const s = await requireSession();
-  if (s instanceof NextResponse) return s;
+  const u = await requireUser();
+  if (u instanceof NextResponse) return u;
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: body.error.issues[0]?.message ?? "Invalid settings." }, { status: 400 });
-  setSettings(body.data);
-  return NextResponse.json(getSettings());
+  const d = body.data;
+  // Default track and car must be the user's own.
+  if (d.defaultTrackId != null && !ownsTrack(u.id, d.defaultTrackId)) return NextResponse.json({ error: "No such track." }, { status: 400 });
+  if (d.defaultCarId != null && !ownsCar(u.id, d.defaultCarId)) return NextResponse.json({ error: "No such car." }, { status: 400 });
+  setSettings(u.id, d);
+  return NextResponse.json(getSettings(u.id));
 }

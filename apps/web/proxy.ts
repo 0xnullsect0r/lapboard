@@ -2,9 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/jwt";
 
 /**
- * Fleetboard's gate: every page and API route needs the session JWT, except
- * /login and /api/auth/* (whose handlers enforce their own rules). While the
- * default credential is active (mc), everything funnels to /first-run.
+ * The gate: every page and API route needs the session JWT, except the
+ * logged-out pages (sign in, sign up, verify, setup, forgot/reset, terms,
+ * privacy) and /api/auth/* (whose handlers enforce their own rules). Which
+ * user it is, and whether the cookie's epoch is still current, is checked in
+ * the handlers and pages (requireUser / pageUser), since that needs the
+ * database; every query there is scoped to that user (docs/spec/accounts.md).
  *
  * Lapboard adds two token-only API areas whose handlers check a Bearer token
  * themselves: /api/device/* (the phone app) and /api/worker/* (the renderer).
@@ -23,6 +26,8 @@ const OPEN_EXACT = new Set([
   "/api/health", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
   "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png",
 ]);
+/** Logged-out pages. Their server components send a signed-in user on to the app. */
+const PUBLIC_PAGES = new Set(["/login", "/signup", "/verify", "/setup", "/forgot", "/reset", "/terms", "/privacy"]);
 const SHARE_PATHS = [/^\/live\/[^/]+$/, /^\/api\/live\/[^/]+\/(stream|media)$/];
 
 /** A share-link view: checked by the page / stream route itself. */
@@ -87,11 +92,8 @@ export async function proxy(req: NextRequest) {
     return pass();
   }
 
+  if (PUBLIC_PAGES.has(pathname)) return pass();
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
-  if (pathname === "/login") {
-    if (session) return to(session.mc ? "/first-run" : "/");
-    return pass();
-  }
   if (!session) {
     if (shareView(req)) return pass();
     if (isApi) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -99,10 +101,11 @@ export async function proxy(req: NextRequest) {
     if (pathname !== "/") login.searchParams.set("next", pathname + search);
     return NextResponse.redirect(login);
   }
-  if (session.mc && pathname !== "/first-run") {
-    return isApi ? NextResponse.json({ error: "credential change required" }, { status: 403 }) : to("/first-run");
+  // Admin areas: the cookie's role claim here, and the role in the database again in each handler.
+  if ((pathname === "/admin" || pathname.startsWith("/admin/") || pathname.startsWith("/api/admin/")) && !session.adm) {
+    return isApi ? NextResponse.json({ error: "not found" }, { status: 404 }) : to("/");
   }
-  if (!session.mc && pathname === "/first-run") return to("/");
+  if (pathname === "/first-run") return to("/");
   if (isApi && crossSiteWrite(req)) return NextResponse.json({ error: "cross-site request refused" }, { status: 403 });
   return pass();
 }

@@ -106,7 +106,10 @@ export function finish(id: number, status: "done" | "failed", error = "") {
   run("UPDATE jobs SET status = ?, error = ?, progress = CASE WHEN ? = 'done' THEN 1 ELSE progress END, updated_at = ? WHERE id = ?", status, error.slice(0, 2000), status, now(), id);
 }
 
-export const sessionJobs = (sessionId: string) => all<Job>("SELECT * FROM jobs WHERE session_id = ? ORDER BY id DESC LIMIT 20", sessionId);
-export const activeJobs = () => all<Job & { title: string }>(
-  "SELECT j.*, s.title FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE j.status IN ('queued','running','held') ORDER BY j.id",
-);
+export const sessionJobs = (uid: number, sessionId: string) =>
+  all<Job>("SELECT j.* FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE j.session_id = ? AND s.user_id = ? ORDER BY j.id DESC LIMIT 20", sessionId, uid);
+export const activeJobs = (uid: number) =>
+  all<Job & { title: string }>(
+    "SELECT j.*, s.title FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE s.user_id = ? AND j.status IN ('queued','running','held') ORDER BY j.id",
+    uid,
+  );
