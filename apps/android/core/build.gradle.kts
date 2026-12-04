@@ -25,5 +25,7 @@ tasks.test {
     // -PgoldenCsvOut=/path.csv: the golden test also writes the log back out with our CSV writer
     // (for checking the Python worker reads it).
     providers.gradleProperty("goldenCsvOut").orNull?.let { systemProperty("lapboard.goldenCsvOut", it) }
+    // -Pfmp4Out=/path.mp4: the live muxer test writes its fragmented MP4 there (ffprobe / browser check).
+    providers.gradleProperty("fmp4Out").orNull?.let { systemProperty("lapboard.fmp4Out", it) }
     testLogging { events("passed", "skipped", "failed"); showStandardStreams = true }
 }
