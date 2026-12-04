@@ -9,7 +9,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * DEBUG ONLY. A synthetic drive along a planned route: a speed profile from the route's curvature
+ * A synthetic drive (Settings → Demo drive, and RecorderDebugActivity in debug builds) along a planned route: a speed profile from the route's curvature
  * (lateral grip [aLat], capped at [vMaxMps], accelerating at 2 m/s² and braking at 4 m/s²), sampled
  * as 1 Hz fixes. [offFromM]..[offToM] (metres driven) leaves the road sideways by [offM] for the
  * off-route state. Fix times are seconds of the drive (the replay source delivers them in real time).

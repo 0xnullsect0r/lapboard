@@ -10,7 +10,8 @@ import dev.nullsect0r.lapboard.core.TrackMode
 import java.io.File
 
 /**
- * DEBUG ONLY. Feeds the fixes of a RaceRender CSV (a TrackAddict log pushed to the device) to the
+ * Replayed fixes: Settings → Demo drive (DemoDrive, a synthetic route drive) in every build, and
+ * debug builds' RecorderDebugActivity. Feeds the fixes of a RaceRender CSV (a TrackAddict log pushed to the device) to the
  * recorder in real time, or [speed]× faster, starting [startS] seconds into the log. Fix times
  * are the moment of delivery, so at ×10 a 13:29 lap times as ~1:20.9.
  *

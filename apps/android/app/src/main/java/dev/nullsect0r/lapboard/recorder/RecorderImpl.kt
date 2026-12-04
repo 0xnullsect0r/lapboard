@@ -192,7 +192,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             val startUtc = System.currentTimeMillis()
             val startNanos = SystemClock.elapsedRealtimeNanos()
             val id = SessionStore.sessionId(startUtc)
-            val dir = SessionStore.dir(app, id).apply { mkdirs() }
+            // A demo drive writes to the cache and is deleted when it stops (never a session).
+            val dir = (if (config.demo) File(app.cacheDir, "demo/$id") else SessionStore.dir(app, id)).apply { mkdirs() }
             val trackName = config.track?.name
             val base = SessionStore.baseName(startUtc, trackName, null)
             val header = CsvHeader(BuildConfig.VERSION_NAME, Build.VERSION.RELEASE, deviceName(),
@@ -214,7 +215,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             writeMeta(ss, recording = true)
             openPhase5(ss)
             // liveId = the id this session uploads as (the server keeps "Log-YYYYMMDD-HHMMSS" of the base name)
-            ss.sender = runCatching {
+            if (config.demo) ss.warnings += DemoDrive.NOTE
+            if (!config.demo) ss.sender = runCatching {
                 LiveSender.create(app, LiveMeta(id, startUtc, config.mode.wire, config.track?.id, trackName)) { t ->
                     _state.update { st -> if (st.sessionId == id) st.copy(liveOkAtNanos = t) else st }
                 }
@@ -235,9 +237,14 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             }.onFailure { Log.w(TAG, "live media", it) }.getOrNull()
 
             // Foreground service first: it must be running before camera/location in the background.
-            val types = RecordingService.Types(video = config.video.enabled || ss.streamer?.processor != null,
-                audio = (config.video.enabled && config.video.audio) || (ss.streamer != null && liveMic))
-            ContextCompat.startForegroundService(app, RecordingService.startIntent(app, types))
+            // Not for a demo drive: no GPS, camera or mic, and it only runs while the screen is in front.
+            if (!config.demo) {
+                val types = RecordingService.Types(video = config.video.enabled || ss.streamer?.processor != null,
+                    audio = (config.video.enabled && config.video.audio) || (ss.streamer != null && liveMic))
+                ContextCompat.startForegroundService(app, RecordingService.startIntent(app, types))
+            } else {
+                source?.stop(); source = null // the readiness GPS gives way to the simulated car
+            }
 
             updateSource()
             if (s == null) return // GPS failed to start
@@ -273,10 +280,11 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         sensors.onSample = null
         ss?.alerts?.shutdown()
         if (ss != null) endLive(ss)
+        if (ss?.config?.demo == true) { source?.stop(); source = null }
         if (ss != null) {
             runCatching { ss.writer.close() }
             if (ss.videoOn) camera.stop()
-            if (ss.rows == 0L && ss.videoFiles.isEmpty()) runCatching { ss.dir.deleteRecursively() }
+            if (ss.config.demo || (ss.rows == 0L && ss.videoFiles.isEmpty())) runCatching { ss.dir.deleteRecursively() }
             else runCatching { writeMeta(ss, recording = false) }
         }
         updateSource()
@@ -299,6 +307,16 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         runCatching { ss.writer.flush(); ss.writer.close() }
         val end = SystemClock.elapsedRealtimeNanos()
         s = null
+        if (ss.config.demo) {
+            // Nothing kept: drop the files, put the real GPS back (if the Record tab is watching).
+            source?.stop(); source = null
+            updateSource()
+            runCatching { ss.dir.deleteRecursively() }
+            val dur = ss.t0?.let { (end - it) / 1e9 } ?: 0.0
+            _state.update { it.copy(phase = RecordingPhase.STOPPED, sessionId = ss.id, videoActive = false, warnings = ss.warnings.toList(), elapsedS = dur) }
+            service?.finish()
+            return
+        }
         updateSource()
 
         // Final name carries the best lap: "Log-20261202-191636 Willamina Loop - 13.28.937".
@@ -369,7 +387,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
     private fun updateSource() {
         val want = watching || s != null
         if (want && source == null) {
-            val src = LocationSourceOverride.factory?.invoke(app) ?: GpsLocationSource(app)
+            val src = if (s?.config?.demo == true) DemoDrive.source(app)
+                else LocationSourceOverride.factory?.invoke(app) ?: GpsLocationSource(app)
             try {
                 src.start(thread.looper) { onFix(it) }
                 source = src

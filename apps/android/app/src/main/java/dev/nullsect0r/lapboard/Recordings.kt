@@ -30,6 +30,11 @@ data class Recording(val base: String, val files: List<RecFile>) {
 
 object Recordings {
     const val TRACKADDICT_DIR = "/storage/emulated/0/Android/data/com.hptuners.trackaddict/files"
+
+    /** The Shizuku file service only reads inside TrackAddict's folder (not "files2", not "../"). */
+    fun insideTrackAddict(canonicalPath: String) =
+        canonicalPath == TRACKADDICT_DIR || canonicalPath.startsWith("$TRACKADDICT_DIR/")
+
     private val EXT = Regex("\\.(csv|mp4|mov|tad|txt)$", RegexOption.IGNORE_CASE)
 
     fun group(files: List<RecFile>): List<Recording> =

@@ -32,5 +32,5 @@ class FileService : IFileService.Stub() {
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
-    private fun allowed(f: File) = f.canonicalPath.startsWith(Recordings.TRACKADDICT_DIR)
+    private fun allowed(f: File) = Recordings.insideTrackAddict(f.canonicalPath)
 }

@@ -1,0 +1,1 @@
+{"name": "Demo Circuit", "definition": {"mode": "circuit", "start": null, "finish": {"lat": 34.6295009, "lon": -117.6108579, "radius": 25, "heading": 90}, "splits": [{"lat": 34.6315108, "lon": -117.6113451, "radius": 25, "heading": 271}, {"lat": 34.630949, "lon": -117.6172347, "radius": 25, "heading": 250}], "version": 1}}

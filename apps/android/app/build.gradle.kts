@@ -27,6 +27,22 @@ android {
         buildConfigField("String", "DEFAULT_SERVER", "\"https://lapboard.nullsect0r.dev\"")
     }
 
+    // Where the app is installed from (docs/spec/play.md). Both share the applicationId and the
+    // release key, so a phone can move between them without reinstalling.
+    //   github: the APK on GitHub releases, with the in-app self-updater (docs/spec/updates.md).
+    //   play:   the Google Play bundle; no self-updater or install permission, Play updates it.
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            buildConfigField("String", "STORE", "\"github\"")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("String", "STORE", "\"play\"")
+        }
+    }
+
     buildFeatures {
         compose = true
         aidl = true
@@ -104,6 +120,8 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     // QR codes on share links (the encoder only; pure Java)
     implementation("com.google.zxing:core:3.5.3")
+    // Play flavour only: Play's in-app update prompt (no self-updater there)
+    "playImplementation"("com.google.android.play:app-update-ktx:2.1.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

@@ -144,11 +144,11 @@ fun ImportScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                             })
                         }
                         ShizukuBridge.State.NO_PERMISSION -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Allow Lapboard to use Shizuku so it can read TrackAddict's recordings directly.", color = Lb.c.muted, style = LbType.body)
+                            Text("Allow Lapboard to use Shizuku so it can read TrackAddict's recordings directly. It only reads TrackAddict's folder, read-only.", color = Lb.c.muted, style = LbType.body)
                             PrimaryButton("Allow", { ShizukuBridge.requestPermission() })
                         }
                         ShizukuBridge.State.NOT_RUNNING -> Text(
-                            "Android keeps TrackAddict's folder private. Start Shizuku (Wireless debugging → Start in the Shizuku app) for one-tap imports, or share a recording's files to Lapboard from TrackAddict.",
+                            "Optional. Android keeps TrackAddict's folder private, so Lapboard can't see it on its own. Shizuku is a separate free app that can give Lapboard read-only access to that one folder (Android/data/com.hptuners.trackaddict) for one-tap imports; Lapboard reads nothing else through it. Start Shizuku (Wireless debugging → Start in the Shizuku app) to use it, or skip it and share a recording's files to Lapboard from TrackAddict's menu.",
                             color = Lb.c.muted, style = LbType.body,
                         )
                     }

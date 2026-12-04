@@ -70,7 +70,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
-fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
+fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit = {}) {
     val ctx = LocalContext.current
     val repo = remember { Repo.get(ctx) }
     val p = repo.prefs
@@ -106,6 +106,18 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                     }
                     PrimaryButton("Pair this phone", onPair)
                 }
+            }
+
+            Group("Account", "Your Lapboard account lives on the website: email, password, two-factor, download your data.") {
+                SettingRow("Manage account", sub = "Opens your account page", onClick = {
+                    dev.nullsect0r.lapboard.StoreLinks.open(ctx, dev.nullsect0r.lapboard.StoreLinks.account(p.server))
+                })
+                Divider()
+                SettingRow(
+                    "Delete account",
+                    sub = "Deletes your account and everything uploaded to it. Opens the website, where you confirm with your password.",
+                    onClick = { dev.nullsect0r.lapboard.StoreLinks.open(ctx, dev.nullsect0r.lapboard.StoreLinks.deleteAccount(p.server)) },
+                )
             }
 
             Group("Uploads", "When finished sessions go to the website. Video is about 2 GB per 15 minutes.") {
@@ -206,7 +218,7 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
             Group("Import", "Recordings made with TrackAddict.") {
                 SettingRow("Import from TrackAddict", sub = "Old recordings, through Shizuku or the share menu", onClick = onImport)
                 Divider()
-                ToggleRow("Upload TrackAddict recordings", p.autoSync, { v -> set { p.autoSync = v } }, "Every 30 minutes through Shizuku.")
+                ToggleRow("Upload TrackAddict recordings", p.autoSync, { v -> set { p.autoSync = v } }, "Optional, needs the Shizuku app: every 30 minutes, reads TrackAddict's folder (read-only) and uploads new recordings.")
             }
 
             Group("About") {
@@ -230,17 +242,25 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                     )
                     Divider()
                 }
-                val upd by dev.nullsect0r.lapboard.Updater.state.collectAsState()
+                SettingRow(
+                    "Demo drive (simulated)",
+                    sub = "The recording screen with a simulated car on a made-up circuit: live timing, nav and cluster. Nothing is recorded or uploaded. Hold Stop to end it.",
+                    onClick = onDemo,
+                )
+                Divider()
                 SettingRow(
                     "Check for updates",
-                    sub = when (upd) {
-                        is dev.nullsect0r.lapboard.Updater.State.Checking -> "Checking…"
-                        is dev.nullsect0r.lapboard.Updater.State.Downloading -> "Downloading…"
-                        is dev.nullsect0r.lapboard.Updater.State.Installing -> "Installing…"
-                        else -> "Updates come from the latest GitHub release"
-                    },
-                    onClick = { dev.nullsect0r.lapboard.ui.manualUpdateCheck() },
+                    sub = dev.nullsect0r.lapboard.ui.storeUpdateStatus(),
+                    onClick = { dev.nullsect0r.lapboard.ui.checkForUpdates(ctx) },
                 )
+                Divider()
+                SettingRow("Privacy policy", sub = "What Lapboard stores and why", onClick = {
+                    dev.nullsect0r.lapboard.StoreLinks.open(ctx, dev.nullsect0r.lapboard.StoreLinks.privacy(p.server))
+                })
+                Divider()
+                SettingRow("Terms", onClick = {
+                    dev.nullsect0r.lapboard.StoreLinks.open(ctx, dev.nullsect0r.lapboard.StoreLinks.terms(p.server))
+                })
                 Divider()
                 SettingRow("Fira Sans and Fira Sans Condensed", sub = "SIL Open Font License 1.1", onClick = { license = "licenses/FiraSans-OFL.txt" })
                 Divider()

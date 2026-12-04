@@ -202,7 +202,10 @@ Sections, each a list of rows:
   (off) — Phase 5.
 - **Storage**: used / free, "Delete uploaded sessions older than…" (Never / 7 / 30 days).
 - **Import**: TrackAddict import via Shizuku (existing).
-- **About**: version, licenses (Fira Sans OFL, IBM Plex OFL), source link.
+- **Account**: Manage account (`/account`), Delete account (`/account#delete`) on the paired
+  server's website ([play.md](play.md)).
+- **About**: version, Demo drive (simulated), Check for updates (GitHub or Play, per flavour),
+  Privacy policy, Terms, licenses (Fira Sans OFL, IBM Plex OFL), source link.
 
 ## Recording pipeline
 
@@ -238,6 +241,8 @@ when auto-upload is on. Server state polled from `/api/device/sessions` on the S
 ACCESS_FINE_LOCATION (+ background not needed: the foreground service holds it), CAMERA,
 RECORD_AUDIO, POST_NOTIFICATIONS, FOREGROUND_SERVICE(_LOCATION/_CAMERA/_MICROPHONE/_DATA_SYNC),
 WAKE_LOCK, INTERNET. Each requested in context from the readiness checklist, never at launch.
+The GitHub APK adds REQUEST_INSTALL_PACKAGES for its self-updater; the Google Play build doesn't
+([play.md](play.md) has the full audit).
 
 ## Testing
 

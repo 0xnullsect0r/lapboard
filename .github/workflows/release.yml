@@ -1,5 +1,6 @@
 # Push a v* tag -> test, publish the web and worker images to GHCR, build the
-# signed Android APK, and cut a GitHub Release with the APK and compose file.
+# signed Android APK (github flavour, self-updating) and Play bundle (play flavour, uploaded to
+# Google Play by hand: docs/spec/play.md), and cut a GitHub Release with both and the compose file.
 # A plain tag (v1.2.3) also moves :latest, which the server's updater follows.
 # A pre-release tag (v1.2.3-rc.1) is published under its version only.
 name: release
@@ -83,7 +84,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build signed APK
+      - name: Build signed APK and Play bundle
         working-directory: apps/android
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -102,13 +103,17 @@ jobs:
           else
             echo "::warning::No release key in secrets; the APK is debug-signed and can't update an installed release."
           fi
-          ./gradlew --no-daemon --console=plain assembleRelease
+          ./gradlew --no-daemon --console=plain :app:assembleGithubRelease :app:bundlePlayRelease
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Lapboard-$v.apk"
+          # The self-updater looks for exactly Lapboard-<version>.apk (docs/spec/updates.md): keep the name.
+          cp app/build/outputs/apk/github/release/app-github-release.apk "$GITHUB_WORKSPACE/dist/Lapboard-$v.apk"
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "$GITHUB_WORKSPACE/dist/Lapboard-$v-play.aab"
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: dist/*.apk
+          path: |
+            dist/*.apk
+            dist/*.aab
           if-no-files-found: error
 
   release:

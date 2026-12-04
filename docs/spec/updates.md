@@ -2,6 +2,9 @@
 
 Owner request 2026-12-03. From v0.13.0 the phone app updates itself from the latest GitHub release.
 
+This is the **github** flavour only (the APK on GitHub releases). The Google Play build has no
+self-updater, no install permission and no install receiver; Play updates it ([play.md](play.md)).
+
 ## Check
 
 - On launch (once per app process) the app asks
