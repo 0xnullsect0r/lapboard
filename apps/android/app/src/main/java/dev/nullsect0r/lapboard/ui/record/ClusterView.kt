@@ -21,6 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -96,11 +100,14 @@ internal fun ClusterView(
         Canvas(Modifier.fillMaxSize()) { drawNavBackground() }
         // centre: the nav map between the arcs, fading out at its sides into the frame
         Box(Modifier.fillMaxHeight().width(w - wing * 2 + 40.dp).offset(x = wing - 20.dp).padding(bottom = 44.dp)) {
-            nav(Modifier.fillMaxSize())
-            Box(Modifier.fillMaxHeight().width(56.dp).align(Alignment.CenterStart)
-                .background(Brush.horizontalGradient(listOf(NavColors.bg, NavColors.bg.copy(alpha = 0f)))))
-            Box(Modifier.fillMaxHeight().width(56.dp).align(Alignment.CenterEnd)
-                .background(Brush.horizontalGradient(listOf(NavColors.bg.copy(alpha = 0f), NavColors.bg))))
+            // the map itself fades out toward the arcs and the top (a mask, so the background shows through)
+            nav(Modifier.fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.88f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.08f to Color.Black, 0.9f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                })
         }
         Canvas(Modifier.fillMaxSize()) { drawClusterFrame(wing.toPx()) }
         Row(Modifier.fillMaxSize().padding(bottom = 56.dp, top = 18.dp)) {

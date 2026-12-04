@@ -18,17 +18,20 @@ object TurnPhrases {
 
     private fun side(c: RouteCorner) = if (c.left) "left" else "right"
 
-    /** Banner words: "Sharp left", "Hairpin right", "Left onto Red Prairie Rd". */
+    /** "Left", or "Hairpin left" / "Sharp left" for a tight road turn. */
+    private fun turn(c: RouteCorner) =
+        if (c.grade <= 2) "${gradeWord(c.grade)} ${side(c)}" else side(c).replaceFirstChar { ch -> ch.uppercase() }
+
+    /** Banner words: "Sharp left", "Hairpin right", "Left onto Red Prairie Rd", "Hairpin right onto Salmon River Hwy". */
     fun banner(c: RouteCorner): String =
-        c.onto?.let { "${side(c).replaceFirstChar { ch -> ch.uppercase() }} onto ${displayRoad(it)}" }
-            ?: "${gradeWord(c.grade)} ${side(c)}"
+        c.onto?.let { "${turn(c)} onto ${displayRoad(it)}" } ?: "${gradeWord(c.grade)} ${side(c)}"
 
     /** The short form after "then": "Medium right", "Left onto Harmony Rd". */
     fun then(c: RouteCorner): String = banner(c)
 
     /** Spoken words for one corner, without the distance: "Sharp left", "Left onto Red Prairie Road". */
     fun spokenCorner(c: RouteCorner): String =
-        c.onto?.let { "${side(c).replaceFirstChar { ch -> ch.uppercase() }} onto ${spokenRoad(it)}" }
+        c.onto?.let { "${turn(c)} onto ${spokenRoad(it)}" }
             ?: "${gradeWord(c.grade)} ${side(c)}"
 
     private val NUMBER = listOf("", "Hairpin", "Two", "Three", "Four", "Five", "Six")

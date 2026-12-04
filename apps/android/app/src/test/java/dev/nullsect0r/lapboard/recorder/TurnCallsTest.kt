@@ -35,6 +35,7 @@ class TurnCallsTest {
         assertEquals("Slight right", TurnPhrases.banner(corner(1, 0.0, "R", 6)))
         assertEquals("Left onto Red Prairie Rd", TurnPhrases.banner(corner(1, 0.0, "L", 6, "Red Prairie Road")))
         assertEquals("Left onto SW Rock Creek Rd", TurnPhrases.banner(corner(1, 0.0, "L", 6, "Southwest Rock Creek Road")))
+        assertEquals("Hairpin right onto Salmon River Hwy", TurnPhrases.banner(corner(1, 0.0, "R", 1, "Salmon River Highway")))
         // spoken: names said in full
         assertEquals("Left onto Red Prairie Road", TurnPhrases.spokenCorner(corner(1, 0.0, "L", 6, "Red Prairie Rd")))
         assertEquals("Southwest Rock Creek Road", TurnPhrases.spokenRoad("SW Rock Creek Rd"))

@@ -254,6 +254,17 @@ class RouteTest {
         assertTrue(f.cornersAhead(600.0, 3).isEmpty())
     }
 
+    @Test fun `a road turn needs another road, not another spelling`() {
+        assertEquals(sameRoadKey("Southwest Red Prairie Road"), sameRoadKey("Red Prairie Rd"))
+        assertEquals(sameRoadKey("West Willamina Creek Road"), sameRoadKey("SW Willamina Creek Rd."))
+        assertTrue(sameRoadKey("Harmony Road") != sameRoadKey("Red Prairie Road"))
+        assertEquals("west", sameRoadKey("West")) // a lone word is the name
+        val xy = resample(listOf(0.0 to 0.0, 0.0 to 500.0, 500.0 to 500.0))
+        val r = Route.parse(routeJson(xy, ""","roadNames":[[0,"SW Rock Creek Rd"],[50,"Rock Creek Road"]],
+            "corners":[{"n":1,"distM":500,"startM":470,"endM":530,"dir":"R","grade":3}]"""))!!
+        assertNull(r.corners.single().onto)
+    }
+
     @Test fun `locates timing points on the route`() {
         val r = route(straight)
         val (s, d) = r.locate(Geo0.lat(800.0), Geo0.lon(12.0))

@@ -332,7 +332,14 @@ internal fun NavView(
         }
         val road = progress?.takeIf { tracking && planned }?.roadName?.takeIf { it.isNotBlank() }
         if (showRoadName && road != null) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = bottomInsetStart, end = bottomInsetEnd, bottom = 18.dp), contentAlignment = Alignment.Center) {
+            // a soft dark scrim under the name so side roads don't run through the letters
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(84.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, NavColors.bg.copy(alpha = 0.8f)))))
+            // between the stop button and the status strip when there's room; above them in a narrow pane
+            val lift = maxWidth - bottomInsetStart - bottomInsetEnd < 260.dp
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(start = if (lift) 0.dp else bottomInsetStart, end = if (lift) 0.dp else bottomInsetEnd, bottom = if (lift) 78.dp else 18.dp),
+                contentAlignment = Alignment.Center) {
                 RoadName(TurnPhrases.displayRoad(road))
             }
         }
@@ -532,8 +539,7 @@ internal fun TurnBanner(next: List<CornerAhead>, speedMps: Double, sinceFixS: Do
                 val words = TurnPhrases.countdown(dist, units)
                 Text(words, style = RecorderType.timing, fontSize = 32.sp, color = NavColors.text, maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(TurnPhrases.banner(a.corner), style = RecorderType.label, fontSize = 18.sp, color = NavColors.text.copy(alpha = 0.92f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    FitText(TurnPhrases.banner(a.corner), RecorderType.label, 18.sp, NavColors.text.copy(alpha = 0.92f), Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(8.dp))
                     CornerNumber(a.corner.n)
                 }
@@ -546,8 +552,7 @@ internal fun TurnBanner(next: List<CornerAhead>, speedMps: Double, sinceFixS: Do
                 Spacer(Modifier.width(8.dp))
                 TurnGlyph(then.corner, Modifier.size(22.dp), thin = true)
                 Spacer(Modifier.width(6.dp))
-                Text(TurnPhrases.then(then.corner), style = RecorderType.label, fontSize = 15.sp, color = NavColors.text.copy(alpha = 0.85f),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FitText(TurnPhrases.then(then.corner), RecorderType.label, 15.sp, NavColors.text.copy(alpha = 0.85f), Modifier.weight(1f, fill = false))
             }
         }
     }
@@ -576,8 +581,8 @@ internal fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
 internal fun RoadName(name: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Box(Modifier.width(36.dp).height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, NavColors.frame.copy(alpha = 0.7f)))))
-        Text(name, style = RecorderType.label.copy(fontWeight = FontWeight.Normal), fontSize = 19.sp, color = NavColors.text,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 320.dp))
+        FitText(name, RecorderType.label.copy(fontWeight = FontWeight.Normal), 19.sp, NavColors.text,
+            Modifier.padding(horizontal = 12.dp).weight(1f, fill = false))
         Box(Modifier.width(36.dp).height(1.dp).background(Brush.horizontalGradient(listOf(NavColors.frame.copy(alpha = 0.7f), Color.Transparent))))
     }
 }
@@ -593,7 +598,8 @@ internal fun glyphAngle(grade: Int): Float = when (grade) {
  */
 @Composable
 internal fun TurnGlyph(c: RouteCorner, modifier: Modifier, color: Color = NavColors.text, thin: Boolean = false) {
-    Canvas(modifier) { drawTurnGlyph(c.left, c.grade, c.onto != null, color, thin) }
+    // a gentle road turn bends at a crisp right angle; a tight one (sharp, hairpin) shows its real bend
+    Canvas(modifier) { drawTurnGlyph(c.left, c.grade, c.onto != null && c.grade > 2, color, thin) }
 }
 
 internal fun DrawScope.drawTurnGlyph(left: Boolean, grade: Int, road: Boolean, color: Color, thin: Boolean = false) {

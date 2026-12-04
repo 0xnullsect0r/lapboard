@@ -48,7 +48,8 @@ import kotlinx.coroutines.launch
  *       --ez route_drive true --ef speed 4 --ef drive_start_m -300 --ef drive_m 30000 --ez synth_ref true
  *       (a synthetic drive along the route: speed from its curvature, up to --ef drive_vmax m/s;
  *        --ef off_from_m / --ef off_to_m leave the road for the off-route state; synth_ref adds a
- *        reference lap a little slower than the drive, with sector history, so deltas and colours show)
+ *        reference lap a little slower than the drive, with sector history, so deltas and colours show;
+ *        --ez sim_time true stamps fixes with drive time, so laps time as if driven at ×1)
  *   layout for screenshots: --es preset CLUSTER | --es panes NAV,OVERVIEW --ef split 0.55 --ez tilt false
  *       --ez top_bar false --ei lookahead 12 --ez sheet true --ez metric true --ez banner false
  *
@@ -150,7 +151,7 @@ class RecorderDebugActivity : ComponentActivity() {
                 vMaxMps = i.getFloatExtra("drive_vmax", 24f).toDouble(),
                 offFromM = i.getFloatExtra("off_from_m", -1f).toDouble(), offToM = i.getFloatExtra("off_to_m", -1f).toDouble())
             driveFixes = fixes
-            LocationSourceOverride.factory = { ReplayLocationSource({ fixes }, speedX, i.getBooleanExtra("hold", false)) }
+            LocationSourceOverride.factory = { ReplayLocationSource({ fixes }, speedX, i.getBooleanExtra("hold", false), i.getBooleanExtra("sim_time", false)) }
         } else if (replay != null) {
             val f = File(replay).takeIf { it.isAbsolute }
                 ?: File(filesDir, "replay/$replay").takeIf { it.canRead() }
@@ -182,7 +183,7 @@ class RecorderDebugActivity : ComponentActivity() {
             tapAtLine = tap,
             route = route,
             reference = if (i.getBooleanExtra("synth_ref", false) && route != null && def != null && mode == RecordMode.CIRCUIT)
-                synthReference(route, def!!, speedX) else null,
+                synthReference(route, def!!, if (i.getBooleanExtra("sim_time", false)) 1.0 else speedX) else null,
         ).let { it.copy(referenceLapS = it.reference?.lapTimeS) }
         config = cfg
         stopped = null
@@ -208,16 +209,16 @@ class RecorderDebugActivity : ComponentActivity() {
     }
 
     /**
-     * A reference lap for screenshots: the synthetic drive over one lap from the start/finish, 1.5 %
+     * A reference lap for screenshots: the synthetic drive over one lap from the start/finish, 0.2 %
      * slower, times divided by the replay speed; sector history around it so the colours vary.
      */
     private fun synthReference(route: dev.nullsect0r.lapboard.core.Route, def: dev.nullsect0r.lapboard.core.TrackDefinition, speedX: Double): TrackReference? {
         val secs = dev.nullsect0r.lapboard.ui.record.RouteSectors(route, def)
-        val lap = RouteDrive.fixes(route, secs.lapStartM, route.lengthM - 5, vMaxMps = 23.5)
+        val lap = RouteDrive.fixes(route, secs.lapStartM, route.lengthM - 5, vMaxMps = 24.0)
         if (lap.size < 10) return null
         val lat = DoubleArray(lap.size) { lap[it].second.lat }
         val lon = DoubleArray(lap.size) { lap[it].second.lon }
-        val t = DoubleArray(lap.size) { lap[it].first * 1.015 / speedX }
+        val t = DoubleArray(lap.size) { lap[it].first * 1.002 / speedX }
         val sec = IntArray(lap.size) { k -> secs.sectorAt(route.locate(lat[k], lon[k]).first) }
         val prof = dev.nullsect0r.lapboard.core.Core.referenceFromLine(lat, lon, t, sec, def.sectorCount)
         // each sector's reference time, and an invented history around it: some sectors easy to beat, some not

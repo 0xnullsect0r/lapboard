@@ -138,7 +138,7 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                 ToggleRow("Stop automatically", p.autoStop, { v -> set { p.autoStop = v } }, "Circuit: after 2 minutes stopped near the start/finish. Point to point: 30 seconds stopped after a run.")
             }
 
-            Group("Recording screen", "The in-car screen's top bar, main view, side readouts and map. A long-press on the screen while recording opens the same settings.") {
+            Group("Recording screen", "The in-car screen: one or two panes (Nav, Overview, Cluster, Camera, Gauges), the top bar, side readouts and each view's options. A long-press on the screen while recording opens the same settings.") {
                 var lay by remember(tick) { mutableStateOf(p.recLayout) }
                 RecLayoutEditor(lay, { l -> lay = l; p.recLayout = l })
             }
