@@ -151,6 +151,40 @@ user's quota.
 - Sessions tab: server sessions are the user's own (already scoped by token). Shows "original
   video removed (kept on phone)" state.
 
+## Sharing (owner request 2026-12-04)
+
+Read-only public links, no login needed, made from a **Share** button wherever the thing is shown.
+One table replaces the per-live-session share tokens (those keep working; migrated into it):
+
+`shares (id INTEGER PRIMARY KEY, user_id, token_hash TEXT UNIQUE, kind TEXT CHECK (kind IN
+('lap','session','track','profile','live','live_always')), target TEXT /* session id + lap no,
+session id, track id, live session id, or '' */, options TEXT /* JSON */, label TEXT,
+created_at, expires_at, revoked_at, views INTEGER DEFAULT 0, last_viewed_at)`.
+
+Kinds and what the viewer sees at `/s/<token>`:
+- **lap**: one lap: time, sectors, speed trace and map, the overlay video cued to that lap if
+  there is one, car and track names. A clean "share card" layout that also renders an OG image
+  (`/s/<token>/og.png`) so the link previews nicely in messages.
+- **session**: the session page read-only (laps, sectors, map, replay, charts, overlay video).
+- **track**: the track with every session the owner drives on it, best laps, progress chart,
+  route map; new sessions appear automatically.
+- **profile** ("everything"): all the owner's tracks and sessions, read-only, updating as they add.
+- **live**: one live session (as today), with video if it's on.
+- **live_always**: a permanent link that always shows the owner's *current* live session, and a
+  "not live right now; last drive was …" page when they aren't, so friends can keep one link.
+
+Options per link (chosen in the share sheet): include video (default on), include the
+overlay/raw video download (off), show car (on), **hide the first and last 500 m of every trace**
+(default on for profile/track/live_always, so home/start locations aren't exposed), expiry (never /
+24 h / 7 days / 30 days). The share sheet shows the link, copy, system share, QR code.
+
+`/account/shares` lists every link with kind, label, views, last viewed, expiry; revoke or change
+options. Revoking is immediate. Links are 32-byte random tokens stored hashed; the viewer can't
+reach anything outside what the link covers (every share route resolves the share first and serves
+only its target, under the owner's uid). Share pages are `noindex` and rate-limited per IP.
+The phone app gets the same Share button on a session, a lap and the live screen (creates the link
+through the device API: `POST /api/device/shares`).
+
 ## Security checklist
 
 - Proxy: public paths = landing, signup, login, verify, forgot, reset, terms, privacy, auth APIs,
