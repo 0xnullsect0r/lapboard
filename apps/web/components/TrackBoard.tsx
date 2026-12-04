@@ -138,7 +138,7 @@ export function TrackBoard({ trackId, isDefault }: { trackId: number; isDefault:
             )}
           </Panel>
 
-          <Panel title="Progress" right="Best lap per session · dashed: personal best at the time">
+          <Panel title="Progress" right="Your best lap in each session · purple = new personal best">
             <LapTrend points={trend} tz={s.timezone} />
           </Panel>
 

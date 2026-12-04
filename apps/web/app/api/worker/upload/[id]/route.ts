@@ -22,8 +22,11 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!Number.isInteger(offset) || offset !== have) return NextResponse.json({ error: "offset mismatch", received: have }, { status: 409 });
   try {
     await writeChunk(part, offset, req.body, CHUNK);
-  } catch {
-    return NextResponse.json({ error: "chunk too large" }, { status: 413 });
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException)?.code;
+    if (code === "ENOSPC" || code === "EDQUOT") return NextResponse.json({ error: "The server is out of disk space." }, { status: 507 });
+    if (e instanceof Error && e.message === "chunk too large") return NextResponse.json({ error: "chunk too large" }, { status: 413 });
+    return NextResponse.json({ error: `Server could not save the chunk: ${e instanceof Error ? e.message : String(e)}` }, { status: 500 });
   }
   heartbeat(job.id);
   if (q.get("final") === "1") await promote(part, renderPath(job.session_id));

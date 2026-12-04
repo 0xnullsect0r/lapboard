@@ -39,8 +39,16 @@ export async function PUT(req: Request, ctx: Ctx) {
   let wrote: number;
   try {
     wrote = await writeChunk(p, offset, req.body, room);
-  } catch {
-    return NextResponse.json({ error: "chunk too large", received: have }, { status: 413 });
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException)?.code;
+    if (code === "ENOSPC" || code === "EDQUOT") {
+      return NextResponse.json({ error: "The server is out of disk space.", received: have }, { status: 507 });
+    }
+    if (e instanceof Error && e.message === "chunk too large") {
+      return NextResponse.json({ error: "chunk too large", received: have }, { status: 413 });
+    }
+    console.error("upload chunk failed", t.sid, e);
+    return NextResponse.json({ error: `Server could not save the chunk: ${e instanceof Error ? e.message : String(e)}`, received: have }, { status: 500 });
   }
   setReceived(t.sid, t.kind, offset + wrote);
   return NextResponse.json({ received: offset + wrote, size: t.row.size });
