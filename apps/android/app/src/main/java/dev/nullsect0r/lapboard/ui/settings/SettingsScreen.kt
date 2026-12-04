@@ -117,9 +117,23 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                 Divider()
                 ToggleRow("Delete video after the render", p.deleteAfterRender, { v -> set { p.deleteAfterRender = v } }, "Once the website's overlay video is ready. The CSV and laps stay.")
                 Divider()
-                ToggleRow("Live telemetry", p.liveTelemetry, { v -> set { p.liveTelemetry = v } },
-                    if (p.paired) "Follow the drive on the website's Live page while you record. Uses mobile data, about 1 KB/s."
-                    else "Pair first. Follows the drive on the website's Live page, about 1 KB/s of data.")
+                // Livestream: the same prefs as the Record tab's switches (docs/spec/live.md)
+                ToggleRow("Livestream", p.liveTelemetry, { v -> set { p.liveTelemetry = v } },
+                    if (p.paired) "Follow the drive on the website's Live page while you record: map and timing (about 1 KB/s), plus camera and mic below."
+                    else "Pair first. Follows the drive on the website's Live page.", enabled = p.paired)
+                if (p.liveTelemetry && p.paired) {
+                    Divider()
+                    ToggleRow("Live video", p.liveVideo, { v -> set { p.liveVideo = v } }, "The camera on the Live page. Auto starts at 1080p60 and steps down when the connection can't keep up.")
+                    if (p.liveVideo) {
+                        Divider()
+                        ChoiceRow("Live video quality", dev.nullsect0r.lapboard.ui.setup.LiveSetup.CHOICES, p.liveQuality, fill = true) { set { p.liveQuality = it } }
+                    }
+                    Divider()
+                    ToggleRow("Live mic", p.liveMic, { v -> set { p.liveMic = v } })
+                    dev.nullsect0r.lapboard.ui.setup.LiveSetup(true, p.liveVideo, p.liveQuality, p.liveMic).note(true, p.videoOn, p.videoFps)?.let {
+                        Text(it, color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(bottom = 10.dp))
+                    }
+                }
             }
 
             Group("Recording", "Defaults for the Record tab and the in-car screen.") {

@@ -198,6 +198,12 @@ class Api(private val server: String, private val token: String = "") {
         liveClient.newCall(r).execute().use { res -> return res.isSuccessful }
     }
 
+    /** One piece of the live fMP4 stream (docs/spec/live.md); returns the HTTP status. 5 s for the whole call. */
+    fun liveMedia(liveId: String, query: String, body: ByteArray): Int {
+        val r = req("/api/device/live/${enc(liveId)}/media?$query").post(body.toRequestBody(octet)).build()
+        mediaClient.newCall(r).execute().use { res -> return res.code }
+    }
+
     class TrackConflict(val serverDefinition: String?, val serverVersion: Int) : IOException("changed on the website")
 
     class OffsetMismatch(val received: Long) : IOException("offset mismatch")
@@ -208,6 +214,17 @@ class Api(private val server: String, private val token: String = "") {
             .writeTimeout(120, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .build()
+
+        /** Live video posts: 5 s for the whole call, no retry (the stream drops what's late). */
+        val mediaClient: OkHttpClient by lazy {
+            client.newBuilder()
+                .callTimeout(5, TimeUnit.SECONDS)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .writeTimeout(5, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
+                .build()
+        }
 
         /** Live batches: 3 s for the whole call, no retry on a dropped connection. */
         val liveClient: OkHttpClient by lazy {

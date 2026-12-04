@@ -553,6 +553,11 @@ private fun StatusStrip(st: RecordingState, now: Long, modifier: Modifier) {
                 Spacer(Modifier.width(5.dp))
                 Text("Live", style = RecorderType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), fontSize = 13.sp,
                     color = if (ok) C.ok else C.muted)
+                // the live video step while it's getting through ("Live · 720p30")
+                val media = st.liveMedia
+                if (media != null && LiveSender.indicatorOk(st.liveMediaOkAtNanos, now)) {
+                    Text(" · ${if (media == "audio") "mic" else media}", style = RecorderType.label, fontSize = 13.sp, color = C.muted)
+                }
             }
         }
     }

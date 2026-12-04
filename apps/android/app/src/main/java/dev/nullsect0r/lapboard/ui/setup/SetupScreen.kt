@@ -133,6 +133,10 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     var audio by rememberSaveable { mutableStateOf(prefs.audio) }
     var tick by remember { mutableIntStateOf(0) }
     var armed by rememberSaveable { mutableStateOf(false) } // auto start (AutoStartArm.kt)
+    // Livestream (docs/spec/live.md): the same prefs as Settings, written straight through.
+    val prefTick by remember { prefs.changes() }.collectAsState(0)
+    val live = remember(prefTick) { LiveSetup(prefs.liveTelemetry, prefs.liveVideo, prefs.liveQuality, prefs.liveMic) }
+    val paired = remember(prefTick) { prefs.paired }
 
     val tracks by repo.tracks().collectAsState(emptyList())
     val sessions by repo.sessions().collectAsState(emptyList())
@@ -175,8 +179,10 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
         value = routeTrack?.let { repo.trackRoute(it) }
     }
 
-    val rows = ReadinessRules.rows(readiness, videoOn, audio)
-    val blocker = ReadinessRules.blocker(readiness, videoOn, audio)
+    val liveCam = paired && live.needsCamera
+    val liveMic = paired && live.needsMic
+    val rows = ReadinessRules.rows(readiness, videoOn, audio, liveCam, liveMic)
+    val blocker = ReadinessRules.blocker(readiness, videoOn, audio, liveCam, liveMic)
 
     fun request(c: Check) {
         val p = when (c) {
@@ -272,8 +278,18 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
         }
     }
 
+    val livePanel: @Composable () -> Unit = {
+        LivestreamPanel(
+            live = live, paired = paired, note = live.note(paired, videoOn, fps),
+            onOn = { prefs.liveTelemetry = it }, onVideo = { prefs.liveVideo = it },
+            onChoice = { prefs.liveQuality = it }, onMic = { prefs.liveMic = it },
+        )
+    }
+
     val startButton: @Composable () -> Unit = {
         Column {
+            livePanel()
+            Spacer(Modifier.height(10.dp))
             // A plain lambda, not ::start: a bound reference kept a stale copy from
             // before tracks loaded and started recordings with no track (integration fix).
             if (armed) ArmedBar(prefs.units, recState.gps.lastFix?.speedMps?.takeIf { recState.gps.hasFix }) { armed = false }
@@ -530,3 +546,61 @@ private fun supports4k(ctx: Context): Boolean = runCatching {
     }
 }.getOrDefault(false)
 
+
+/**
+ * Livestream on the Record tab, pinned just above Start (docs/spec/live.md): the main switch, and
+ * under it while on, Live video with its quality picker and Live mic.
+ */
+@Composable
+internal fun LivestreamPanel(
+    live: LiveSetup,
+    paired: Boolean,
+    note: String?,
+    onOn: (Boolean) -> Unit,
+    onVideo: (Boolean) -> Unit,
+    onChoice: (dev.nullsect0r.lapboard.core.live.LiveChoice) -> Unit,
+    onMic: (Boolean) -> Unit,
+) {
+    val on = live.on && paired
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).then(if (paired) Modifier.clickable { onOn(!live.on) } else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (on) Lb.c.crit else Lb.c.dim))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Livestream", color = if (paired) Lb.c.fg else Lb.c.dim, style = LbType.bodyStrong)
+                Text(if (paired) "On your website's Live page" else "Pair first", color = Lb.c.muted, style = LbType.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            LbSwitch(on, if (paired) onOn else null, enabled = paired)
+        }
+        if (on) {
+            Column(Modifier.fillMaxWidth().padding(start = 18.dp)) {
+                SubSwitch("Live video", live.video, onVideo)
+                if (live.video) {
+                    Segmented(LiveSetup.CHOICES, live.choice, onChoice, Modifier.fillMaxWidth().padding(bottom = 4.dp), compact = true, equalWidth = true, wrap = true)
+                }
+                SubSwitch("Live mic", live.mic, onMic)
+            }
+        }
+        if (note != null && paired) Text(
+            note, style = LbType.bodySmall, modifier = Modifier.padding(top = 2.dp),
+            color = if (note == LiveSetup.LIMITED_30) Lb.c.slow else Lb.c.muted,
+        )
+    }
+}
+
+@Composable
+private fun SubSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(10.dp).height(1.dp).background(Lb.c.lineStrong))
+        Spacer(Modifier.width(10.dp))
+        Text(title, color = Lb.c.fg, style = LbType.body, modifier = Modifier.weight(1f))
+        LbSwitch(checked, onChange)
+    }
+}

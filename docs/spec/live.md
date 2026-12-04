@@ -145,9 +145,10 @@ audio, upload) and every failure ends in "live video stopped" without affecting 
   queued fragments are dropped oldest-first down to the newest one, so the website stays within
   about 3 to 5 s of real time instead of falling further behind.
 - **Ladder** (`:core` `LiveLadder`, pure): `Auto` starts at the top step (1080p60, or 1080p30
-  with a 30 fps camera) and drops one step when the backlog passes 3 s (at most once per 6 s, so
-  a new step gets a chance), in the order 1080p60 → 720p60 → 720p30 → 480p30. It tries one step up
-  after 60 s with the backlog under 0.5 s the whole time. A fixed choice stays put (it still drops
+  with a 30 fps camera) and drops one step when the upload falls behind: the backlog passes 3 s,
+  which in practice means a second in which the queue had to drop fragments or a post failed (the
+  queue itself never holds more than 3 s). At most once per 6 s, so a new step gets a chance, in the order 1080p60 → 720p60 → 720p30 → 480p30. It tries one step up
+  after 60 s of a clear link: nothing waiting behind the post in flight and the posts taking under half of each second (`LinkLoad`; the in-flight fragment alone would otherwise always look like 1 s of backlog). A fixed choice stays put (it still drops
   fragments to keep latency). Bitrates: 1080p60 6 Mbps, 1080p30 4.5, 720p60 3.5, 720p30 2.5,
   480p30 1.2, audio 80 kbps. Each change re-creates the video encoder and sends a new init.
 - **Heat.** Thermal SEVERE caps the stream at 480p30; CRITICAL stops live video (live mic and

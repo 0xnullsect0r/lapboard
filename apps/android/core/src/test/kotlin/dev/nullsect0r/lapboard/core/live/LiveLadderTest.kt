@@ -108,4 +108,21 @@ class LiveLadderTest {
         assertEquals(1, q.size())
         assertNull(MediaQueue().take(5))
     }
+
+    @Test
+    fun `link load maps drops, failures, waiting and busy time onto the ladder`() {
+        assertEquals(LinkLoad.BEHIND_MS, LinkLoad.backlogFor(dropped = true, failed = false, waitingMs = 0, busyFraction = 0.1))
+        assertEquals(LinkLoad.BEHIND_MS, LinkLoad.backlogFor(false, true, 0, 0.1))
+        assertEquals(LinkLoad.BEHIND_MS, LinkLoad.backlogFor(false, false, 3_500, 0.9))
+        assertEquals(LinkLoad.CLEAR_MS, LinkLoad.backlogFor(false, false, 0, 0.3))
+        assertEquals(LinkLoad.BUSY_MS, LinkLoad.backlogFor(false, false, 0, 0.7))
+        assertEquals(LinkLoad.BUSY_MS, LinkLoad.backlogFor(false, false, 1_000, 0.1))
+        // behind drops a step, busy holds, clear for a minute climbs
+        val l = LiveLadder(LiveChoice.AUTO, 30)
+        l.update(0, LinkLoad.BEHIND_MS)
+        for (s in 1..100) assertEquals(LiveQuality.P720_30, l.update(s * 1_000L, LinkLoad.BUSY_MS))
+        for (s in 101..160) l.update(s * 1_000L, LinkLoad.CLEAR_MS)
+        assertEquals(LiveQuality.P1080_30, l.update(161_000, LinkLoad.CLEAR_MS))
+        assertEquals(0L, MediaQueue().waitingMs())
+    }
 }

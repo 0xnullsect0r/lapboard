@@ -63,6 +63,23 @@ enum class LiveHeat { NORMAL, SEVERE, CRITICAL }
  * - Fixed: stays put.
  * - Heat SEVERE caps at 480p30; CRITICAL turns video off ([update] returns null).
  */
+/**
+ * What the ladder is fed each second, from the uplink: [BEHIND] when fragments were dropped, a
+ * post failed or more than 3 s waits; [CLEAR] when the posts took under half the second and
+ * nothing waits; else [BUSY] (neither drops nor counts toward stepping up).
+ */
+object LinkLoad {
+    const val BEHIND_MS = 3_001L
+    const val BUSY_MS = 1_000L
+    const val CLEAR_MS = 0L
+
+    fun backlogFor(dropped: Boolean, failed: Boolean, waitingMs: Long, busyFraction: Double): Long = when {
+        dropped || failed || waitingMs > 3_000 -> BEHIND_MS
+        waitingMs == 0L && busyFraction < 0.5 -> CLEAR_MS
+        else -> BUSY_MS
+    }
+}
+
 class LiveLadder(
     val choice: LiveChoice,
     cameraFps: Int,
@@ -141,6 +158,9 @@ class MediaQueue(private val maxBacklogMs: Long = 3_000) {
 
     /** Milliseconds of media not yet on the server (waiting plus the one being sent). */
     @Synchronized fun backlogMs(): Long = backlogLocked()
+
+    /** Milliseconds of media waiting behind the one being sent. */
+    @Synchronized fun waitingMs(): Long = items.sumOf { if (it is Frag) it.durMs else 0L }
 
     /** The next item to send, waiting up to [timeoutMs]; null on timeout. Counts it as in flight until [done]. */
     @Synchronized fun take(timeoutMs: Long): Item? {

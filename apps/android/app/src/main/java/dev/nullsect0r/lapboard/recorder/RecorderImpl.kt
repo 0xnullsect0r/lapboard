@@ -130,6 +130,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         var distFix: Fix? = null
         /** Live telemetry to the website (null when off or not paired). */
         var sender: LiveSender? = null
+        /** Live camera / mic to the website (null when Livestream, Live video and Live mic leave nothing to stream). */
+        var streamer: dev.nullsect0r.lapboard.recorder.live.LiveStreamer? = null
         /** Follows the car along the planned route (null without one). Circuit routes wrap at the finish. */
         val follower: dev.nullsect0r.lapboard.core.RouteFollower? = config.route?.let { r ->
             dev.nullsect0r.lapboard.core.RouteFollower(r, loop = config.track?.definition?.mode == TrackMode.CIRCUIT && config.mode != RecordMode.SEGMENT || r.closed)
@@ -218,20 +220,38 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                 }
             }.onFailure { Log.w(TAG, "live", it) }.getOrNull()
 
+            // Live camera / mic (docs/spec/live.md): only with Livestream on and the permissions given.
+            val prefs = dev.nullsect0r.lapboard.Prefs(app)
+            val liveVideo = ss.sender != null && prefs.liveVideo && granted(android.Manifest.permission.CAMERA)
+            val liveMic = ss.sender != null && prefs.liveMic && granted(android.Manifest.permission.RECORD_AUDIO)
+            val liveChoice = prefs.liveQuality
+            val liveFps = dev.nullsect0r.lapboard.core.live.LiveChoice.cameraFps(liveChoice, config.video.enabled, config.video.fps)
+            if (liveVideo || liveMic) ss.streamer = runCatching {
+                val api = dev.nullsect0r.lapboard.Api(prefs.server, prefs.token)
+                dev.nullsect0r.lapboard.recorder.live.LiveStreamer(
+                    post = { q, body -> api.liveMedia(id, q, body) },
+                    choice = liveChoice, cameraFps = liveFps, wantVideo = liveVideo, wantMic = liveMic,
+                ).also { it.onVideoGone = { camera.dropLive() } }
+            }.onFailure { Log.w(TAG, "live media", it) }.getOrNull()
+
             // Foreground service first: it must be running before camera/location in the background.
-            val types = RecordingService.Types(video = config.video.enabled, audio = config.video.enabled && config.video.audio)
+            val types = RecordingService.Types(video = config.video.enabled || ss.streamer?.processor != null,
+                audio = (config.video.enabled && config.video.audio) || (ss.streamer != null && liveMic))
             ContextCompat.startForegroundService(app, RecordingService.startIntent(app, types))
 
             updateSource()
             if (s == null) return // GPS failed to start
             sensors.start(h)
+            ss.streamer?.let { st -> runCatching { st.start() }.onFailure { Log.w(TAG, "live media start", it); ss.streamer = null } }
+            val tap = ss.streamer?.processor
             if (config.video.enabled) {
                 ss.videoOn = true
-                camera.start(config.video) { part -> File(dir, videoName(ss.base, part)) }
+                camera.start(config.video, { part -> File(dir, videoName(ss.base, part)) }, tap)
                 // No first frame in 12 s: log without video rather than lose the drive.
                 h.postDelayed({ if (s === ss && ss.t0 == null) { ss.t0 = ss.startNanos; ss.warnings += "Video didn't start; logging data only" } }, 12_000)
             } else {
                 ss.t0 = startNanos
+                if (tap != null) camera.startLiveOnly(tap, liveFps)
             }
             _state.update {
                 it.copy(phase = RecordingPhase.RECORDING, sessionId = id, videoActive = false, warnings = ss.warnings.toList(), error = null,
@@ -555,6 +575,12 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
                 }
                 service?.update(elapsed, ss.live, ss.config.mode)
                 ss.sender?.let { snd -> runCatching { snd.tick(liveSnapshot(ss)) }.onFailure { Log.w(TAG, "live", it) } }
+                ss.streamer?.let { st ->
+                    runCatching { st.tick(thermal) }.onFailure { Log.w(TAG, "live media", it) }
+                    val label = st.label
+                    val okAt = st.lastOkNanos
+                    _state.update { s0 -> if (s0.liveMedia != label || s0.liveMediaOkAtNanos != okAt) s0.copy(liveMedia = label, liveMediaOkAtNanos = okAt) else s0 }
+                }
                 checkHeat(ss, thermal, elapsed)
                 if (now - ss.lastMeta > 10_000_000_000L) {
                     ss.lastMeta = now
@@ -590,6 +616,11 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
 
     /** The last batch (`ended: true`); live is best effort, so nothing here can fail the stop. */
     private fun endLive(ss: Session) {
+        ss.streamer?.let { st ->
+            ss.streamer = null
+            runCatching { st.stop() }.onFailure { Log.w(TAG, "live media end", it) }
+            camera.dropLive()
+        }
         val snd = ss.sender ?: return
         ss.sender = null
         runCatching { snd.finish(liveSnapshot(ss)) }.onFailure { Log.w(TAG, "live end", it) }
@@ -655,6 +686,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             }
         }
     }
+
+    private fun granted(p: String) = ContextCompat.checkSelfPermission(app, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private fun deviceName(): String {
         val m = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }

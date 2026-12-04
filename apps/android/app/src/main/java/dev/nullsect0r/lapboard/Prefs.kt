@@ -76,10 +76,25 @@ class Prefs(context: Context) {
         get() = bool("autoStop", false)
         set(v) = setBool("autoStop", v)
 
-    /** Live telemetry: post the drive to the website's Live page once a second while recording. */
+    /**
+     * Livestream (shown as "Livestream" on the Record tab and in Settings; the key keeps its
+     * first name): post the drive to the website's Live page once a second while recording.
+     */
     var liveTelemetry: Boolean
         get() = bool("liveTelemetry", false)
         set(v) = setBool("liveTelemetry", v)
+    /** Livestream → Live video: a camera feed to the Live page (docs/spec/live.md). */
+    var liveVideo: Boolean
+        get() = bool("liveVideo", true)
+        set(v) = setBool("liveVideo", v)
+    /** Livestream → Live video quality: a [dev.nullsect0r.lapboard.core.live.LiveChoice] name (AUTO by default). */
+    var liveQuality: dev.nullsect0r.lapboard.core.live.LiveChoice
+        get() = dev.nullsect0r.lapboard.core.live.LiveChoice.parse(p.getString("liveQuality", null))
+        set(v) = setStr("liveQuality", v.name)
+    /** Livestream → Live mic. */
+    var liveMic: Boolean
+        get() = bool("liveMic", true)
+        set(v) = setBool("liveMic", v)
 
     /** Setup screen: chosen track (local id), or -1 for none. */
     var selectedTrack: Long

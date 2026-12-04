@@ -31,7 +31,8 @@ object ReadinessRules {
     const val GOOD_ACCURACY_M = 10.0
     const val THERMAL_SEVERE = 3
 
-    fun rows(r: Readiness, video: Boolean, audio: Boolean): List<CheckRow> = buildList {
+    /** [liveCamera] / [liveMic]: the livestream needs them even with local video off (docs/spec/live.md). */
+    fun rows(r: Readiness, video: Boolean, audio: Boolean, liveCamera: Boolean = false, liveMic: Boolean = false): List<CheckRow> = buildList {
         add(
             if (r.location) CheckRow(Check.LOCATION, "Precise location allowed", Tone.OK, true, true)
             else CheckRow(Check.LOCATION, "Location permission needed (precise)", Tone.CRIT, true, false, "Allow"),
@@ -48,16 +49,14 @@ object ReadinessRules {
                 }
             },
         )
-        if (video) {
-            add(
-                if (r.camera) CheckRow(Check.CAMERA, "Camera allowed", Tone.OK, true, true)
-                else CheckRow(Check.CAMERA, "Camera permission needed for video", Tone.CRIT, true, false, "Allow"),
-            )
-            if (audio) add(
-                if (r.mic) CheckRow(Check.MIC, "Microphone allowed", Tone.OK, true, true)
-                else CheckRow(Check.MIC, "Microphone permission needed for audio", Tone.CRIT, true, false, "Allow"),
-            )
-        }
+        if (video || liveCamera) add(
+            if (r.camera) CheckRow(Check.CAMERA, "Camera allowed", Tone.OK, true, true)
+            else CheckRow(Check.CAMERA, if (video) "Camera permission needed for video" else "Camera permission needed for live video", Tone.CRIT, true, false, "Allow"),
+        )
+        if ((video && audio) || liveMic) add(
+            if (r.mic) CheckRow(Check.MIC, "Microphone allowed", Tone.OK, true, true)
+            else CheckRow(Check.MIC, if (video && audio) "Microphone permission needed for audio" else "Microphone permission needed for the live mic", Tone.CRIT, true, false, "Allow"),
+        )
         add(
             if (r.notifications) CheckRow(Check.NOTIFICATIONS, "Notifications allowed", Tone.OK, false, true)
             else CheckRow(Check.NOTIFICATIONS, "Notifications off: you won't see the recording notification", Tone.SLOW, false, false, "Allow"),
@@ -83,11 +82,11 @@ object ReadinessRules {
     }
 
     /** The Start button's label when it can't start yet, or null when it can. */
-    fun blocker(r: Readiness, video: Boolean, audio: Boolean): String? = when {
+    fun blocker(r: Readiness, video: Boolean, audio: Boolean, liveCamera: Boolean = false, liveMic: Boolean = false): String? = when {
         !r.recorderAvailable -> "Recorder unavailable"
         !r.location -> "Allow location"
-        video && !r.camera -> "Allow camera"
-        video && audio && !r.mic -> "Allow microphone"
+        (video || liveCamera) && !r.camera -> "Allow camera"
+        ((video && audio) || liveMic) && !r.mic -> "Allow microphone"
         r.freeBytes < MIN_FREE -> "Not enough storage"
         !r.gpsFix -> "Waiting for GPS"
         else -> null

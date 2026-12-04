@@ -125,6 +125,10 @@ data class RecordingState(
     // elapsedRealtimeNanos of the last batch the website accepted (0 = none yet).
     val liveOn: Boolean = false,
     val liveOkAtNanos: Long = 0L,
+    // Additive (live video, docs/spec/live.md): the stream step being sent ("720p30", "audio" for
+    // mic only, null for none) and elapsedRealtimeNanos of the last media post the website took.
+    val liveMedia: String? = null,
+    val liveMediaOkAtNanos: Long = 0L,
     // Additive (navigation): where the car is on the planned route (null without a route or a fix yet).
     val route: dev.nullsect0r.lapboard.core.RouteProgress? = null,
 )
