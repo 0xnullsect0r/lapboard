@@ -180,7 +180,7 @@ fun RecordingScreen(
                         val w = if (!two) total else if (i == 0) leftW else total - leftW - 1.dp
                         Box(Modifier.width(w).fillMaxHeight().clipToBounds().then(longPress).then(swipeModifier(v, i, ::swipe))) {
                             Pane(v, st, now, metric, lay, controller, nav,
-                                insetStart = if (i == 0) 210.dp else 0.dp,
+                                insetStart = if (i == 0) 88.dp else 0.dp,
                                 insetEnd = if (i == panes.lastIndex) 300.dp else 0.dp,
                                 sideOver = i == 0 && lay.side.isNotEmpty() && v in SIDE_VIEWS,
                                 stop = if (dragHoldsStop && v == RecView.MODE) stopButton else null)
@@ -607,18 +607,24 @@ private fun MarkButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier
     }
 }
 
-/** Press and hold 1 s; the ring fills, then the recording stops. A bump can't end a session. */
+/**
+ * A compact round stop button (64 dp): press and hold 1 s, the ring fills, then the recording
+ * stops, so a bump can't end a session. "Hold" shows beside it only while it's pressed;
+ * "Saving…" once stopping.
+ */
 @Composable
 private fun HoldToStop(enabled: Boolean, stopping: Boolean, onStop: () -> Unit, modifier: Modifier) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    Row(modifier.clip(RoundedCornerShape(40.dp)).background(C.bg.copy(alpha = 0.88f)).padding(end = 20.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(64.dp).semantics { contentDescription = "Hold to stop recording" }
+    var pressed by remember { mutableStateOf(false) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(NavColors.bg.copy(alpha = 0.88f))
+            .semantics { contentDescription = "Hold to stop recording" }
             .pointerInput(enabled) {
                 detectTapGestures(onPress = {
                     if (!enabled) return@detectTapGestures
+                    pressed = true
                     val job = scope.launch {
                         progress.snapTo(0f)
                         progress.animateTo(1f, tween(1000, easing = LinearEasing))
@@ -626,6 +632,7 @@ private fun HoldToStop(enabled: Boolean, stopping: Boolean, onStop: () -> Unit, 
                         onStop()
                     }
                     tryAwaitRelease()
+                    pressed = false
                     if (progress.value < 1f) { job.cancel(); scope.launch { progress.animateTo(0f, tween(150)) } }
                 })
             }, contentAlignment = Alignment.Center) {
@@ -639,9 +646,12 @@ private fun HoldToStop(enabled: Boolean, stopping: Boolean, onStop: () -> Unit, 
                     androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
             }
         }
-        Spacer(Modifier.width(10.dp))
-        Text(if (stopping) "Saving…" else "Hold to stop", style = RecorderType.label, fontSize = 17.sp,
-            color = if (stopping) C.accent else C.fg)
+        if (pressed || stopping) {
+            Spacer(Modifier.width(8.dp))
+            Text(if (stopping) "Saving…" else "Hold", style = RecorderType.label, fontSize = 17.sp,
+                color = if (stopping) C.accent else C.fg,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(NavColors.bg.copy(alpha = 0.88f)).padding(horizontal = 12.dp, vertical = 6.dp))
+        }
     }
 }
 

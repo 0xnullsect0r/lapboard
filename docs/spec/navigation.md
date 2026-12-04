@@ -185,7 +185,10 @@ clock along the bottom line. Speed may be picked for a wing but is not the defau
   Road turns read "Left onto W Main St", tight ones "Hairpin right onto Salmon River Hwy".
 - **Turn calls**: setting "Call corners up to grade" (1–6, default 4): gentler corners are shown but
   not said; road turns are always said. Merged calls name the second corner by grade ("Three left
-  into two right, 400"); a road turn merges as "…, then sharp right".
+  into two right, 400"); a road turn merges as "…, then sharp right". Alerts speak one utterance
+  at a time from their own queue; a turn call whose turn comes when the car is under 1.5 s from the
+  corner's start (or past it, or off route) is dropped.
+- **Stop**: a compact 64 dp round hold-to-stop button; "Hold" shows beside it only while pressed.
 - **Layout**: presets store `preset`; any edit (including a pane swipe or the divider) makes it
   Custom. Two camera panes can't happen (one preview). Drag / Trail open on panel | Nav and their
   swipes aren't saved. The road name moves above the stop button / status strip in a narrow pane.

@@ -98,6 +98,23 @@ object TurnPhrases {
     }
 }
 
+/** Words waiting to be said, in order. A turn call that went stale while waiting is skipped. Pure. */
+class SpeechQueue {
+    private val items = ArrayDeque<AlertAction.Say>()
+    val size get() = items.size
+    fun add(s: AlertAction.Say) { items.addLast(s) }
+    /** The next words to say now, dropping turn calls [stale] says are too late. */
+    fun next(stale: (corner: Int) -> Boolean): AlertAction.Say? {
+        while (items.isNotEmpty()) {
+            val s = items.removeFirst()
+            val c = s.corner
+            if (c != null && stale(c)) continue
+            return s
+        }
+        return null
+    }
+}
+
 /**
  * When to speak turn calls (docs/spec/navigation.md "Spoken turn calls"). Fed every route
  * progress; returns the words to say, at most one call per fix. Each corner is called once per pass,
@@ -110,6 +127,8 @@ class TurnCaller(private val leadS: Int, private val units: Units, private val m
     private fun calls(c: RouteCorner) = c.grade <= maxGrade || c.onto != null
 
     private val called = HashMap<Int, Double>() // corner number → its apex distance when last seen
+    /** The (first) corner of the call [onProgress] last returned. */
+    var lastCorner: Int? = null; private set
 
     fun onProgress(p: RouteProgress, speedMps: Double): String? {
         // a corner seen again much further away than last time has been passed: callable again (next lap)
@@ -125,6 +144,7 @@ class TurnCaller(private val leadS: Int, private val units: Units, private val m
         called[a.corner.n] = a.apexToM
         if (!calls(a.corner)) return null // an easy bend: shown, not said
         if (a.distanceToM < TOO_LATE_M && a.apexToM < TOO_LATE_M) return null // already in it: say nothing
+        lastCorner = a.corner.n
         val b = p.next.getOrNull(1)
         if (b != null && b.corner.n != a.corner.n && calls(b.corner) && (b.apexToM - a.apexToM) / v < MERGE_S) {
             called[b.corner.n] = b.apexToM
@@ -134,6 +154,22 @@ class TurnCaller(private val leadS: Int, private val units: Units, private val m
     }
 
     companion object {
+        /** A waiting call is dropped when its turn comes less than this before the corner's start. */
+        const val STALE_S = 1.5
+
+        /**
+         * A turn call for [corner] waiting behind other speech is stale (dropped, not said) when the
+         * car is now off route, past the corner's start, or under [STALE_S] from it at [speedMps].
+         * Without progress there's nothing to judge by: it's said.
+         */
+        fun isStale(corner: Int, p: RouteProgress?, speedMps: Double): Boolean {
+            if (p == null) return false
+            if (p.offRoute) return true
+            val ahead = p.next.firstOrNull { it.corner.n == corner } ?: return true // passed
+            if (ahead.distanceToM <= 0.0) return true
+            return ahead.distanceToM / max(speedMps, 0.5) < STALE_S
+        }
+
         const val MIN_LEAD_M = 60.0
         const val MERGE_S = 4.0
         private const val TOO_LATE_M = 15.0

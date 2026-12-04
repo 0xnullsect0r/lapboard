@@ -23,7 +23,8 @@ data class AlertSettings(
 sealed interface AlertAction {
     enum class Beep { LAP, BEST, SPLIT }
     data class Tone(val beep: Beep) : AlertAction
-    data class Say(val text: String) : AlertAction
+    /** [corner]: the corner number of a turn call (it can go stale while waiting), null for the rest. */
+    data class Say(val text: String, val corner: Int? = null) : AlertAction
 }
 
 /**
@@ -46,7 +47,7 @@ class AlertPlanner(private val s: AlertSettings) {
 
     /** Route progress after a fix: a turn call when one is due (speakTurns). */
     fun onRoute(p: dev.nullsect0r.lapboard.core.RouteProgress, speedMps: Double): List<AlertAction> =
-        turns?.onProgress(p, speedMps)?.let { listOf(AlertAction.Say(it)) } ?: emptyList()
+        turns?.let { t -> t.onProgress(p, speedMps)?.let { listOf(AlertAction.Say(it, t.lastCorner)) } } ?: emptyList()
 
     fun onEvent(e: TimingEvent): List<AlertAction> = when (e) {
         is TimingEvent.LapCompleted -> {

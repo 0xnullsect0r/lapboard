@@ -95,6 +95,36 @@ class TurnCallsTest {
         assertEquals(listOf("Hairpin right", "Left onto Red Prairie Road"), few.map { it.substringBefore(",") })
     }
 
+    @Test fun waitingCallsGoStale() {
+        // corner 1 starts at 970 m; at 20 m/s, 1.5 s = 30 m
+        assertTrue(!TurnCaller.isStale(1, at(900.0), 20.0))      // 70 m = 3.5 s: still worth saying
+        assertTrue(TurnCaller.isStale(1, at(945.0), 20.0))       // 25 m = 1.25 s: too late
+        assertTrue(TurnCaller.isStale(1, at(980.0), 20.0))       // inside the corner, past its start
+        assertTrue(TurnCaller.isStale(1, at(1200.0), 20.0))      // passed (no longer ahead)
+        assertTrue(!TurnCaller.isStale(1, at(945.0), 10.0))      // 25 m at 10 m/s = 2.5 s: fine
+        assertTrue(TurnCaller.isStale(1, at(900.0, on = false, off = true), 20.0))
+        assertTrue(!TurnCaller.isStale(1, null, 20.0))           // nothing to judge by: say it
+
+        // a lap call is being said; the turn call queued behind it comes up too late and is dropped
+        val planner = AlertPlanner(AlertSettings(false, false, true, false, Units.MPH, speakTurns = true, callLeadS = 5))
+        val q = SpeechQueue()
+        planner.onEvent(TimingEvent.LapCompleted(1, 88.9, true)).filterIsInstance<AlertAction.Say>().forEach(q::add)
+        val turn = planner.onRoute(at(880.0), 20.0).filterIsInstance<AlertAction.Say>().single()
+        assertEquals(1, turn.corner)
+        q.add(turn)
+        planner.onEvent(TimingEvent.SectorCompleted(2, 1, 30.0, true)).filterIsInstance<AlertAction.Say>().forEach(q::add)
+        assertEquals("Lap 1, 1 28 point 9", q.next { false }!!.text) // first in, first said
+        // by the time the lap call ends the car is 20 m from corner 1: the call is skipped, the rest still said
+        val now = at(950.0)
+        val after = q.next { c -> TurnCaller.isStale(c, now, 20.0) }
+        assertTrue(after == null || after.corner == null)
+        assertEquals(0, q.size)
+        // in time: said
+        val q2 = SpeechQueue()
+        q2.add(turn)
+        assertEquals(turn, q2.next { c -> TurnCaller.isStale(c, at(890.0), 20.0) })
+    }
+
     @Test fun slowSpeedStillCallsAt60m() {
         val c = TurnCaller(5, Units.KMH)
         var firstAt: Double? = null
