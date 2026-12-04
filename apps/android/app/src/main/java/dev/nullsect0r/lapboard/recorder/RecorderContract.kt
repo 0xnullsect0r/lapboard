@@ -34,6 +34,8 @@ data class RecordingConfig(
     val referenceLapS: Double? = null,
     /** The track's best previous lap (map line, prediction / delta, sector colours); null = new track. */
     val reference: TrackReference? = null,
+    /** The track's planned route (docs/spec/navigation.md); null = none (nav uses the best-lap line or the trail). */
+    val route: dev.nullsect0r.lapboard.core.Route? = null,
 )
 
 /** One point of a track line; [sector] is 1-based. */
@@ -123,6 +125,8 @@ data class RecordingState(
     // elapsedRealtimeNanos of the last batch the website accepted (0 = none yet).
     val liveOn: Boolean = false,
     val liveOkAtNanos: Long = 0L,
+    // Additive (navigation): where the car is on the planned route (null without a route or a fix yet).
+    val route: dev.nullsect0r.lapboard.core.RouteProgress? = null,
 )
 
 /** Drag mode: the timer's state, finished runs, and recent events (elapsedRealtimeNanos of arrival, newest last, max 20). */

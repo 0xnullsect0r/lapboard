@@ -169,6 +169,11 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     val reference by produceState<dev.nullsect0r.lapboard.recorder.TrackReference?>(null, refTrack?.localId, refTrack?.definition, sessions.size) {
         value = refTrack?.let { repo.trackReference(it) }
     }
+    // The track's planned route (nav view, turn calls), cached by the tracks sync.
+    val routeTrack = if (timed && picked != null) picked.track else null
+    val route by produceState<dev.nullsect0r.lapboard.core.Route?>(null, routeTrack?.localId, routeTrack?.serverId) {
+        value = routeTrack?.let { repo.trackRoute(it) }
+    }
 
     val rows = ReadinessRules.rows(readiness, videoOn, audio)
     val blocker = ReadinessRules.blocker(readiness, videoOn, audio)
@@ -198,6 +203,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
             tapAtLine = tapAtLine,
             referenceLapS = picked?.bestLapS,
             reference = if (track != null && !tapAtLine) reference else null,
+            route = if (track != null) route else null,
         )
     }
 

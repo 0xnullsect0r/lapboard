@@ -28,7 +28,16 @@ data class ServerSession(
 }
 
 /** A track from GET /api/device/tracks; definition is the server's JSON (or null). */
-data class ServerTrack(val id: Long, val name: String, val definition: String?, val version: Int, val isDefault: Boolean)
+data class ServerTrack(
+    val id: Long, val name: String, val definition: String?, val version: Int, val isDefault: Boolean,
+    /**
+     * When the track's planned route last changed (docs/spec/navigation.md): null = no route;
+     * [ROUTE_UNKNOWN] = an older server that doesn't send the field (treated as no route, cache kept).
+     */
+    val routeUpdatedAt: Long? = ROUTE_UNKNOWN,
+) {
+    companion object { const val ROUTE_UNKNOWN = Long.MIN_VALUE }
+}
 
 /** The Lapboard device API (see docs/upload-protocol.md in the repo). */
 class Api(private val server: String, private val token: String = "") {
@@ -132,6 +141,9 @@ class Api(private val server: String, private val token: String = "") {
     /** GET /api/device/tracks/:id/line: the best lap's line for the recording screen, as the server's JSON text. */
     fun trackLine(id: Long): String = call(req("/api/device/tracks/$id/line").get().build()).toString()
 
+    /** GET /api/device/tracks/:id/route: `{ route | null }` as the server's JSON text (docs/spec/navigation.md). */
+    fun trackRoute(id: Long): String = call(req("/api/device/tracks/$id/route").get().build()).toString()
+
     /** POST /api/device/tracks -> (id, version) */
     fun createTrack(name: String, definition: JSONObject?): Pair<Long, Int> {
         val body = JSONObject().put("name", name).put("definition", definition ?: JSONObject.NULL)
@@ -198,7 +210,12 @@ class Api(private val server: String, private val token: String = "") {
                 is String -> raw.takeIf { it.startsWith("{") }
                 else -> null
             }
-            return ServerTrack(o.getLong("id"), o.getString("name"), def, o.optInt("version", 0), o.optBoolean("isDefault", false))
+            val route = when {
+                !o.has("routeUpdatedAt") -> ServerTrack.ROUTE_UNKNOWN
+                o.isNull("routeUpdatedAt") -> null
+                else -> o.optDouble("routeUpdatedAt").takeUnless { it.isNaN() }?.toLong()
+            }
+            return ServerTrack(o.getLong("id"), o.getString("name"), def, o.optInt("version", 0), o.optBoolean("isDefault", false), route)
         }
 
         fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")

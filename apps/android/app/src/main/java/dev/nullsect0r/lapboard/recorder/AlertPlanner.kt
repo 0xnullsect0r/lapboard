@@ -10,14 +10,21 @@ data class AlertSettings(
     val speakLap: Boolean,
     val speakSectors: Boolean,
     val units: Units = Units.MPH,
+    /** Spoken turn calls from the planned route (docs/spec/navigation.md). */
+    val speakTurns: Boolean = false,
+    val callLeadS: Int = 5,
+    /** Corners graded above this aren't called (road turns always are). */
+    val callMaxGrade: Int = 4,
 ) {
-    val any get() = toneLap || toneBest || speakLap || speakSectors
+    val any get() = toneLap || toneBest || speakLap || speakSectors || speakTurns
+    val speaks get() = speakLap || speakSectors || speakTurns
 }
 
 sealed interface AlertAction {
     enum class Beep { LAP, BEST, SPLIT }
     data class Tone(val beep: Beep) : AlertAction
-    data class Say(val text: String) : AlertAction
+    /** [corner]: the corner number of a turn call (it can go stale while waiting), null for the rest. */
+    data class Say(val text: String, val corner: Int? = null) : AlertAction
 }
 
 /**
@@ -36,6 +43,11 @@ class AlertPlanner(private val s: AlertSettings) {
     private var bestLap: Double? = null
     private var bestRun: Double? = null
     private val bestSector = HashMap<Int, Double>()
+    private val turns = if (s.speakTurns) TurnCaller(s.callLeadS, s.units, s.callMaxGrade) else null
+
+    /** Route progress after a fix: a turn call when one is due (speakTurns). */
+    fun onRoute(p: dev.nullsect0r.lapboard.core.RouteProgress, speedMps: Double): List<AlertAction> =
+        turns?.let { t -> t.onProgress(p, speedMps)?.let { listOf(AlertAction.Say(it, t.lastCorner)) } } ?: emptyList()
 
     fun onEvent(e: TimingEvent): List<AlertAction> = when (e) {
         is TimingEvent.LapCompleted -> {

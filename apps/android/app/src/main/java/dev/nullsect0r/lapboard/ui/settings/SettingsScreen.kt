@@ -138,7 +138,7 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                 ToggleRow("Stop automatically", p.autoStop, { v -> set { p.autoStop = v } }, "Circuit: after 2 minutes stopped near the start/finish. Point to point: 30 seconds stopped after a run.")
             }
 
-            Group("Recording screen", "The in-car screen's top bar, main view, side readouts and map. A long-press on the screen while recording opens the same settings.") {
+            Group("Recording screen", "The in-car screen: one or two panes (Nav, Overview, Cluster, Camera, Gauges), the top bar, side readouts and each view's options. A long-press on the screen while recording opens the same settings.") {
                 var lay by remember(tick) { mutableStateOf(p.recLayout) }
                 RecLayoutEditor(lay, { l -> lay = l; p.recLayout = l })
             }
@@ -163,6 +163,16 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                 ToggleRow("Spoken lap time", p.speakLap, { v -> set { p.speakLap = v } }, "\"Lap 3, 1 28 point 9\". Runs and drag splits too.")
                 Divider()
                 ToggleRow("Spoken sector deltas", p.speakSectors, { v -> set { p.speakSectors = v } }, "\"Sector 2, up 0 point 3\" against your best sector this session.")
+                Divider()
+                ToggleRow("Speak turns", p.speakTurns, { v -> set { p.speakTurns = v } }, "\"Sharp left, 400\" before each corner of the track's planned route. Waits behind lap and sector calls.")
+                if (p.speakTurns) {
+                    Divider()
+                    ChoiceRow("Call turns", listOf("3 s" to 3, "5 s" to 5, "7 s" to 7, "10 s" to 10), p.callLeadS,
+                        sub = "How long before a corner, at your speed (never under 60 m).") { set { p.callLeadS = it } }
+                    Divider()
+                    ChoiceRow("Call corners up to grade", (1..6).map { "$it" to it }, p.callMaxGrade,
+                        sub = "1 hairpin, 2 sharp, 3 tight, 4 medium, 5 easy, 6 slight. Gentler bends show on screen but aren't said; turns onto another road always are.") { set { p.callMaxGrade = it } }
+                }
             }
 
             Group("Storage", "Sessions on this phone. Uploaded ones can be cleared automatically.") {

@@ -130,6 +130,11 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
         var distFix: Fix? = null
         /** Live telemetry to the website (null when off or not paired). */
         var sender: LiveSender? = null
+        /** Follows the car along the planned route (null without one). Circuit routes wrap at the finish. */
+        val follower: dev.nullsect0r.lapboard.core.RouteFollower? = config.route?.let { r ->
+            dev.nullsect0r.lapboard.core.RouteFollower(r, loop = config.track?.definition?.mode == TrackMode.CIRCUIT && config.mode != RecordMode.SEGMENT || r.closed)
+        }
+        var routeProgress: dev.nullsect0r.lapboard.core.RouteProgress? = null
     }
 
     private class PendingRow(val tNanos: Long, val fix: Fix?, val accel: Triple<Float, Float, Float>?, val brake: Boolean,
@@ -399,6 +404,11 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             val roll = if (ss.trail != null) ss.trail?.state?.rollDeg else sensors.attitude().rollDeg
             snd.onFix(LiveBatch.point(fix, roll))
         }
+        ss.follower?.let { f ->
+            val p = runCatching { f.onFix(fix) }.onFailure { Log.w(TAG, "route", it) }.getOrNull()
+            ss.routeProgress = p
+            if (p != null) ss.alerts?.onRoute(p, fix.speedMps)
+        }
         queueRow(ss, fix.tNanos, fix)
         // the driven line for the map: a point every 3 m, tagged with the lap and sector
         val lastPt = ss.driven.last()
@@ -410,7 +420,8 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
             it.copy(gps = gps, live = ss.live, recentEvents = ss.events.toList(),
                 drag = ss.drag?.let { d -> DragLive(d.state, d.runs, ss.dragEvents.toList()) },
                 trail = ss.trail?.let { tr -> TrailLive(tr.state) } ?: it.trail,
-                distanceM = ss.distanceM, sectors = ss.board, driven = ss.driven, drivenCount = ss.drivenCount)
+                distanceM = ss.distanceM, sectors = ss.board, driven = ss.driven, drivenCount = ss.drivenCount,
+                route = ss.routeProgress)
         }
         if (ss.autoStop?.onFix(fix, ss.definition?.finish) == true) autoStopNow(ss)
     }

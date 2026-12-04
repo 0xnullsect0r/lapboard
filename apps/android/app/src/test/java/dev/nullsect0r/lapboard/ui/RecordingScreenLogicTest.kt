@@ -21,6 +21,7 @@ import dev.nullsect0r.lapboard.ui.record.MAP_GREY
 import dev.nullsect0r.lapboard.ui.record.MapProjection
 import dev.nullsect0r.lapboard.ui.record.RecChannel
 import dev.nullsect0r.lapboard.ui.record.RecLayout
+import dev.nullsect0r.lapboard.ui.record.RecPreset
 import dev.nullsect0r.lapboard.ui.record.RecView
 import dev.nullsect0r.lapboard.ui.record.RecorderColors
 import dev.nullsect0r.lapboard.ui.record.cellFor
@@ -105,7 +106,12 @@ class RecordingScreenLogicTest {
     // ------------------------------------------------------------ layout prefs
 
     @Test fun layoutRoundTripsAndFallsBack() {
-        val l = RecLayout(RecView.GAUGES, listOf(RecChannel.SPEED, RecChannel.LAP_DELTA, RecChannel.CLOCK), listOf(RecChannel.LEAN, RecChannel.PITCH), true, false)
+        val l = RecLayout(
+            panes = listOf(RecView.GAUGES, RecView.NAV), split = 0.62f, topBar = false,
+            top = listOf(RecChannel.SPEED, RecChannel.LAP_DELTA, RecChannel.CLOCK), side = listOf(RecChannel.LEAN, RecChannel.PITCH),
+            headingUp = true, sectorColours = false, navLookaheadS = 18, navTilt = false, cornerNumbers = false, turnBanner = false,
+            clusterLeft = listOf(RecChannel.SPEED, RecChannel.LAST_LAP), clusterRight = listOf(RecChannel.BEST_LAP, RecChannel.CLOCK), preset = null,
+        )
         val m = l.encode()
         assertEquals(l, RecLayout.decode { m[it] })
         assertEquals(RecLayout(), RecLayout.decode { null })
@@ -115,6 +121,64 @@ class RecordingScreenLogicTest {
         assertEquals(RecLayout.DEFAULT_TOP, RecLayout.decode { if (it == "recTop") "SPEED,NOPE" else null }.top)
         // side channels only take side channels
         assertEquals(listOf(RecChannel.SPEED), RecLayout.decode { if (it == "recSide") "SECTOR_DELTA,SPEED" else null }.side)
+        // wings need two known channels; split and lookahead are clamped
+        val odd = mapOf("recPanes" to "NAV,MODE,CLUSTER", "recClusterLeft" to "SPEED", "recSplit" to "0.95", "recNavLookahead" to "99", "recPreset" to "NOPE")
+        val o = RecLayout.decode { odd[it] }
+        assertEquals(listOf(RecView.NAV, RecView.CLUSTER), o.panes) // the mode panel is never saved
+        assertEquals(RecLayout.DEFAULT_WING_LEFT, o.clusterLeft)
+        assertEquals(0.7f, o.split)
+        assertEquals(30, o.navLookaheadS)
+        assertNull(o.preset)
+        // two cameras can't both preview
+        assertEquals(listOf(RecView.CAMERA, RecView.NAV), RecLayout.decode { if (it == "recPanes") "CAMERA,CAMERA" else null }.panes)
+    }
+
+    @Test fun oldLayoutsMigrate() {
+        // the v0.6 default (Map main view) becomes Nav | Overview, keeping its other choices
+        val old = mapOf("recView" to "MAP", "recTop" to "SPEED,LAP_DELTA,CLOCK", "recSide" to "", "recHeadingUp" to "true", "recSectorColours" to "true")
+        val m = RecLayout.decode { old[it] }
+        assertEquals(listOf(RecView.NAV, RecView.OVERVIEW), m.panes)
+        assertEquals(RecPreset.NAV_OVERVIEW, m.preset)
+        assertTrue(m.topBar)
+        assertEquals(listOf(RecChannel.SPEED, RecChannel.LAP_DELTA, RecChannel.CLOCK), m.top)
+        assertTrue(m.side.isEmpty())
+        assertTrue(m.headingUp)
+        // a user who chose Camera or Gauges keeps it, as one pane
+        assertEquals(listOf(RecView.CAMERA), RecLayout.decode { if (it == "recView") "CAMERA" else null }.panes)
+        assertEquals(listOf(RecView.GAUGES), RecLayout.decode { if (it == "recView") "GAUGES" else null }.panes)
+        assertNull(RecLayout.decode { if (it == "recView") "GAUGES" else null }.preset)
+        // new installs: Nav | Overview with the top bar
+        assertEquals(RecPreset.NAV_OVERVIEW, RecLayout().preset)
+        assertTrue(RecLayout().showsTopBar)
+    }
+
+    @Test fun presetsAndCustom() {
+        val c = RecLayout().withPreset(RecPreset.CLUSTER)
+        assertEquals(listOf(RecView.CLUSTER), c.panes)
+        assertEquals(RecPreset.CLUSTER, c.preset)
+        assertTrue(!c.showsTopBar) // the cluster hides the top bar by itself
+        val edited = c.edited { copy(navTilt = false) }
+        assertNull(edited.preset)
+        // an "edit" that changes nothing keeps the preset
+        assertEquals(RecPreset.CLUSTER, c.edited { copy(navTilt = true) }.preset)
+        val cam = RecLayout().withPreset(RecPreset.CAMERA_NAV)
+        assertEquals(listOf(RecView.CAMERA, RecView.NAV), cam.panes)
+        assertEquals(0.5f, cam.split)
+        assertEquals(6, RecPreset.entries.size)
+    }
+
+    @Test fun paneSwipesCycleViews() {
+        val views = RecLayout.swipeViews(false, RecView.OVERVIEW)
+        assertEquals(listOf(RecView.NAV, RecView.OVERVIEW, RecView.CLUSTER, RecView.CAMERA, RecView.GAUGES), views)
+        assertEquals(RecView.OVERVIEW, RecLayout.cycle(RecView.NAV, 1, views))
+        assertEquals(RecView.GAUGES, RecLayout.cycle(RecView.NAV, -1, views))
+        assertEquals(RecView.NAV, RecLayout.cycle(RecView.GAUGES, 1, views))
+        // the other pane has the camera: skip it
+        assertTrue(RecView.CAMERA !in RecLayout.swipeViews(false, RecView.CAMERA))
+        // drag / trail: their panel first
+        assertEquals(RecView.MODE, RecLayout.swipeViews(true, null).first())
+        assertEquals(listOf(RecView.MODE, RecView.NAV), RecLayout.openingPanes(RecLayout().withPreset(RecPreset.CLUSTER), true))
+        assertEquals(listOf(RecView.CLUSTER), RecLayout.openingPanes(RecLayout().withPreset(RecPreset.CLUSTER), false))
     }
 
     // ------------------------------------------------------------ cells

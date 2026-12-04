@@ -19,14 +19,18 @@ import java.io.File
  * still begins at the log's start.
  */
 internal class ReplayLocationSource(
-    private val file: File,
+    private val load: () -> List<Pair<Double, Fix>>,
     private val speed: Double,
-    private val startS: Double,
     private val holdUntilRecording: Boolean = false,
+    /** Stamp fixes with drive time (not delivery time), so laps time as if driven for real at any replay speed. */
+    private val simTime: Boolean = false,
 ) : LocationSource {
+    constructor(file: File, speed: Double, startS: Double, holdUntilRecording: Boolean = false) :
+        this({ ReplayCsv.fixes(file).filter { it.first >= startS } }, speed, holdUntilRecording)
+
     override val label = "Replay ×${speed}"
     private var handler: Handler? = null
-    private val fixes by lazy { ReplayCsv.fixes(file).filter { it.first >= startS } }
+    private val fixes by lazy { load() }
 
     override fun start(looper: Looper, onFix: (Fix) -> Unit) {
         val h = Handler(looper)
@@ -35,13 +39,15 @@ internal class ReplayLocationSource(
         if (list.isEmpty()) return
         val t0 = list.first().first
         var up0 = SystemClock.uptimeMillis()
+        val simBase = SystemClock.elapsedRealtimeNanos()
         var i = 0
         val recording = { RecorderHolder.engine?.state?.value?.phase == RecordingPhase.RECORDING }
         val step = object : Runnable {
             override fun run() {
                 if (handler == null || i >= list.size) return
                 val (_, f) = list[i]
-                onFix(f.copy(tNanos = SystemClock.elapsedRealtimeNanos(), utcMillis = System.currentTimeMillis()))
+                val tn = if (simTime) simBase + ((list[i].first - t0) * 1e9).toLong() else SystemClock.elapsedRealtimeNanos()
+                onFix(f.copy(tNanos = tn, utcMillis = System.currentTimeMillis()))
                 i++
                 if (i < list.size) h.postAtTime(this, up0 + ((list[i].first - t0) / speed * 1000).toLong())
             }

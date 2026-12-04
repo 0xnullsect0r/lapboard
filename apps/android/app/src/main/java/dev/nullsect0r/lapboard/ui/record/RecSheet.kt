@@ -43,34 +43,110 @@ import dev.nullsect0r.lapboard.ui.theme.ToggleRow
 
 /**
  * The recording screen's settings: Settings → Recording screen, and the sheet a long-press on the
- * top bar or main view opens over the live screen. Every change applies at once.
+ * top bar or a pane opens over the live screen. Every change applies at once.
  */
 @Composable
 fun RecLayoutEditor(layout: RecLayout, onChange: (RecLayout) -> Unit, modifier: Modifier = Modifier) {
+    fun edit(f: RecLayout.() -> RecLayout) = onChange(layout.edited(f))
     Column(modifier) {
-        ChoiceRow("Main view", RecView.entries.map { it.label to it }, layout.view, sub = "What the screen opens with. Swipe the main area to switch while recording.", fill = true) {
-            onChange(layout.copy(view = it))
+        SubHead("Layout", "Pick a preset, then change anything below (it becomes Custom). Swipe a pane while recording to change its view; drag the divider to resize.")
+        PresetChoice(layout.preset) { onChange(layout.withPreset(it)) }
+        Divider()
+        ChoiceRow("Panes", listOf("One" to 1, "Two" to 2), layout.panes.size) { n ->
+            edit {
+                copy(panes = if (n == 1) panes.take(1) else if (panes.size >= 2) panes
+                else panes + (if (panes[0] == RecView.OVERVIEW) RecView.NAV else RecView.OVERVIEW))
+            }
+        }
+        layout.panes.forEachIndexed { i, v ->
+            val other = layout.panes.getOrNull(1 - i)
+            ViewChoice(if (layout.panes.size == 1) "View" else if (i == 0) "Left pane" else "Right pane",
+                RecView.STORED.filter { !(it == RecView.CAMERA && other == RecView.CAMERA) }, v) { pick ->
+                edit { copy(panes = panes.toMutableList().also { it[i] = pick }) }
+            }
+        }
+        if (layout.panes.size == 2) {
+            ChoiceRow("Left pane width", listOf("30%" to 0.3f, "40%" to 0.4f, "50%" to 0.5f, "60%" to 0.6f, "70%" to 0.7f),
+                SPLITS.minByOrNull { kotlin.math.abs(it - layout.split) } ?: 0.5f) { edit { copy(split = it) } }
         }
         Divider()
-        SubHead("Top bar", "Three cells, left to right. Drag, trail and raw show their own numbers there.")
-        listOf("Left", "Middle", "Right").forEachIndexed { i, name ->
-            ChannelChoice(name, TOP_CHANNELS, layout.top[i]) { ch -> onChange(layout.copy(top = layout.top.toMutableList().also { it[i] = ch })) }
+        ToggleRow("Top bar", layout.topBar, { edit { copy(topBar = it) } },
+            if (RecView.CLUSTER in layout.panes) "The cluster hides it: its wings carry the numbers." else "Three timing cells across the top.")
+        if (layout.topBar) {
+            listOf("Left", "Middle", "Right").forEachIndexed { i, name ->
+                ChannelChoice(name, TOP_CHANNELS, layout.top[i]) { ch -> edit { copy(top = top.toMutableList().also { it[i] = ch }) } }
+            }
         }
         Divider()
-        SubHead("Side readouts", "Boxes over the left edge of the map and camera views.")
+        SubHead("Side readouts", "Boxes over the left pane when it shows Nav, Overview or Camera.")
         ChoiceRow("How many", listOf("None" to 0, "1" to 1, "2" to 2, "3" to 3), layout.side.size) { n ->
             val cur = layout.side
             val fill = SIDE_CHANNELS.filter { it !in cur }
-            onChange(layout.copy(side = if (n <= cur.size) cur.take(n) else cur + fill.take(n - cur.size)))
+            edit { copy(side = if (n <= cur.size) cur.take(n) else cur + fill.take(n - cur.size)) }
         }
         layout.side.forEachIndexed { i, ch ->
-            ChannelChoice("Readout ${i + 1}", SIDE_CHANNELS, ch) { pick -> onChange(layout.copy(side = layout.side.toMutableList().also { it[i] = pick })) }
+            ChannelChoice("Readout ${i + 1}", SIDE_CHANNELS, ch) { pick -> edit { copy(side = side.toMutableList().also { it[i] = pick }) } }
         }
         Divider()
-        SubHead("Map", null)
-        ChoiceRow("Orientation", listOf("North up" to false, "Heading up" to true), layout.headingUp) { onChange(layout.copy(headingUp = it)) }
-        ToggleRow("Sector colours", layout.sectorColours, { onChange(layout.copy(sectorColours = it)) },
-            "Purple, green or yellow once a sector is driven, against your earlier times. Off: driven sectors turn light grey.")
+        SubHead("Nav", "Heading-up, the route ahead in blue, the next turn at the top.")
+        ChoiceRow("Look ahead", listOf("6 s" to 6, "9 s" to 9, "12 s" to 12, "18 s" to 18, "24 s" to 24, "30 s" to 30),
+            LOOKAHEADS.minByOrNull { kotlin.math.abs(it - layout.navLookaheadS) } ?: 12,
+            sub = "How much road ahead the view shows at your speed (at least 150 m).") { edit { copy(navLookaheadS = it) } }
+        ToggleRow("Tilt", layout.navTilt, { edit { copy(navTilt = it) } }, "The road ahead recedes into the distance, like a car's cluster.")
+        ToggleRow("Corner numbers", layout.cornerNumbers, { edit { copy(cornerNumbers = it) } }, "Small numbered tags at each corner, the same numbers as the website.")
+        ToggleRow("Turn banner", layout.turnBanner, { edit { copy(turnBanner = it) } }, "The next corner, its distance, and the one after when it follows closely.")
+        Divider()
+        SubHead("Overview and nav colours", null)
+        ChoiceRow("Overview orientation", listOf("North up" to false, "Heading up" to true), layout.headingUp) { edit { copy(headingUp = it) } }
+        ToggleRow("Sector colours", layout.sectorColours, { edit { copy(sectorColours = it) } },
+            "Purple, green or yellow once a sector is driven, against your earlier times. Off: driven sectors turn light grey (blue-grey in nav).")
+        Divider()
+        SubHead("Cluster", "Two numbers on each side of the map, upper big, lower smaller.")
+        listOf("Left upper", "Left lower").forEachIndexed { i, name ->
+            ChannelChoice(name, WING_CHANNELS, layout.clusterLeft[i]) { ch -> edit { copy(clusterLeft = clusterLeft.toMutableList().also { it[i] = ch }) } }
+        }
+        listOf("Right upper", "Right lower").forEachIndexed { i, name ->
+            ChannelChoice(name, WING_CHANNELS, layout.clusterRight[i]) { ch -> edit { copy(clusterRight = clusterRight.toMutableList().also { it[i] = ch }) } }
+        }
+    }
+}
+
+private val SPLITS = listOf(0.3f, 0.4f, 0.5f, 0.6f, 0.7f)
+private val LOOKAHEADS = listOf(6, 9, 12, 18, 24, 30)
+
+/** The presets as wrapping options, plus "Custom" when the layout has been edited since. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PresetChoice(value: RecPreset?, onPick: (RecPreset) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        RecPreset.entries.forEach { p -> Option(p.label, p == value) { onPick(p) } }
+        if (value == null) Option("Custom", true) {}
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ViewChoice(name: String, options: List<RecView>, value: RecView, onPick: (RecView) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(name, color = Lb.c.muted, style = LbType.label.copy(fontSize = 13.sp))
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.forEach { v -> Option(v.label, v == value) { onPick(v) } }
+        }
+    }
+}
+
+@Composable
+private fun Option(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.heightIn(min = 40.dp).clip(ControlShape)
+            .background(if (on) Lb.c.accentSoft else Lb.c.panel)
+            .border(1.dp, if (on) Lb.c.accent else Lb.c.lineStrong, ControlShape)
+            .selectable(on, role = Role.RadioButton) { onClick() }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (on) Lb.c.fg else Lb.c.muted, style = LbType.control.copy(fontSize = 14.sp))
     }
 }
 
@@ -90,19 +166,7 @@ private fun ChannelChoice(name: String, options: List<RecChannel>, value: RecCha
         Text(name, color = Lb.c.muted, style = LbType.label.copy(fontSize = 13.sp))
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.forEach { ch ->
-                val on = ch == value
-                Box(
-                    Modifier.heightIn(min = 40.dp).clip(ControlShape)
-                        .background(if (on) Lb.c.accentSoft else Lb.c.panel)
-                        .border(1.dp, if (on) Lb.c.accent else Lb.c.lineStrong, ControlShape)
-                        .selectable(on, role = Role.RadioButton) { onPick(ch) }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(ch.label, color = if (on) Lb.c.fg else Lb.c.muted, style = LbType.control.copy(fontSize = 14.sp))
-                }
-            }
+            options.forEach { ch -> Option(ch.label, ch == value) { onPick(ch) } }
         }
     }
 }

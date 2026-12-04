@@ -19,6 +19,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import dev.nullsect0r.lapboard.core.Route
+import dev.nullsect0r.lapboard.core.RouteFollower
+import dev.nullsect0r.lapboard.core.RouteProgress
+import dev.nullsect0r.lapboard.recorder.DrivenPoint
+import dev.nullsect0r.lapboard.recorder.TurnPhrases
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -35,8 +42,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -100,10 +105,11 @@ private val C = RecorderColors
 private const val MINUS = "−"
 
 /**
- * The in-car screen (docs/spec/recording-screen.md): full-screen landscape, kept on, always dark.
- * A top bar of three timing cells; under it the main view, swiped between Map, Camera and Gauges
- * (Drag and Trail put their own panel first); optional side readouts, the hold-to-stop button and
- * a small status strip. A long-press on the top bar or the main view opens the layout sheet.
+ * The in-car screen (docs/spec/recording-screen.md, docs/spec/navigation.md): full-screen
+ * landscape, kept on, always dark. An optional top bar of three timing cells; under it one or two
+ * panes side by side (Nav, Overview, Cluster, Camera, Gauges, and Drag's / Trail's own panel),
+ * split by a draggable divider; optional side readouts over the left pane, the hold-to-stop button
+ * and a small status strip. Swiping a pane cycles its view; a long-press opens the layout sheet.
  * [onStopped] gets the saved session id once the recorder has closed the files; if recording
  * failed before anything was saved, the error is shown and Back calls it with "".
  */
@@ -114,6 +120,8 @@ fun RecordingScreen(
     metric: Boolean = false,
     layout: RecLayout = RecLayout(),
     onLayout: (RecLayout) -> Unit = {},
+    /** Opens with the layout sheet showing (screenshots, tests). */
+    sheetOpen: Boolean = false,
 ) {
     val st by controller.state.collectAsState()
     FullScreenLandscape()
@@ -127,52 +135,69 @@ fun RecordingScreen(
 
     var lay by remember { mutableStateOf(layout) }
     fun setLayout(l: RecLayout) { if (l != lay) { lay = l; onLayout(l) } }
-    var sheet by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(sheetOpen) }
 
     val mode = st.config?.mode ?: RecordMode.RAW
-    val pages = remember(mode) {
-        when (mode) {
-            RecordMode.DRAG -> listOf(Page.DRAG, Page.MAP, Page.CAMERA, Page.GAUGES)
-            RecordMode.TRAIL -> listOf(Page.TRAIL, Page.MAP, Page.CAMERA, Page.GAUGES)
-            else -> listOf(Page.MAP, Page.CAMERA, Page.GAUGES)
-        }
-    }
-    val first = if (mode == RecordMode.DRAG || mode == RecordMode.TRAIL) 0 else pages.indexOf(lay.view.page).coerceAtLeast(0)
-    val pager = rememberPagerState(first) { pages.size }
-    // the last used view is remembered; picking one in the sheet goes there
-    LaunchedEffect(pager.settledPage) { pages[pager.settledPage].view?.let { v -> if (v != lay.view) setLayout(lay.copy(view = v)) } }
-    LaunchedEffect(lay.view) {
-        val cur = pages[pager.currentPage].view
-        if (cur != null && cur != lay.view) pager.animateScrollToPage(pages.indexOf(lay.view.page))
+    val modePanel = mode == RecordMode.DRAG || mode == RecordMode.TRAIL
+    // Drag and Trail open on their panel | Nav; the others on the saved panes. A pane's swipe is
+    // saved in the layout (except in Drag / Trail, whose panel isn't a saved view).
+    var panes by remember(modePanel) { mutableStateOf(RecLayout.openingPanes(lay, modePanel)) }
+    var firstPanes by remember { mutableStateOf(true) }
+    LaunchedEffect(lay.panes) { if (firstPanes) firstPanes = false else panes = lay.panes }
+    var split by remember { mutableFloatStateOf(lay.split) }
+    LaunchedEffect(lay.split) { split = lay.split }
+    var flash by remember { mutableStateOf<Pair<Int, Long>?>(null) } // pane index, when its view changed
+
+    fun swipe(i: Int, dir: Int) {
+        val views = RecLayout.swipeViews(modePanel, panes.getOrNull(1 - i))
+        val next = panes.toMutableList().also { it[i] = RecLayout.cycle(it[i], dir, views) }
+        panes = next
+        flash = i to SystemClock.elapsedRealtimeNanos()
+        if (!modePanel) setLayout(lay.edited { copy(panes = next) })
     }
 
+    val nav = rememberNavData(st, lay)
     val longPress = Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { sheet = true }) }
     val stopping = st.phase == RecordingPhase.STOPPING || st.phase == RecordingPhase.STOPPED
     val canStop = st.phase == RecordingPhase.RECORDING || st.phase == RecordingPhase.STARTING
     val stopButton: @Composable (Modifier) -> Unit = { m -> HoldToStop(canStop, stopping, controller::stop, m) }
+    val dragHoldsStop = mode == RecordMode.DRAG && RecView.MODE in panes
+    val showTop = lay.topBar && RecView.CLUSTER !in panes
 
-    Box(Modifier.fillMaxSize().background(C.bg)) {
+    Box(Modifier.fillMaxSize().background(NavColors.bg)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(st, now, metric, lay, longPress)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(C.lineStrong))
-            Box(Modifier.fillMaxWidth().weight(1f).then(longPress)) {
-                HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
-                    when (pages[i]) {
-                        Page.MAP -> MapPage(st, now, lay)
-                        Page.CAMERA -> CameraPage(st, controller)
-                        Page.GAUGES -> GaugesPage(st, now, metric)
-                        Page.DRAG -> DragPanel(st, now, metric, Modifier.fillMaxSize()) { stopButton(Modifier.padding(bottom = 40.dp)) } // clear of the status strip
-                        Page.TRAIL -> TrailPanel(st, Modifier.fillMaxSize().padding(bottom = 84.dp))
+            if (showTop) {
+                TopBar(st, now, metric, lay, longPress)
+                GlowLine(Modifier.fillMaxWidth().height(1.dp))
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val total = maxWidth
+                val two = panes.size == 2
+                val leftW = if (two) total * split else total
+                Row(Modifier.fillMaxSize()) {
+                    panes.forEachIndexed { i, v ->
+                        if (i == 1) Box(Modifier.width(1.dp).fillMaxHeight().background(NavColors.panelEdge))
+                        val w = if (!two) total else if (i == 0) leftW else total - leftW - 1.dp
+                        Box(Modifier.width(w).fillMaxHeight().clipToBounds().then(longPress).then(swipeModifier(v, i, ::swipe))) {
+                            Pane(v, st, now, metric, lay, controller, nav,
+                                insetStart = if (i == 0) 88.dp else 0.dp,
+                                insetEnd = if (i == panes.lastIndex) 300.dp else 0.dp,
+                                sideOver = i == 0 && lay.side.isNotEmpty() && v in SIDE_VIEWS,
+                                stop = if (dragHoldsStop && v == RecView.MODE) stopButton else null)
+                            val f = flash
+                            if (f != null && f.first == i && now - f.second < 1_200_000_000L) {
+                                Pill(v.label, NavColors.text, Modifier.align(Alignment.Center))
+                            }
+                        }
                     }
                 }
-                val page = pages[pager.currentPage]
-                if ((page == Page.MAP || page == Page.CAMERA) && lay.side.isNotEmpty()) {
+                if (two) DividerHandle(leftW, total, onDrag = { split = it }, onDone = { setLayout(lay.edited { copy(split = split) }) })
+                if (lay.side.isNotEmpty() && panes.first() in SIDE_VIEWS) {
                     SideReadouts(st, now, metric, lay.side, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 12.dp))
                 }
-                // top right of the main view, clear of the map's middle
+                // top right, clear of the turn banner in the middle of a nav pane
                 LapBanner(st, now, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp))
-                if (page != Page.DRAG) stopButton(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp))
-                PageDots(pages.size, pager.currentPage, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
+                if (!dragHoldsStop) stopButton(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp))
                 StatusStrip(st, now, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
                 val needsLine = st.config?.tapAtLine == true && st.markedFinish == null
                 if (needsLine && st.phase == RecordingPhase.RECORDING) {
@@ -186,9 +211,113 @@ fun RecordingScreen(
     }
 }
 
-private enum class Page(val view: RecView?) { MAP(RecView.MAP), CAMERA(RecView.CAMERA), GAUGES(RecView.GAUGES), DRAG(null), TRAIL(null) }
+/** Views the side readouts are drawn over (the left pane's). */
+private val SIDE_VIEWS = setOf(RecView.NAV, RecView.OVERVIEW, RecView.CAMERA)
 
-private val RecView.page: Page get() = when (this) { RecView.MAP -> Page.MAP; RecView.CAMERA -> Page.CAMERA; RecView.GAUGES -> Page.GAUGES }
+/** A horizontal swipe on a pane cycles its view: left = next, right = previous. */
+private fun swipeModifier(v: RecView, i: Int, onSwipe: (Int, Int) -> Unit): Modifier = Modifier.pointerInput(v, i) {
+    var dx = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { dx = 0f },
+        onDragEnd = { if (abs(dx) > 70.dp.toPx()) onSwipe(i, if (dx < 0) 1 else -1) },
+        onDragCancel = { dx = 0f },
+    ) { change, d -> dx += d; change.consume() }
+}
+
+/** The divider between two panes: drag it to change the split (0.3–0.7 of the width); saved when let go. */
+@Composable
+private fun BoxScope.DividerHandle(leftW: androidx.compose.ui.unit.Dp, total: androidx.compose.ui.unit.Dp, onDrag: (Float) -> Unit, onDone: () -> Unit) {
+    var x by remember { mutableFloatStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.align(Alignment.TopStart).offset(x = leftW - 14.dp).width(28.dp).fillMaxHeight()
+        .semantics { contentDescription = "Pane divider, drag to resize" }
+        .pointerInput(total) {
+            detectHorizontalDragGestures(
+                onDragStart = { x = with(density) { leftW.toPx() } },
+                onDragEnd = onDone,
+            ) { change, d ->
+                change.consume()
+                x += d
+                onDrag((x / with(density) { total.toPx() }).coerceIn(0.3f, 0.7f))
+            }
+        }) {
+        Box(Modifier.align(Alignment.Center).width(4.dp).height(44.dp).clip(RoundedCornerShape(2.dp)).background(NavColors.panelEdge))
+    }
+}
+
+/** A thin line glowing blue in the middle, BMW style. */
+@Composable
+internal fun GlowLine(modifier: Modifier) {
+    Box(modifier.background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+        listOf(NavColors.frame.copy(alpha = 0.08f), NavColors.frame.copy(alpha = 0.7f), NavColors.frame.copy(alpha = 0.08f)))))
+}
+
+/** What the nav, overview and cluster views draw from: the route (or the best-lap line), progress on it, sectors. */
+internal class NavData(
+    val route: Route?,
+    val planned: Boolean,
+    val progress: RouteProgress?,
+    val sectors: RouteSectors?,
+    val overviewLine: List<LinePoint>?,
+    val driven: List<DrivenPoint>,
+)
+
+@Composable
+private fun rememberNavData(st: RecordingState, lay: RecLayout): NavData {
+    val driven = remember(st.drivenCount) { st.driven?.snapshot().orEmpty() }
+    val mode = st.config?.mode
+    val timedMode = mode == RecordMode.CIRCUIT || mode == RecordMode.SEGMENT
+    // A new track: once the first lap (or run) is timed, its own line becomes the reference.
+    val firstLapDone = timedMode && st.live.lastLapS != null
+    val ownLine = remember(firstLapDone) {
+        if (!firstLapDone) null
+        else st.driven?.snapshot().orEmpty().filter { it.lap == 1 }.map { LinePoint(it.lat, it.lon, it.sector.coerceAtLeast(1)) }.takeIf { it.size >= 2 }
+    }
+    val refLine = if (timedMode) st.config?.reference?.line?.takeIf { it.size >= 2 } ?: ownLine else null
+    val planned = st.config?.route
+    val def = st.config?.track?.definition
+    val lineRoute = remember(refLine) { if (planned == null) RouteSectors.lineRoute(refLine) else null }
+    val route = planned ?: lineRoute
+    val sectors = remember(route, def) { route?.let { RouteSectors(it, def) } }
+    // without a planned route the recorder doesn't follow; follow the best-lap line here
+    val follower = remember(lineRoute) { lineRoute?.let { RouteFollower(it) } }
+    val fix = st.gps.lastFix
+    val localProgress = remember(fix, follower) { if (follower != null && fix != null) runCatching { follower.onFix(fix) }.getOrNull() else null }
+    val progress = if (planned != null) st.route else localProgress
+    val overview = remember(sectors, planned) { if (planned != null) sectors?.line() else null } ?: refLine
+    return NavData(route, planned != null, progress, sectors, overview, driven)
+}
+
+@Composable
+private fun Pane(
+    v: RecView, st: RecordingState, now: Long, metric: Boolean, lay: RecLayout, controller: RecorderController, nav: NavData,
+    insetStart: androidx.compose.ui.unit.Dp, insetEnd: androidx.compose.ui.unit.Dp, sideOver: Boolean, stop: (@Composable (Modifier) -> Unit)?,
+) {
+    val units = if (metric) dev.nullsect0r.lapboard.data.Units.KMH else dev.nullsect0r.lapboard.data.Units.MPH
+    val opts = NavOptions(lay.navLookaheadS, lay.navTilt, lay.cornerNumbers, lay.turnBanner, lay.sectorColours)
+    val timing = st.live.lapElapsedS != null
+    when (v) {
+        RecView.NAV -> NavView(nav.route, nav.planned, nav.progress, nav.sectors, nav.driven, st.gps.lastFix, st.sectors, timing, opts, units,
+            Modifier.fillMaxSize(), bottomInsetStart = insetStart, bottomInsetEnd = insetEnd, bannerEnd = sideOver)
+        RecView.OVERVIEW -> OverviewPage(st, now, lay, nav, sideOver)
+        RecView.CLUSTER -> {
+            val left = lay.clusterLeft.map { cellFor(it, st, now, metric) }
+            val right = lay.clusterRight.map { cellFor(it, st, now, metric) }
+            val road = nav.progress?.takeIf { nav.planned && it.onRoute }?.roadName?.let { TurnPhrases.displayRoad(it) } ?: ""
+            ClusterView(left, right, road, Modifier.fillMaxSize(), bottomInsetStart = insetStart, bottomInsetEnd = insetEnd) { m ->
+                NavView(nav.route, nav.planned, nav.progress, nav.sectors, nav.driven, st.gps.lastFix, st.sectors, timing, opts, units, m,
+                    showRoadName = false, background = false)
+            }
+        }
+        RecView.CAMERA -> CameraPage(st, controller)
+        RecView.GAUGES -> GaugesPage(st, now, metric)
+        RecView.MODE -> when (st.config?.mode) {
+            RecordMode.DRAG -> DragPanel(st, now, metric, Modifier.fillMaxSize()) { stop?.invoke(Modifier.padding(bottom = 40.dp)) } // clear of the status strip
+            RecordMode.TRAIL -> TrailPanel(st, Modifier.fillMaxSize().padding(bottom = 84.dp))
+            else -> GaugesPage(st, now, metric)
+        }
+    }
+}
 
 // ------------------------------------------------------------------ cells
 
@@ -274,15 +403,15 @@ internal fun topCells(st: RecordingState, now: Long, metric: Boolean, lay: RecLa
 @Composable
 private fun TopBar(st: RecordingState, now: Long, metric: Boolean, lay: RecLayout, longPress: Modifier) {
     val cells = topCells(st, now, metric, lay)
-    Row(Modifier.fillMaxWidth().height(88.dp).then(longPress).semantics { contentDescription = cells.joinToString(", ") { "${it.label} ${it.value}" } },
+    Row(Modifier.fillMaxWidth().height(88.dp).background(NavColors.bg).then(longPress).semantics { contentDescription = cells.joinToString(", ") { "${it.label} ${it.value}" } },
         verticalAlignment = Alignment.CenterVertically) {
         cells.forEachIndexed { i, c ->
-            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 12.dp).background(C.lineStrong))
+            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 16.dp).background(NavColors.panelEdge))
             Row(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center) {
-                Text(c.label, style = RecorderType.label, fontSize = 19.sp, color = C.muted, maxLines = 1, modifier = Modifier.padding(end = 12.dp, top = 6.dp))
-                FitText(c.value, RecorderType.timing, 60.sp, c.color, Modifier.weight(1f, fill = false))
-                if (c.unit != null) Text(c.unit, style = RecorderType.label, fontSize = 16.sp, color = C.muted, modifier = Modifier.padding(start = 6.dp, top = 14.dp))
+                Text(c.label, style = RecorderType.label, fontSize = 19.sp, color = NavColors.label, maxLines = 1, modifier = Modifier.padding(end = 12.dp, top = 6.dp))
+                FitText(c.value, RecorderType.timing, 60.sp, if (c.color == C.fg) NavColors.text else c.color, Modifier.weight(1f, fill = false))
+                if (c.unit != null) Text(c.unit, style = RecorderType.label, fontSize = 16.sp, color = NavColors.label, modifier = Modifier.padding(start = 6.dp, top = 14.dp))
             }
         }
     }
@@ -291,51 +420,37 @@ private fun TopBar(st: RecordingState, now: Long, metric: Boolean, lay: RecLayou
 /** Boxes over the left edge of the map and camera views. */
 @Composable
 private fun SideReadouts(st: RecordingState, now: Long, metric: Boolean, channels: List<RecChannel>, modifier: Modifier) {
-    Column(modifier.widthIn(min = 132.dp, max = 190.dp).clip(RoundedCornerShape(8.dp)).background(C.bg.copy(alpha = 0.86f))
+    Column(modifier.widthIn(min = 132.dp, max = 190.dp).clip(RoundedCornerShape(8.dp)).background(NavColors.panel.copy(alpha = 0.86f))
+        .border(1.dp, NavColors.panelEdge.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
         .padding(horizontal = 14.dp, vertical = 6.dp)) {
         channels.forEachIndexed { i, ch ->
-            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(NavColors.panelEdge))
             val c = cellFor(ch, st, now, metric)
             Column(Modifier.padding(vertical = 4.dp)) {
-                Text(c.label, style = RecorderType.label, fontSize = 14.sp, color = C.muted, maxLines = 1)
+                Text(c.label, style = RecorderType.label, fontSize = 14.sp, color = NavColors.label, maxLines = 1)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    FitText(c.value, RecorderType.timing, 40.sp, c.color, Modifier.weight(1f, fill = false))
-                    if (c.unit != null) Text(c.unit, style = RecorderType.label, fontSize = 14.sp, color = C.muted, modifier = Modifier.padding(start = 4.dp, bottom = 7.dp))
+                    FitText(c.value, RecorderType.timing, 40.sp, if (c.color == C.fg) NavColors.text else c.color, Modifier.weight(1f, fill = false))
+                    if (c.unit != null) Text(c.unit, style = RecorderType.label, fontSize = 14.sp, color = NavColors.label, modifier = Modifier.padding(start = 4.dp, bottom = 7.dp))
                 }
             }
         }
     }
 }
 
-@Composable
-private fun PageDots(n: Int, cur: Int, modifier: Modifier) {
-    Row(modifier.semantics { contentDescription = "View ${cur + 1} of $n" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        repeat(n) { i -> Box(Modifier.size(7.dp).clip(CircleShape).background(if (i == cur) C.fg else C.lineStrong)) }
-    }
-}
-
 // ------------------------------------------------------------------ pages
 
+/** The whole route (or best-lap line) fitted to the pane: the v0.6 map view, now drawing the planned route when there is one. */
 @Composable
-private fun MapPage(st: RecordingState, now: Long, lay: RecLayout) {
-    val driven = remember(st.drivenCount) { st.driven?.snapshot().orEmpty() }
-    val timedMode = st.config?.mode == RecordMode.CIRCUIT || st.config?.mode == RecordMode.SEGMENT
-    // A new track: once the first lap (or run) is timed, its own line becomes the reference.
-    val firstLapDone = timedMode && st.live.lastLapS != null
-    val ownLine = remember(firstLapDone) {
-        if (!firstLapDone) null
-        else st.driven?.snapshot().orEmpty().filter { it.lap == 1 }.map { LinePoint(it.lat, it.lon, it.sector.coerceAtLeast(1)) }.takeIf { it.size >= 2 }
-    }
-    val line = if (timedMode) st.config?.reference?.line?.takeIf { it.size >= 2 } ?: ownLine else null
+private fun OverviewPage(st: RecordingState, now: Long, lay: RecLayout, nav: NavData, sideOver: Boolean) {
     var heading by remember { mutableStateOf<Double?>(null) }
     val fix = st.gps.lastFix
     if (fix != null && fix.speedMps > 2.0 && fix.headingDeg != null) heading = fix.headingDeg
     val car = fix?.let { Triple(it.lat, it.lon, heading) }
     TrackMap(
-        line = line, driven = driven, def = st.config?.track?.definition, board = st.sectors,
+        line = nav.overviewLine, driven = nav.driven, def = st.config?.track?.definition, board = st.sectors,
         timing = st.live.lapElapsedS != null, liveSector = st.live.sector, car = car,
         headingUp = lay.headingUp, colours = lay.sectorColours, nowNanos = now,
-        modifier = Modifier.fillMaxSize().padding(start = if (lay.side.isEmpty()) 12.dp else 150.dp, end = 12.dp, top = 8.dp, bottom = 44.dp),
+        modifier = Modifier.fillMaxSize().padding(start = if (sideOver) 150.dp else 12.dp, end = 12.dp, top = 8.dp, bottom = 44.dp),
     )
 }
 
@@ -492,18 +607,24 @@ private fun MarkButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier
     }
 }
 
-/** Press and hold 1 s; the ring fills, then the recording stops. A bump can't end a session. */
+/**
+ * A compact round stop button (64 dp): press and hold 1 s, the ring fills, then the recording
+ * stops, so a bump can't end a session. "Hold" shows beside it only while it's pressed;
+ * "Saving…" once stopping.
+ */
 @Composable
 private fun HoldToStop(enabled: Boolean, stopping: Boolean, onStop: () -> Unit, modifier: Modifier) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    Row(modifier.clip(RoundedCornerShape(40.dp)).background(C.bg.copy(alpha = 0.88f)).padding(end = 20.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(64.dp).semantics { contentDescription = "Hold to stop recording" }
+    var pressed by remember { mutableStateOf(false) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(NavColors.bg.copy(alpha = 0.88f))
+            .semantics { contentDescription = "Hold to stop recording" }
             .pointerInput(enabled) {
                 detectTapGestures(onPress = {
                     if (!enabled) return@detectTapGestures
+                    pressed = true
                     val job = scope.launch {
                         progress.snapTo(0f)
                         progress.animateTo(1f, tween(1000, easing = LinearEasing))
@@ -511,6 +632,7 @@ private fun HoldToStop(enabled: Boolean, stopping: Boolean, onStop: () -> Unit, 
                         onStop()
                     }
                     tryAwaitRelease()
+                    pressed = false
                     if (progress.value < 1f) { job.cancel(); scope.launch { progress.animateTo(0f, tween(150)) } }
                 })
             }, contentAlignment = Alignment.Center) {
@@ -524,15 +646,18 @@ private fun HoldToStop(enabled: Boolean, stopping: Boolean, onStop: () -> Unit, 
                     androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
             }
         }
-        Spacer(Modifier.width(10.dp))
-        Text(if (stopping) "Saving…" else "Hold to stop", style = RecorderType.label, fontSize = 17.sp,
-            color = if (stopping) C.accent else C.fg)
+        if (pressed || stopping) {
+            Spacer(Modifier.width(8.dp))
+            Text(if (stopping) "Saving…" else "Hold", style = RecorderType.label, fontSize = 17.sp,
+                color = if (stopping) C.accent else C.fg,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(NavColors.bg.copy(alpha = 0.88f)).padding(horizontal = 12.dp, vertical = 6.dp))
+        }
     }
 }
 
 /** One line that shrinks (never wraps or clips) when a long value meets a narrow box. A lone dash (no value yet) is drawn at half size: full size it reads as a bar. */
 @Composable
-private fun FitText(text: String, style: TextStyle, size: TextUnit, color: Color, modifier: Modifier = Modifier) {
+internal fun FitText(text: String, style: TextStyle, size: TextUnit, color: Color, modifier: Modifier = Modifier) {
     var scale by remember(size, text.length) { mutableFloatStateOf(1f) }
     Text(text, style = style, fontSize = size * scale * (if (text == "—") 0.5f else 1f), color = color, maxLines = 1, softWrap = false,
         overflow = TextOverflow.Clip, modifier = modifier,
@@ -618,6 +743,11 @@ private fun FullScreenLandscape() {
     DisposableEffect(activity) {
         val a = activity ?: return@DisposableEffect onDispose {}
         val oldOrientation = a.requestedOrientation
+        // use the whole screen in landscape, the camera hole's edge too (the map and nav fill it)
+        val oldCutout = a.window.attributes.layoutInDisplayCutoutMode
+        a.window.attributes = a.window.attributes.apply {
+            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         view.keepScreenOn = true
         val ctl = WindowCompat.getInsetsController(a.window, view)
@@ -627,6 +757,7 @@ private fun FullScreenLandscape() {
             view.keepScreenOn = false
             ctl.show(WindowInsetsCompat.Type.systemBars())
             a.requestedOrientation = oldOrientation
+            a.window.attributes = a.window.attributes.apply { layoutInDisplayCutoutMode = oldCutout }
         }
     }
 }

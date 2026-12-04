@@ -165,3 +165,34 @@ clock along the bottom line. Speed may be picked for a wing but is not the defau
   anything makes it "Custom".
 - Default layout for new installs and for anyone still on the old default: Nav | Overview, top bar
   on. Drag and Trail open on their mode panel | Nav.
+
+## As built: phone (2026-12-03)
+
+- **Core**: `Route` / `Route.parse` (the route JSON or `{ route }`, tolerant of missing fields) and
+  `RouteFollower` in `core/route.kt`. Within the window the match also weighs distance from where the
+  car should be (speed × time) and penalises segments pointing the other way, so an out-and-back
+  never swaps passes. While off route, progress is held where the car left; after 5 s the whole
+  route is searched again. `CornerAhead.distanceToM` counts to the corner's start (0 inside it);
+  the corner stays "next" until its apex is passed. A corner is a road turn (`onto`) when the road
+  name 20 m after it is another road than 20 m before it ("Southwest Red Prairie Road" and
+  "Red Prairie Rd" are the same road); a JSON `onto` field wins if the server ever sends one.
+- **Sync**: `files/track-routes/<id>.json` + `<id>.updated` (the `routeUpdatedAt` fetched for);
+  refetched only when it changes, deleted when it turns null, untouched when the server doesn't send
+  the field.
+- **Nav**: when on the route the view turns with the route's direction just ahead of the car
+  (smoother than 1 Hz GPS course); GPS course only off route. Between fixes the car moves along
+  the route at its speed. With the turn banner up, the look-ahead distance ends at the banner's
+  lower edge (so the next corner shows below it); car at 78 % down. Tilt is drawn by the view's own
+  perspective maths (35°), so tags, ticks and the car stay upright and exact; roads taper with depth.
+  Road turns read "Left onto W Main St", tight ones "Hairpin right onto Salmon River Hwy".
+- **Turn calls**: setting "Call corners up to grade" (1–6, default 4): gentler corners are shown but
+  not said; road turns are always said. Merged calls name the second corner by grade ("Three left
+  into two right, 400"); a road turn merges as "…, then sharp right". Alerts speak one utterance
+  at a time from their own queue; a turn call whose turn comes when the car is under 1.5 s from the
+  corner's start (or past it, or off route) is dropped.
+- **Stop**: a compact 64 dp round hold-to-stop button; "Hold" shows beside it only while pressed.
+- **Layout**: presets store `preset`; any edit (including a pane swipe or the divider) makes it
+  Custom. Two camera panes can't happen (one preview). Drag / Trail open on panel | Nav and their
+  swipes aren't saved. The road name moves above the stop button / status strip in a narrow pane.
+- **Debug**: `RecorderDebugActivity` takes `route_file`, `track_file`, `route_drive` (a synthetic
+  drive from the route's curvature), `sim_time`, `synth_ref` and layout extras; see its comment.
