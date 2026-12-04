@@ -1,4 +1,5 @@
 import "server-only";
+import { quotaOf, usedBytes } from "@/lib/quota";
 import { createReadStream, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { Zip, ZipDeflate } from "fflate";
@@ -49,8 +50,8 @@ export interface StorageUse {
 /**
  * Bytes on disk for a user's sessions, split into raw video, overlay renders and
  * the rest (telemetry, partial uploads). A plain walk of the session folders.
- * TODO(quota): switch to lib/quota.ts (cached per user) once it lands; this is
- * the local stand-in the account page uses until then.
+ * The headline total and quota come from lib/quota.ts (what uploads are checked
+ * against); the folder walk only supplies the breakdown.
  */
 export function storageUsed(uid: number): StorageUse {
   let rawVideo = 0;
@@ -61,8 +62,7 @@ export function storageUsed(uid: number): StorageUse {
     rawVideo += fileSize(rawPath(id, "video"));
     overlays += fileSize(renderPath(id));
   }
-  const quota = one<{ quota_bytes: number }>("SELECT quota_bytes FROM users WHERE id = ?", uid)?.quota_bytes ?? 0;
-  return { used: total, quota, rawVideo, overlays, telemetry: Math.max(0, total - rawVideo - overlays) };
+  return { used: usedBytes(uid), quota: quotaOf(uid), rawVideo, overlays, telemetry: Math.max(0, total - rawVideo - overlays) };
 }
 
 /* ---------------------------------------------------------------- export */
