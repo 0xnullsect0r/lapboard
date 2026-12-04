@@ -7,7 +7,7 @@ import { listCars, listTracks } from "@/lib/data";
 import { channelConfigs } from "@/lib/ingest";
 import { pageUser } from "@/lib/session";
 import { listDevices } from "@/lib/tokens";
-import { AccountForm, CarsPanel, DevicesPanel } from "./panels";
+import { CarsPanel, DevicesPanel } from "./panels";
 
 export default async function SettingsPage() {
   const me = await pageUser();
@@ -115,8 +115,11 @@ export default async function SettingsPage() {
           <CarsPanel initial={cars} />
         </Group>
 
-        <Group title="Account" description="Your sign-in. Changing the password signs out every other browser.">
-          <AccountForm email={me.email} />
+        <Group title="Account" description="Your name, email, password, two-step sign-in, passkeys, storage, data export and account deletion.">
+          <a className={btnGhost} href="/account">
+            Open your account
+            <Icon name="arrow-right" size={16} />
+          </a>
         </Group>
 
         <Group title="Export" description="Everything except videos and raw files, as one JSON file.">

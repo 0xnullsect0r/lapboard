@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { allowAttempt, clientKey, countAttempt, isLimited } from "@/lib/ratelimit";
-import { issueSession } from "@/lib/session";
+import { completeLogin } from "@/lib/auth-flow";
+import { has2fa, passkeyCount, pendingCookie, signPending, totpEnabled } from "@/lib/mfa";
 import { audit, checkPassword, findUserByEmail, needsSetup, normEmail, passHash } from "@/lib/users";
 
 export const runtime = "nodejs";
@@ -14,7 +15,11 @@ const SLOW = "Too many attempts. Wait a few minutes.";
  * Email + password → session cookie. Rate limited per client address (8 per 5 min,
  * then doubling) and per account (failures only, so someone else's guesses can't
  * lock the owner out for long). The error never says which part was wrong.
- * (A second step for TOTP / passkeys hooks in here: docs/spec/accounts.md.)
+ *
+ * With TOTP or a passkey on the account, the right password doesn't sign in yet:
+ * it sets a 5-minute pending cookie (lb_pending, httpOnly, /api/auth only) and
+ * answers `{ second: { totp, passkey } }`; /api/auth/login/second (a code) or
+ * /api/auth/passkey/verify (purpose "second") finishes the sign-in.
  */
 export async function POST(req: Request) {
   const ip = clientKey(req);
@@ -33,6 +38,12 @@ export async function POST(req: Request) {
     if (needsSetup()) body.setup = true;
     return NextResponse.json(body, { status: 401 });
   }
-  audit("auth.login", { actor: user.id, target: user.id, ip });
-  return issueSession(NextResponse.json({ ok: true, verified: user.email_verified_at != null }), user);
+  if (has2fa(user.id)) {
+    const { token } = await signPending(user.id, user.epoch);
+    audit("auth.password_ok", { target: user.id, detail: "second step needed", ip });
+    const res = NextResponse.json({ ok: false, second: { totp: totpEnabled(user.id), passkey: passkeyCount(user.id) > 0 } });
+    res.cookies.set(pendingCookie(token));
+    return res;
+  }
+  return completeLogin(user, "password", ip);
 }

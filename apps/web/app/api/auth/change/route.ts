@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { passwordChangedMail } from "@/lib/account-mail";
+import { publicUrl, queueMail } from "@/lib/mail";
 import { passwordProblem } from "@/lib/passwords";
 import { allowAttempt, clientKey } from "@/lib/ratelimit";
 import { issueSession, requireUser } from "@/lib/session";
@@ -29,7 +31,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input." }, { status: 400 });
   const { newEmail, newPassword, currentPassword } = parsed.data;
   if (newEmail && normEmail(newEmail) !== normEmail(u.email)) {
-    return NextResponse.json({ error: "Changing your email address isn't available here yet." }, { status: 400 });
+    return NextResponse.json({ error: "Change your email address on the Account page." }, { status: 400 });
   }
   if (!currentPassword || !(await checkPassword(passHash(u.id), currentPassword))) {
     audit("auth.password_change_failed", { actor: u.id, target: u.id, ip });
@@ -39,5 +41,6 @@ export async function POST(req: Request) {
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
   await setPassword(u.id, newPassword);
   audit("auth.password_changed", { actor: u.id, target: u.id, ip });
+  queueMail(passwordChangedMail(u.email, publicUrl(req), "changed"));
   return issueSession(NextResponse.json({ ok: true }), getUserById(u.id)!);
 }

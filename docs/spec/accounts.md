@@ -412,3 +412,51 @@ tests moved to uid 1.
 - Sharing (`/s/<token>`, `POST /api/device/shares`, `/account/shares`); the `shares` table is ready.
 - Landing page, `/terms`, `/privacy`; mails for 2FA/passkey/email change/deletion/storage.
 - Not verified against the live database or a real SMTP server.
+
+## As built: account security and recovery (2026-12-04)
+
+No schema change (migration 7 already has everything). New deps: `@simplewebauthn/server` +
+`/browser` 14, `qrcode`, `fflate` (export zip).
+
+- **Second step.** `POST /api/auth/login` with TOTP or any passkey on the account answers
+  `{ok: false, second: {totp, passkey}}` and sets `lb_pending` (HS256 JWT, audience `lapboard-2fa`,
+  key `subKey("lapboard:pending")`, uid + epoch + jti, 5 min, httpOnly, SameSite=Strict, path
+  `/api/auth`). `POST /api/auth/login/second {code}` takes a TOTP or recovery code; 5 wrong tries
+  end that pending sign-in (jti remembered in memory), plus 10 failures / 15 min per account. A
+  password change (epoch) kills pending sign-ins too.
+- **Passkeys** (`lib/passkeys.ts`): RP ID = host of `PUBLIC_URL` (else the request host), origin =
+  its origin; discoverable, UV required, attestation none, Ed25519/ES256/RS256. Challenges in
+  `lb_webauthn` (JWT, audience `lapboard-webauthn`, 5 min, path `/api`), purpose-bound
+  (`register` / `login` / `second` / `reauth`), single use (spent set in memory: one web process).
+  Counter must grow once it has counted; update conditional on the stored value.
+  `POST /api/auth/passkey/options|verify {purpose: "login"|"second"}`, `GET/POST
+  /api/account/passkeys` (`step: options|finish`), `PATCH/DELETE /api/account/passkeys/:id`
+  (removal bumps epoch), `POST /api/account/reauth` (passkey options for re-auth).
+- **TOTP** (`lib/totp.ts` pure, `lib/mfa.ts`): secret sealed by `lib/seal.ts` (`v1.<iv>.<tag>.<body>`,
+  AES-256-GCM, `subKey("lapboard:encrypt")`, AAD `totp:<uid>`) — permanent format. Pending until a
+  code confirms it; `totp_last_step` conditional UPDATE refuses replays. `POST /api/account/totp
+  {action: setup|enable|disable}`; enable/disable bump epoch, re-issue this browser's cookie, mail.
+  Recovery codes: 10, `xxxxx-xxxxx`, SHA-256 stored, made on TOTP enable or the first passkey,
+  `POST /api/account/recovery {password}` regenerates.
+- **Reset:** `POST /api/auth/forgot` (same answer always; unknown address gets a "no account" mail;
+  10/h/IP, 3 mails/h/address), `/reset?token=` page posts `POST /api/auth/reset` (weak password
+  doesn't spend the link; bumps epoch, marks verified, notice mail; does **not** sign in, so a reset
+  never skips 2FA).
+- **Email change:** `POST /api/account/email {newEmail, password}` → link to the new address,
+  `/confirm-email?token=` (public page) switches it and mails the old address. A taken address gets
+  a note instead; same answer.
+- **/account** page (rail link + Settings → Account): name, email, password (`/api/auth/change`, now
+  mails), authenticator app, recovery codes, passkeys, paired phones (Settings' `DevicesPanel`),
+  storage (local `storageUsed()` in `lib/account.ts` walks session folders — **TODO: switch to
+  lib/quota.ts**), sign out everywhere (`POST /api/account/signout`, this browser too), export
+  (`GET /api/account/export`: zip with account/tracks/cars/sessions JSON + `csv/<client id>.csv`, no
+  video), delete (`POST /api/account/delete {confirm: email, password, code? | passkey?}`; the last
+  admin can't; cascades from `users`, removes session folders, drops outbox rows to the address,
+  audit `account.deleted` with `email_sha256:` only, then a confirmation mail).
+- Audit actions added: `auth.password_ok`, `auth.second_step_failed`, `auth.login` detail = method,
+  `auth.reauth_failed`, `auth.totp_enabled/disabled`, `auth.recovery_regenerated`,
+  `auth.passkey_added/removed`, `auth.reset_requested`, `auth.password_reset`,
+  `auth.signout_everywhere`, `account.email_change_requested`, `account.email_changed`,
+  `account.exported`, `account.deleted`.
+- Tests: `test/account.test.ts` (20). Passkey ceremonies are only tested up to options/challenges
+  and refusal of bad assertions; not yet tried with a real phone or security key.

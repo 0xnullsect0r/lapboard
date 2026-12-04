@@ -27,7 +27,7 @@ const OPEN_EXACT = new Set([
   "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png",
 ]);
 /** Logged-out pages. Their server components send a signed-in user on to the app. */
-const PUBLIC_PAGES = new Set(["/login", "/signup", "/verify", "/setup", "/forgot", "/reset", "/terms", "/privacy"]);
+const PUBLIC_PAGES = new Set(["/login", "/signup", "/verify", "/setup", "/forgot", "/reset", "/confirm-email", "/terms", "/privacy"]);
 const SHARE_PATHS = [/^\/live\/[^/]+$/, /^\/api\/live\/[^/]+\/(stream|media)$/];
 
 /** A share-link view: checked by the page / stream route itself. */

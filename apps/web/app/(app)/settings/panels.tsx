@@ -2,47 +2,8 @@
 
 import { useState } from "react";
 import { postJson } from "@/components/AuthForm";
-import { btnCls, btnDanger, btnGhost, Field, inputCls } from "@/components/forms";
+import { btnDanger, btnGhost, Field, inputCls } from "@/components/forms";
 import { Icon } from "@/components/ui";
-
-export function AccountForm({ email }: { email: string }) {
-  const [msg, setMsg] = useState<{ t: string; err: boolean } | null>(null);
-  return (
-    <form
-      className="grid max-w-md gap-5"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const v = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
-        if (v.newPassword !== v.confirm) return setMsg({ t: "Passwords do not match.", err: true });
-        const { ok, data } = await postJson("/api/auth/change", { newEmail: v.newEmail, newPassword: v.newPassword, currentPassword: v.currentPassword });
-        setMsg({ t: ok ? "Saved. Other signed-in browsers are now signed out." : String(data.error ?? "Failed."), err: !ok });
-      }}
-    >
-      <Field label="Email">
-        <input name="newEmail" type="email" autoComplete="username" defaultValue={email} readOnly className={inputCls} />
-      </Field>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="New password" hint="At least 10 characters.">
-          <input name="newPassword" type="password" autoComplete="new-password" className={inputCls} />
-        </Field>
-        <Field label="Confirm new password">
-          <input name="confirm" type="password" autoComplete="new-password" className={inputCls} />
-        </Field>
-      </div>
-      <Field label="Current password" hint="Required for any change here.">
-        <input name="currentPassword" type="password" autoComplete="current-password" className={inputCls} />
-      </Field>
-      <div className="flex items-center gap-4 pt-1">
-        <button className={btnCls}>Change password</button>
-        {msg && (
-          <span role={msg.err ? "alert" : "status"} className={`text-[13px] ${msg.err ? "text-crit" : "text-ok"}`}>
-            {msg.t}
-          </span>
-        )}
-      </div>
-    </form>
-  );
-}
 
 interface Device {
   id: number;

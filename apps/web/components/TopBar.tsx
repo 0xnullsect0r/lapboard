@@ -146,6 +146,14 @@ export function TopBar({ tracks, current, liveActive = false }: { tracks: { id: 
           <div className="px-2.5">
             <QueueTick />
           </div>
+          <a
+            href="/account"
+            aria-current={active("/account") ? "page" : undefined}
+            className={`flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors hover:bg-panel-2 hover:text-fg ${active("/account") ? "text-fg" : "text-muted"}`}
+          >
+            <Icon name="user" size={17} />
+            Account
+          </a>
           <LogOut />
         </div>
       </aside>

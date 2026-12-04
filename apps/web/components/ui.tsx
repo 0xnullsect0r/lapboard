@@ -203,6 +203,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M22 9l-6 6M16 9l6 6" />
     </>
   ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
   phone: (
     <>
       <rect width="14" height="20" x="5" y="2" rx="2" />
