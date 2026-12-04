@@ -15,6 +15,9 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import dev.nullsect0r.lapboard.core.ServerErrors
+import dev.nullsect0r.lapboard.core.UploadAction
+import dev.nullsect0r.lapboard.core.UploadRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -36,32 +39,51 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val trackId = inputData.getLong(KEY_TRACK, -1L).takeIf { it >= 0 }
         val mode = inputData.getString(KEY_MODE)
         val arr = JSONArray(inputData.getString(KEY_FILES)!!)
-        val files = (0 until arr.length()).map { arr.getJSONObject(it) }.map {
+        val filesIn = (0 until arr.length()).map { arr.getJSONObject(it) }.map {
             RecFile(it.getString("name"), it.getLong("size"), 0, it.getString("source"), it.getString("ref"))
         }
         val api = Api(prefs.server, prefs.token)
-        val total = files.sumOf { it.size }.coerceAtLeast(1)
+        val id = Recording(base, emptyList()).id
+        var files = filesIn
+        var total = files.sumOf { it.size }.coerceAtLeast(1)
         tryForeground(base, 0, total)
         try {
-            val st = api.start(base, files.map { it.name to it.size }, trackId, mode)
+            // A 507 on the start means the server won't take the video (quota or disk, accounts.md):
+            // keep it on the phone, stop retrying it, and send the telemetry without it.
+            val st = try {
+                api.start(base, files.map { it.name to it.size }, trackId, mode)
+            } catch (e: ApiError) {
+                val hasVideo = files.any { isVideo(it.name) }
+                if (UploadRules.action(e.code, hasVideo, e.errorCode, e.jsonError) != UploadAction.DROP_VIDEO) throw e
+                prefs.blockVideo(id, ServerErrors.storageText(e.jsonError))
+                files = files.filter { !isVideo(it.name) }
+                total = files.sumOf { it.size }.coerceAtLeast(1)
+                api.start(base, files.map { it.name to it.size }, trackId, mode)
+            }
             var doneOther = 0L
-            for ((kind, name, received) in st.files) {
-                val f = files.first { it.name == name }
+            // telemetry first, so a refused video can't hold it up
+            for ((kind, name, received) in st.files.sortedBy { if (it.first == "video") 1 else 0 }) {
+                val f = files.firstOrNull { it.name == name } ?: continue
                 var off = received
-                while (off < f.size) {
-                    Recordings.open(applicationContext, f).use { input ->
-                        skipFully(input, off)
-                        try {
-                            while (off < f.size) {
-                                val len = minOf(st.chunk.toLong(), f.size - off).toInt()
-                                off = api.putChunk(st.session, kind, off, input, len)
-                                setProgress(workDataOf(KEY_SENT to doneOther + off, KEY_TOTAL to total))
-                                tryForeground(base, doneOther + off, total)
+                try {
+                    while (off < f.size) {
+                        Recordings.open(applicationContext, f).use { input ->
+                            skipFully(input, off)
+                            try {
+                                while (off < f.size) {
+                                    val len = minOf(st.chunk.toLong(), f.size - off).toInt()
+                                    off = api.putChunk(st.session, kind, off, input, len)
+                                    setProgress(workDataOf(KEY_SENT to doneOther + off, KEY_TOTAL to total))
+                                    tryForeground(base, doneOther + off, total)
+                                }
+                            } catch (m: Api.OffsetMismatch) {
+                                off = m.received // reopen and continue from the server's position
                             }
-                        } catch (m: Api.OffsetMismatch) {
-                            off = m.received // reopen and continue from the server's position
                         }
                     }
+                } catch (e: ApiError) {
+                    if (kind != "video" || UploadRules.action(e.code, true, e.errorCode, e.jsonError) != UploadAction.DROP_VIDEO) throw e
+                    prefs.blockVideo(id, ServerErrors.storageText(e.jsonError))
                 }
                 doneOther += f.size
             }
@@ -69,9 +91,14 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             // Fold the server's new state into the index now; otherwise the chip falls back to the
             // last poll (taken mid-upload) and shows "Partly uploaded" with an Upload button.
             runCatching { dev.nullsect0r.lapboard.data.Repo.get(applicationContext).refreshServer() }
-            Result.success(workDataOf(KEY_URL to url, KEY_SESSION to st.session))
+            Result.success(workDataOf(KEY_URL to url, KEY_SESSION to st.session, KEY_VIDEO_BLOCKED to prefs.videoBlocked(id)))
         } catch (e: ApiError) {
-            if (e.code in 500..599 || e.code == 429) Result.retry() else Result.failure(workDataOf("error" to e.message))
+            // video 507s were handled above; a 507 here is the telemetry hitting a full server disk: retried
+            when (UploadRules.action(e.code, videoInvolved = false, code = e.errorCode, message = e.jsonError)) {
+                UploadAction.RETRY -> Result.retry()
+                UploadAction.UNVERIFIED -> Result.failure(workDataOf("error" to ServerErrors.UNVERIFIED))
+                else -> Result.failure(workDataOf("error" to if (e.code == 507) ServerErrors.storageText(e.jsonError) else e.message))
+            }
         } catch (e: IOException) {
             if (runAttemptCount < 20) Result.retry() else Result.failure(workDataOf("error" to e.message))
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -144,6 +171,8 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         const val KEY_TRACK = "trackId"
         const val KEY_WIFI = "wifiOnly"
         const val KEY_MODE = "mode"
+        /** Output: the server's text when it refused the video for space (the telemetry went). */
+        const val KEY_VIDEO_BLOCKED = "videoBlocked"
         const val TAG = "upload"
 
         fun workName(r: Recording) = "upload:${r.id}"
@@ -164,8 +193,12 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             // the recorder's mode goes to the server (modes.md); imports and unknown values send none
             val mode = runCatching { dev.nullsect0r.lapboard.recorder.RecordMode.valueOf(s.mode) }.getOrNull()
                 ?.takeIf { s.appVersion != null }?.let { it.name.lowercase(java.util.Locale.ROOT) }
-            enqueue(context, Recording(s.base, files), prefs.includeVideo, wifiOnly, prefs.chargingOnly, s.trackId, replace, mode)
+            // never re-send a video the server removed by retention, or one it refused for space
+            val video = UploadRules.sendVideo(s.videoName != null, prefs.includeVideo, s.serverVideoRemoved, prefs.videoBlocked(s.id) != null)
+            enqueue(context, Recording(s.base, files), video, wifiOnly, prefs.chargingOnly, s.trackId, replace, mode)
         }
+
+        fun isVideo(name: String) = name.endsWith(".mp4", true) || name.endsWith(".mov", true)
 
         fun enqueue(
             context: Context,

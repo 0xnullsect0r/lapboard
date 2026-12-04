@@ -77,10 +77,12 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
     val tick by remember { p.changes() }.collectAsState(0)
     val used by produceState(0L, tick) { value = repo.usedBytes() }
     var license by remember { mutableStateOf<String?>(null) }
-    fun set(block: () -> Unit) {
-        block()
+    var serverOpen by remember { mutableStateOf(false) }
+    fun <T> set(block: () -> T): T {
+        val r = block()
         AutoSyncWorker.schedule(ctx)
         dev.nullsect0r.lapboard.CleanupWorker.schedule(ctx)
+        return r
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -208,8 +210,26 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
             }
 
             Group("About") {
-                SettingRow("Version", sub = "Lapboard ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                val taps = remember { dev.nullsect0r.lapboard.core.VersionTaps() }
+                SettingRow("Version", sub = "Lapboard ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", onClick = {
+                    if (p.advancedUnlocked) return@SettingRow
+                    val left = taps.tap(android.os.SystemClock.elapsedRealtime())
+                    if (left == 0) {
+                        p.advancedUnlocked = true
+                        android.widget.Toast.makeText(ctx, "Server address (advanced) is now in About.", android.widget.Toast.LENGTH_SHORT).show()
+                    } else if (left <= 3) {
+                        android.widget.Toast.makeText(ctx, "$left more tap${if (left == 1) "" else "s"}", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }, trailing = {})
                 Divider()
+                if (p.showAdvancedServer) {
+                    SettingRow(
+                        "Server address (advanced)",
+                        sub = if (p.customServer) "${p.server} (custom). For self-hosting and testing." else "${p.server} (default). Change it only to use your own Lapboard server.",
+                        onClick = { serverOpen = true },
+                    )
+                    Divider()
+                }
                 val upd by dev.nullsect0r.lapboard.Updater.state.collectAsState()
                 SettingRow(
                     "Check for updates",
@@ -231,6 +251,43 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit) {
                 })
             }
         }
+    }
+
+    if (serverOpen) {
+        var input by remember { mutableStateOf(if (p.customServer) p.server else "") }
+        var err by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { serverOpen = false }, containerColor = Lb.c.panel, shape = SurfaceShape,
+            title = { Text("Server address", style = LbType.heading(20.sp), color = Lb.c.fg) },
+            text = {
+                Column {
+                    Text(
+                        "Leave empty for ${BuildConfig.DEFAULT_SERVER}. A different server unpairs this phone; pair again with a code from that server.",
+                        color = Lb.c.muted, style = LbType.bodySmall,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    dev.nullsect0r.lapboard.ui.theme.LbTextField(
+                        "Address", input, { input = it.trim(); err = null }, error = err,
+                        hint = if (input.startsWith("http://")) "Plain http sends your token unencrypted. Use it only on your own network." else null,
+                        placeholder = "lapboard.example.com",
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
+                        textStyle = LbType.mono,
+                    )
+                }
+            },
+            confirmButton = {
+                DialogAction("Save", {
+                    err = dev.nullsect0r.lapboard.core.ServerAddress.validate(input)
+                    if (err == null) {
+                        val unpaired = set { p.setCustomServer(input) }
+                        if (unpaired) repo.serverList.value = emptyList() // the old server's sessions
+                        serverOpen = false
+                        if (unpaired) android.widget.Toast.makeText(ctx, "Server changed. Pair this phone again.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                })
+            },
+            dismissButton = { DialogAction("Cancel", { serverOpen = false }, color = Lb.c.muted) },
+        )
     }
 
     license?.let { path ->

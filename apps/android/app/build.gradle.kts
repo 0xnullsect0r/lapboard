@@ -23,6 +23,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = appVersionCode
         versionName = appVersion
+        // The public service (docs/spec/accounts.md); Settings → About → Version ×7 reveals a custom server.
+        buildConfigField("String", "DEFAULT_SERVER", "\"https://lapboard.nullsect0r.dev\"")
     }
 
     buildFeatures {
@@ -100,6 +102,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
+    // QR codes on share links (the encoder only; pure Java)
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

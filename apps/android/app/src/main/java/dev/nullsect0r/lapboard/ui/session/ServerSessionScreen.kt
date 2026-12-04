@@ -161,6 +161,7 @@ fun ServerSessionScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     if (tab >= tabs.size) tab = 0
     var menu by remember { mutableStateOf(false) }
+    var share by remember { mutableStateOf<Pair<String, List<dev.nullsect0r.lapboard.ui.share.ShareTarget>>?>(null) }
     val zone = runCatching { ZoneId.of(v.timezone) }.getOrDefault(ZoneId.systemDefault())
     val whenMs = meta.whenS * 1000
     val eyebrow = "${meta.track ?: "Unassigned"} · ${Fmt.date(whenMs, zone)} · ${Fmt.time(whenMs, zone)}"
@@ -170,6 +171,7 @@ fun ServerSessionScreen(
     Column(Modifier.fillMaxSize()) {
         val actions: @Composable () -> Unit = {
             StateChip(source.label, source.tone, Modifier.widthIn(max = 150.dp))
+            IconButton({ share = "This session" to listOf(dev.nullsect0r.lapboard.ui.share.sessionShare(meta.id)) }) { Icon(LbIcons.Share, "Share", tint = Lb.c.fg) }
             Box {
                 IconButton({ menu = true }) { Icon(LbIcons.More, "More", tint = Lb.c.fg) }
                 DropdownMenu(menu, { menu = false }, containerColor = Lb.c.panel) {
@@ -208,19 +210,22 @@ fun ServerSessionScreen(
                 "Compare" -> CompareTab(v, units)
                 "Video" -> ServerVideoTab(v, state, units)
                 "Details" -> DetailsTab(v, onSaved = onRefresh)
-                else -> OverviewTab(v, units, onLap = { lap ->
+                else -> OverviewTab(v, units, onShare = { lap -> share = "${meta.lapWord} ${lap.num}" to listOf(dev.nullsect0r.lapboard.ui.share.lapShare(meta.id, lap.num)) }, onLap = { lap ->
                     state.seek(lap.startS)
                     tab = tabs.indexOf("Map")
                 })
             }
         }
     }
+    share?.let { (what, targets) ->
+        dev.nullsect0r.lapboard.ui.share.ShareSheet(what, targets, unavailable = dev.nullsect0r.lapboard.ui.share.shareUnavailable(repo.prefs.paired)) { share = null }
+    }
 }
 
 /* ---------------------------------------------------------------- Laps / Runs / Trail / Summary */
 
 @Composable
-private fun OverviewTab(v: SessionView, units: Units, onLap: (LapView) -> Unit) {
+private fun OverviewTab(v: SessionView, units: Units, onShare: (LapView) -> Unit, onLap: (LapView) -> Unit) {
     val meta = v.meta
     val landscape = isLandscape()
     val c = Lb.c
@@ -290,10 +295,11 @@ private fun OverviewTab(v: SessionView, units: Units, onLap: (LapView) -> Unit) 
                 val laps = lapViews(v)
                 if (laps.isEmpty()) EmptyState(if (meta.status == "ready") "No laps: this recording never crossed the start/finish line." else "Laps appear once the telemetry is analysed.")
                 else {
-                    LapTableHeader(noun = meta.lapWord)
+                    LapTableHeader(noun = meta.lapWord, share = true)
                     laps.forEachIndexed { i, lap ->
                         if (i > 0) Divider()
-                        LapRow(lap, v.best, noun = meta.lapWord, onClick = if (lap.num >= 1) ({ onLap(lap) }) else null)
+                        LapRow(lap, v.best, noun = meta.lapWord, onClick = if (lap.num >= 1) ({ onLap(lap) }) else null,
+                            onShare = if (lap.num >= 1 && lap.timeS != null) ({ onShare(lap) }) else null, shareColumn = true)
                     }
                     Divider()
                 }

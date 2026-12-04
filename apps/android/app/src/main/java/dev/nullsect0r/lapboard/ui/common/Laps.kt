@@ -47,13 +47,14 @@ private val MARK_COL = 28.dp
 
 /** Column heads for the lap table: Lap · Time · Gap, over a strong rule. */
 @Composable
-fun LapTableHeader(modifier: Modifier = Modifier, marks: Boolean = false, noun: String = "Lap") {
+fun LapTableHeader(modifier: Modifier = Modifier, marks: Boolean = false, noun: String = "Lap", share: Boolean = false) {
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LabelText(noun, Modifier.width(LAP_COL))
             LabelText("Time", Modifier.weight(1f))
             Text("Gap", color = Lb.c.muted, style = LbType.label, textAlign = TextAlign.End, modifier = Modifier.width(GAP_COL))
             if (marks) Spacer(Modifier.width(MARK_COL + 8.dp))
+            if (share) Spacer(Modifier.width(40.dp))
         }
         Divider(color = Lb.c.lineStrong)
     }
@@ -66,7 +67,7 @@ fun LapTableHeader(modifier: Modifier = Modifier, marks: Boolean = false, noun: 
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun LapRow(lap: LapView, bestS: Double?, modifier: Modifier = Modifier, noun: String = "Lap", mark: String? = null, markColor: Color = Lb.c.accent, markColumn: Boolean = false, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
+fun LapRow(lap: LapView, bestS: Double?, modifier: Modifier = Modifier, noun: String = "Lap", mark: String? = null, markColor: Color = Lb.c.accent, markColumn: Boolean = false, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null, onShare: (() -> Unit)? = null, shareColumn: Boolean = false) {
     val c = Lb.c
     val out = lap.num == 0
     Column(
@@ -106,6 +107,11 @@ fun LapRow(lap: LapView, bestS: Double?, modifier: Modifier = Modifier, noun: St
                     contentAlignment = Alignment.Center,
                 ) { Text(mark, color = markColor, style = LbType.labelBold.copy(fontSize = 14.sp)) }
             } else if (markColumn) Spacer(Modifier.width(MARK_COL + 8.dp))
+            if (onShare != null) {
+                androidx.compose.material3.IconButton(onShare, Modifier.size(40.dp)) {
+                    androidx.compose.material3.Icon(dev.nullsect0r.lapboard.ui.theme.LbIcons.Share, "Share $noun ${lap.num}", tint = c.muted, modifier = Modifier.size(18.dp))
+                }
+            } else if (shareColumn) Spacer(Modifier.width(40.dp))
         }
         if (lap.sectors.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))

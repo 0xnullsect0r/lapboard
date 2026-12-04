@@ -107,10 +107,17 @@ object SessionsLogic {
         }
     }
 
-    fun chip(s: SessionEntity, job: UploadJob?, includeVideo: Boolean) = UploadChip.of(
+    fun chip(s: SessionEntity, job: UploadJob?, includeVideo: Boolean, videoBlocked: String? = null) = UploadChip.of(
         hasCsv = s.csvName != null, job = job, serverStatus = s.serverStatus, serverVideoStatus = s.serverVideoStatus,
         serverCsvComplete = s.serverCsvComplete, serverVideoComplete = s.serverVideoComplete, wantVideo = includeVideo && s.hasVideo,
+        videoBlocked = videoBlocked, videoRemoved = s.serverVideoRemoved,
     )
+
+    /** The Sessions row's retention line: the server dropped the raw video and this phone still has it. */
+    fun videoRemovedNote(serverRemoved: Boolean, localVideo: java.io.File?): String? =
+        if (serverRemoved && localVideo?.isFile == true) VIDEO_REMOVED else null
+
+    const val VIDEO_REMOVED = "Original video removed on the server after 4 days — kept on this phone"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,6 +131,7 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
     val refreshing by repo.refreshing.collectAsState()
     val jobs by repo.uploadJobs().collectAsState(emptyMap())
     val serverError by repo.serverError.collectAsState()
+    val prefsTick by remember { repo.prefs.changes() }.collectAsState(0)
     var filter by rememberSaveable { mutableStateOf(SessionMerge.ALL) }
     var sort by rememberSaveable { mutableStateOf(ListSort.NEWEST) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -235,7 +243,8 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
                 }
                 items(shown, key = { it.id }) { it ->
                     val local = byId[it.id]
-                    val chip = local?.let { s -> SessionsLogic.chip(s, jobs[s.id], repo.prefs.includeVideo) }
+                    val blocked = remember(prefsTick, it.id) { repo.prefs.videoBlocked(it.id) }
+                    val chip = local?.let { s -> SessionsLogic.chip(s, jobs[s.id], repo.prefs.includeVideo, blocked) }
                     val row: @Composable () -> Unit = {
                         ItemRow(
                             it, chip, repo.prefs.units, selected = it.id in selected, selecting = selecting,
@@ -336,6 +345,15 @@ fun ItemRow(
                     it.local?.let { l -> Fmt.bytes(l.totalSize) },
                 )
                 Text(bits.joinToString(" · "), color = c.dim, style = LbType.bodySmall.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val local = it.local
+                val removed = it.server?.videoRemoved == true || local?.serverVideoRemoved == true
+                val removedNote = remember(removed, local) {
+                    SessionsLogic.videoRemovedNote(removed, local?.videoName?.let { n -> java.io.File(local.dir, n) })
+                }
+                if (removedNote != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(removedNote, color = c.muted, style = LbType.bodySmall.copy(fontSize = 12.sp))
+                }
                 if (chip?.progress != null && it.source == Source.UPLOADING) {
                     Spacer(Modifier.height(8.dp))
                     ProgressLine(chip.progress, color = chip.tone.color())

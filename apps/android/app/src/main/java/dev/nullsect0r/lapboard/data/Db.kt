@@ -49,6 +49,8 @@ data class SessionEntity(
     val serverVideoComplete: Boolean = false,
     val serverBestLapS: Double? = null,
     val serverCheckedAt: Long = 0,
+    /** The server removed the raw video by retention (4 days after the render; accounts.md). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val serverVideoRemoved: Boolean = false,
 ) {
     val displayTrack: String get() = trackName?.takeIf { it.isNotBlank() } ?: when (mode) {
         "RAW" -> "Drive"
@@ -134,15 +136,23 @@ interface TrackDao {
     suspend fun delete(id: Long)
 }
 
-@Database(entities = [SessionEntity::class, TrackEntity::class], version = 1, exportSchema = false)
+@Database(entities = [SessionEntity::class, TrackEntity::class], version = 2, exportSchema = false)
 abstract class LapboardDb : RoomDatabase() {
     abstract fun sessions(): SessionDao
     abstract fun tracks(): TrackDao
 
     companion object {
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sessions ADD COLUMN serverVideoRemoved INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile private var instance: LapboardDb? = null
         fun get(context: Context): LapboardDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, LapboardDb::class.java, "lapboard.db")
+                // Migrate rather than rebuild here: tracks made on the phone and not yet synced live only in this table.
+                .addMigrations(MIGRATION_1_2)
                 // The sessions table is an index of the folders and tracks are re-fetched from the
                 // server, so a schema change can rebuild rather than migrate.
                 .fallbackToDestructiveMigration(dropAllTables = true)

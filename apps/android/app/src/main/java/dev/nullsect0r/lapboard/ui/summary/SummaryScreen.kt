@@ -164,7 +164,7 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
         }
         Divider()
         val cur = s
-        val chip = cur?.let { SessionsLogic.chip(it, jobs[it.id], repo.prefs.includeVideo) }
+        val chip = cur?.let { SessionsLogic.chip(it, jobs[it.id], repo.prefs.includeVideo, repo.prefs.videoBlocked(it.id)) }
         val note = when {
             !repo.prefs.paired -> "Pair in Settings to upload."
             chip != null && repo.prefs.autoUpload && repo.prefs.wifiOnly && chip.canUpload -> "Uploads on Wi-Fi"

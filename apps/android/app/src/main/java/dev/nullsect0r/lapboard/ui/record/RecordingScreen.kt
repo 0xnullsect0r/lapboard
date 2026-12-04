@@ -17,6 +17,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -136,6 +138,7 @@ fun RecordingScreen(
     var lay by remember { mutableStateOf(layout) }
     fun setLayout(l: RecLayout) { if (l != lay) { lay = l; onLayout(l) } }
     var sheet by remember { mutableStateOf(sheetOpen) }
+    var shareOpen by remember { mutableStateOf(false) }
 
     val mode = st.config?.mode ?: RecordMode.RAW
     val modePanel = mode == RecordMode.DRAG || mode == RecordMode.TRAIL
@@ -199,6 +202,26 @@ fun RecordingScreen(
                 LapBanner(st, now, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp))
                 if (!dragHoldsStop) stopButton(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp))
                 StatusStrip(st, now, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
+                if (st.liveOn) {
+                    // share the live drive (docs/spec/accounts.md "Sharing"); the account must be verified to go live
+                    val unverified by dev.nullsect0r.lapboard.Api.unverified.collectAsState()
+                    Column(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 52.dp), horizontalAlignment = Alignment.End) {
+                        if (unverified) Text(
+                            dev.nullsect0r.lapboard.core.ServerErrors.UNVERIFIED, style = RecorderType.label, fontSize = 13.sp, color = C.slow,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.bg.copy(alpha = 0.86f)).padding(horizontal = 10.dp, vertical = 6.dp).widthIn(max = 320.dp),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            Modifier.clip(RoundedCornerShape(6.dp)).background(C.bg.copy(alpha = 0.86f)).clickable(onClickLabel = "Share the live drive") { shareOpen = true }
+                                .heightIn(min = 40.dp).padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(dev.nullsect0r.lapboard.ui.theme.LbIcons.Share, null, tint = C.fg, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Share live", style = RecorderType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), fontSize = 13.sp, color = C.fg)
+                        }
+                    }
+                }
                 val needsLine = st.config?.tapAtLine == true && st.markedFinish == null
                 if (needsLine && st.phase == RecordingPhase.RECORDING) {
                     MarkButton(enabled = st.gps.hasFix, onClick = controller::markStartFinish,
@@ -207,6 +230,7 @@ fun RecordingScreen(
             }
         }
         if (sheet) RecSheet(lay, ::setLayout) { sheet = false }
+        if (shareOpen) dev.nullsect0r.lapboard.ui.share.ShareSheet("Your drive", dev.nullsect0r.lapboard.ui.share.liveShares(st.sessionId)) { shareOpen = false }
         if (st.phase == RecordingPhase.FAILED) FailedOverlay(st.error ?: "Recording failed") { onStopped(st.sessionId ?: "") }
     }
 }

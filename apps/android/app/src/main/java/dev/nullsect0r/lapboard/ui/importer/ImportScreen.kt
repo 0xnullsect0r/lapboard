@@ -107,7 +107,10 @@ fun ImportScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             Toast.makeText(ctx, "Pair this phone in Settings first.", Toast.LENGTH_SHORT).show()
             return
         }
-        UploadWorker.enqueue(ctx, r, repo.prefs.includeVideo, wifiOnly = false)
+        // a tap tries a refused video again, but never one the server removed by retention
+        repo.prefs.unblockVideo(r.id)
+        val video = dev.nullsect0r.lapboard.core.UploadRules.sendVideo(r.video != null, repo.prefs.includeVideo, server[r.id]?.videoRemoved == true, false)
+        UploadWorker.enqueue(ctx, r, video, wifiOnly = false)
     }
 
     fun copy(r: Recording) {
@@ -137,7 +140,7 @@ fun ImportScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                         ShizukuBridge.State.READY -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${recs.size} recordings on this phone", color = Lb.c.fg, style = LbType.body, modifier = Modifier.weight(1f))
                             GhostButton("Upload new", {
-                                recs.filter { it.csv != null && !AutoSyncWorker.isComplete(it, server[it.id], repo.prefs.includeVideo) }.forEach(::upload)
+                                recs.filter { it.csv != null && !AutoSyncWorker.isComplete(it, server[it.id], repo.prefs.includeVideo, repo.prefs.videoBlocked(it.id) != null) }.forEach(::upload)
                             })
                         }
                         ShizukuBridge.State.NO_PERMISSION -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

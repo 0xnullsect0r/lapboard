@@ -70,7 +70,7 @@ class Repo private constructor(context: Context) {
                     s.copy(
                         server = o.server, serverStatus = o.serverStatus, serverVideoStatus = o.serverVideoStatus,
                         serverCsvComplete = o.serverCsvComplete, serverVideoComplete = o.serverVideoComplete,
-                        serverBestLapS = o.serverBestLapS, serverCheckedAt = o.serverCheckedAt,
+                        serverBestLapS = o.serverBestLapS, serverCheckedAt = o.serverCheckedAt, serverVideoRemoved = o.serverVideoRemoved,
                     )
                 } ?: s
             }
@@ -103,7 +103,7 @@ class Repo private constructor(context: Context) {
                         server = prefs.server,
                         serverStatus = r?.status, serverVideoStatus = r?.videoStatus,
                         serverCsvComplete = r?.complete("csv") ?: false, serverVideoComplete = r?.complete("video") ?: false,
-                        serverBestLapS = r?.bestLapS, serverCheckedAt = now,
+                        serverBestLapS = r?.bestLapS, serverCheckedAt = now, serverVideoRemoved = r?.videoRemoved ?: false,
                     ),
                 )
             }
@@ -114,7 +114,8 @@ class Repo private constructor(context: Context) {
             val msg = if (e.code == 401) {
                 prefs.unpair()
                 "This phone was unpaired on the server. Pair it again in Settings."
-            } else "Server said: ${e.message}"
+            } else if (e.unverified) dev.nullsect0r.lapboard.core.ServerErrors.UNVERIFIED
+            else "Server said: ${e.message}"
             serverError.value = msg
             msg
         } catch (e: IOException) {
@@ -159,6 +160,20 @@ class Repo private constructor(context: Context) {
             if (e.code == 404 || e.code == 405) "This server can't edit from the phone yet. Edit it on the website." else e.message ?: "Server error"
         } catch (e: IOException) {
             "Server unreachable: ${e.message ?: "no connection"}"
+        }
+    }
+
+    /** A share link (POST /api/device/shares); the failure's message is the text to show. */
+    suspend fun share(req: dev.nullsect0r.lapboard.core.ShareRequest): Result<dev.nullsect0r.lapboard.ShareLink> = withContext(Dispatchers.IO) {
+        val api = api() ?: return@withContext Result.failure(IOException("Pair this phone first: links are made by your Lapboard account."))
+        try {
+            Result.success(api.share(req))
+        } catch (e: ApiError) {
+            Result.failure(IOException(dev.nullsect0r.lapboard.core.Shares.errorText(e.code, e.jsonError, e.errorCode)))
+        } catch (e: IOException) {
+            Result.failure(IOException("Server unreachable: ${e.message ?: "no connection"}"))
+        } catch (e: org.json.JSONException) {
+            Result.failure(IOException("The server's answer didn't read: ${e.message}"))
         }
     }
 
@@ -207,8 +222,9 @@ class Repo private constructor(context: Context) {
     )
 
     /** Upload with the Settings constraints. [now] = the user tapped Upload now: any network. */
-    suspend fun upload(id: String, now: Boolean = false, replace: Boolean = false) {
+    suspend fun upload(id: String, now: Boolean = false, replace: Boolean = false, retryVideo: Boolean = now) {
         val s = withContext(Dispatchers.IO) { db.sessions().get(id) } ?: return
+        if (retryVideo) prefs.unblockVideo(id) // a tap tries a video the server refused for space again
         val withTrack = s.trackId ?: s.trackName?.let { n -> db.tracks().list().firstOrNull { it.name.equals(n, true) }?.serverId }
         UploadWorker.enqueueSession(ctx, s.copy(trackId = withTrack), prefs, replace = replace || now, wifiOnly = if (now) false else prefs.wifiOnly)
     }
@@ -301,7 +317,7 @@ class Repo private constructor(context: Context) {
             rescan()
         }
         val s = db.sessions().get(id) ?: return
-        if (s.serverStatus != null) upload(id, now = true, replace = true)
+        if (s.serverStatus != null) upload(id, now = true, replace = true, retryVideo = false)
     }
 
     fun freeBytes(): Long = runCatching { StatFs((ctx.getExternalFilesDir(null) ?: ctx.filesDir).absolutePath).availableBytes }.getOrDefault(0L)

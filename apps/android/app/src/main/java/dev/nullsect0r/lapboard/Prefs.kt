@@ -2,6 +2,7 @@ package dev.nullsect0r.lapboard
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.nullsect0r.lapboard.core.ServerAddress
 import dev.nullsect0r.lapboard.data.Units
 import dev.nullsect0r.lapboard.ui.record.RecLayout
 import kotlinx.coroutines.channels.awaitClose
@@ -18,17 +19,35 @@ class Prefs(context: Context) {
     private fun str(k: String, d: String) = p.getString(k, d) ?: d
     private fun setStr(k: String, v: String) = p.edit().putString(k, v).apply()
 
-    // Server
-    var server: String
-        get() = str("server", "")
-        set(v) = setStr("server", v.trim().trimEnd('/'))
+    // Server (docs/spec/accounts.md "Phone app"): locked to BuildConfig.DEFAULT_SERVER. The
+    // "server" key holds a custom server only (the hidden advanced row), or the server an install
+    // paired with before the lock; empty = the default.
+    /** The server in use. */
+    val server: String get() = ServerAddress.effective(str("server", ""), BuildConfig.DEFAULT_SERVER)
+    /** What's stored: "" unless a custom server is set. */
+    val storedServer: String get() = str("server", "")
+    val customServer: Boolean get() = ServerAddress.isCustom(storedServer, BuildConfig.DEFAULT_SERVER)
+    /** Version tapped 7 times: Settings shows "Server address (advanced)". */
+    var advancedUnlocked: Boolean
+        get() = bool("advancedServer", false)
+        set(v) = setBool("advancedServer", v)
+    val showAdvancedServer: Boolean get() = ServerAddress.showAdvanced(advancedUnlocked, storedServer, BuildConfig.DEFAULT_SERVER)
+
+    /** Set (blank: clear) the custom server. Unpairs when the server in use changes, and returns true then. */
+    fun setCustomServer(input: String): Boolean {
+        val c = ServerAddress.change(storedServer, input, BuildConfig.DEFAULT_SERVER)
+        p.edit().putString("server", c.stored).apply()
+        if (c.unpair) unpair()
+        return c.unpair
+    }
+
     var token: String
         get() = str("token", "")
         set(v) = setStr("token", v)
     var deviceName: String
         get() = str("device", "")
         set(v) = setStr("device", v)
-    val paired get() = server.isNotEmpty() && token.isNotEmpty()
+    val paired get() = token.isNotEmpty()
     /** "Skip for now" on Pair: don't show Pair first again. */
     var pairSkipped: Boolean
         get() = bool("pairSkipped", false)
@@ -37,6 +56,15 @@ class Prefs(context: Context) {
     fun unpair() = p.edit().remove("token").remove("device").apply()
 
     // Uploads
+    /**
+     * Sessions whose video the server refused for space (507): session id → the server's text. The
+     * video isn't retried (telemetry still uploads) until the user taps "Try the video again".
+     */
+    private val blocked: SharedPreferences = ctx.getSharedPreferences("lapboard-video-blocked", Context.MODE_PRIVATE)
+    fun videoBlocked(id: String): String? = blocked.getString(id, null)
+    fun blockVideo(id: String, message: String) = blocked.edit().putString(id, message).apply()
+    fun unblockVideo(id: String) = blocked.edit().remove(id).apply()
+
     var autoUpload: Boolean
         get() = bool("autoUpload", true)
         set(v) = setBool("autoUpload", v)
@@ -177,6 +205,10 @@ class Prefs(context: Context) {
         trySend(n)
         val l = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(++n) }
         p.registerOnSharedPreferenceChangeListener(l)
-        awaitClose { p.unregisterOnSharedPreferenceChangeListener(l) }
+        blocked.registerOnSharedPreferenceChangeListener(l)
+        awaitClose {
+            p.unregisterOnSharedPreferenceChangeListener(l)
+            blocked.unregisterOnSharedPreferenceChangeListener(l)
+        }
     }
 }

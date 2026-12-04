@@ -92,6 +92,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import dev.nullsect0r.lapboard.ui.tracks.TrackInfos
 import dev.nullsect0r.lapboard.ui.tracks.TrackPickerSheet
+import dev.nullsect0r.lapboard.ui.share.ShareSheet
+import dev.nullsect0r.lapboard.ui.share.lapShare
+import dev.nullsect0r.lapboard.ui.share.sessionShare
+import dev.nullsect0r.lapboard.ui.share.shareUnavailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,6 +124,7 @@ fun ReviewScreen(id: String, onBack: () -> Unit, replay: dev.nullsect0r.lapboard
     var renameOpen by remember { mutableStateOf(false) }
     var trackOpen by remember { mutableStateOf(false) }
     var deleteOpen by remember { mutableStateOf(false) }
+    var share by remember { mutableStateOf<Pair<String, List<dev.nullsect0r.lapboard.ui.share.ShareTarget>>?>(null) }
     var selA by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     var selB by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     var pickedDefaults by rememberSaveable(id) { mutableStateOf(false) }
@@ -141,7 +146,7 @@ fun ReviewScreen(id: String, onBack: () -> Unit, replay: dev.nullsect0r.lapboard
     val cur = s
     val tabs = listOf(when (cur?.let { modeOf(it) }) { RecordMode.SEGMENT, RecordMode.DRAG -> "Runs"; RecordMode.TRAIL -> "Trail"; else -> "Laps" }) + TABS.drop(1)
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    val chip = cur?.let { SessionsLogic.chip(it, jobs[it.id], repo.prefs.includeVideo) }
+    val chip = cur?.let { SessionsLogic.chip(it, jobs[it.id], repo.prefs.includeVideo, repo.prefs.videoBlocked(it.id)) }
     val action: @Composable () -> Unit = {
         if (cur != null && chip != null) {
             if (chip.canUpload) {
@@ -156,7 +161,10 @@ fun ReviewScreen(id: String, onBack: () -> Unit, replay: dev.nullsect0r.lapboard
     }
     val more: @Composable () -> Unit = {
         Box {
-            IconButton({ menu = true }) { Icon(LbIcons.More, "More", tint = Lb.c.fg) }
+            Row {
+                if (cur != null) IconButton({ share = "This session" to listOf(sessionShare(cur.id)) }) { Icon(LbIcons.Share, "Share", tint = Lb.c.fg) }
+                IconButton({ menu = true }) { Icon(LbIcons.More, "More", tint = Lb.c.fg) }
+            }
             DropdownMenu(menu, { menu = false }, containerColor = Lb.c.panel) {
                 DropdownMenuItem({ Text("Rename", style = LbType.body) }, { menu = false; renameOpen = true })
                 DropdownMenuItem({ Text("Change track", style = LbType.body) }, { menu = false; trackOpen = true })
@@ -198,7 +206,8 @@ fun ReviewScreen(id: String, onBack: () -> Unit, replay: dev.nullsect0r.lapboard
                         selA = n
                         if (selB == n) selB = null
                         l.data.laps.firstOrNull { it.num == n }?.let { replayState.seek(it.startS) }
-                    }, onB = { selB = if (selB == it) null else it }, onVideo = { lap -> videoSeek = lap.startS; replayState.seek(lap.startS); tab = 3 })
+                    }, onB = { selB = if (selB == it) null else it }, onVideo = { lap -> videoSeek = lap.startS; replayState.seek(lap.startS); tab = 3 },
+                        onShare = { lap -> share = "${if (l.data.mode == RecordMode.SEGMENT) "Run" else "Lap"} ${lap.num}" to listOf(lapShare(id, lap.num)) })
                     1 -> {
                         val model = remember(l.data) { dev.nullsect0r.lapboard.ui.session.localMapModel(l.data) }
                         if (model == null) EmptyState("No GPS fixes in this recording.", Modifier.padding(20.dp))
@@ -219,6 +228,9 @@ fun ReviewScreen(id: String, onBack: () -> Unit, replay: dev.nullsect0r.lapboard
     }
 
     if (exportOpen && cur != null) ExportSheet(cur) { exportOpen = false }
+    share?.let { (what, targets) ->
+        ShareSheet(what, targets, unavailable = shareUnavailable(repo.prefs.paired, cur?.serverStatus.let { it != null && it != "uploading" })) { share = null }
+    }
     if (renameOpen && cur != null) RenameDialog(cur.title ?: cur.displayTrack, onDismiss = { renameOpen = false }) { t ->
         renameOpen = false
         scope.launch { repo.rename(cur.id, t) }
@@ -252,7 +264,7 @@ fun ReviewScreen(id: String, onBack: () -> Unit, replay: dev.nullsect0r.lapboard
 }
 
 @Composable
-private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int) -> Unit, onB: (Int) -> Unit, onVideo: (LapView) -> Unit) {
+private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int) -> Unit, onB: (Int) -> Unit, onVideo: (LapView) -> Unit, onShare: ((LapView) -> Unit)? = null) {
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     if (data.mode == RecordMode.DRAG || data.mode == RecordMode.TRAIL) {
         ModeTab(data, units, landscape)
@@ -302,7 +314,7 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
                     else if (segment) "No runs: a run starts when you pull away from a stop (or at the start point) and ends at the finish." else "No laps: the start/finish line was never crossed.",
                 )
             } else {
-                LapTableHeader(marks = true, noun = noun)
+                LapTableHeader(marks = true, noun = noun, share = onShare != null)
                 data.laps.filter { !segment || it.num > 0 }.forEachIndexed { i, lap ->
                     if (i > 0) Divider()
                     LapRow(
@@ -316,6 +328,8 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
                         markColumn = true,
                         onClick = { if (lap.timeS != null) onA(lap.num) else onVideo(lap) },
                         onLongClick = { if (lap.timeS != null) onB(lap.num) else onVideo(lap) },
+                        onShare = if (onShare != null && lap.timeS != null && lap.num > 0) ({ onShare(lap) }) else null,
+                        shareColumn = onShare != null,
                     )
                 }
                 Divider()

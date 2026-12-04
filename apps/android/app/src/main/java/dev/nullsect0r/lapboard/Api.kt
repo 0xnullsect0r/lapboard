@@ -1,5 +1,8 @@
 package dev.nullsect0r.lapboard
 
+import dev.nullsect0r.lapboard.core.RemoteSession
+import dev.nullsect0r.lapboard.core.ServerErrors
+import dev.nullsect0r.lapboard.core.ShareRequest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -13,7 +16,14 @@ import java.io.InputStream
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-class ApiError(val code: Int, message: String) : IOException(message)
+/**
+ * An HTTP error from the server. [jsonError]: the body's `error` when the body was JSON (null for
+ * an HTML 404 page, i.e. an older server without the route); [errorCode]: the body's `code`
+ * (`email_unverified`, …).
+ */
+class ApiError(val code: Int, message: String, val jsonError: String? = null, val errorCode: String? = null) : IOException(message) {
+    val unverified: Boolean get() = ServerErrors.isUnverified(code, errorCode, jsonError)
+}
 
 data class ServerSession(
     val id: String,
@@ -23,9 +33,16 @@ data class ServerSession(
     val files: Map<String, Pair<Long, Long>>,
     val trackId: Long? = null,
     val lapsDone: Int? = null,
+    /** Raw video removed by retention (accounts.md): `videoRemoved: true`, or `files.video` marked deleted. */
+    val videoRemoved: Boolean = false,
 ) {
     fun complete(kind: String): Boolean = files[kind]?.let { it.second >= it.first } ?: false
+
+    fun remote() = RemoteSession(status, videoStatus, files["csv"], files["video"], videoRemoved)
 }
+
+/** POST /api/device/shares answer. */
+data class ShareLink(val url: String, val id: String)
 
 /** A track from GET /api/device/tracks; definition is the server's JSON (or null). */
 data class ServerTrack(
@@ -52,34 +69,26 @@ class Api(private val server: String, private val token: String = "") {
         client.newCall(r).execute().use { res ->
             val body = res.body?.string().orEmpty()
             val obj = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
-            if (!res.isSuccessful) throw ApiError(res.code, obj.optString("error", "HTTP ${res.code}"))
+            if (!res.isSuccessful) throw error(res.code, obj)
             return obj
         }
     }
 
+    /** POST /api/device/shares (accounts.md "Sharing") → the public link. */
+    fun share(body: ShareRequest): ShareLink {
+        val o = call(req("/api/device/shares").post(body.toJson().toRequestBody(json)).build())
+        return ShareLink(o.getString("url").let(::url), o.opt("id")?.toString().orEmpty())
+    }
+
     fun pair(code: String): Pair<String, String> {
         val o = call(req("/api/device/pair").post(JSONObject().put("code", code).toString().toRequestBody(json)).build())
+        unverified.value = false
         return o.getString("token") to o.optString("device")
     }
 
     fun me(): String = call(req("/api/device/me").get().build()).optString("device")
 
-    fun sessions(): Map<String, ServerSession> {
-        val arr = call(req("/api/device/sessions").get().build()).getJSONArray("sessions")
-        val out = HashMap<String, ServerSession>()
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val f = o.optJSONObject("files") ?: JSONObject()
-            val files = f.keys().asSequence().associateWith { k -> f.getJSONObject(k).let { it.getLong("size") to it.getLong("received") } }
-            out[o.getString("id")] = ServerSession(
-                o.getString("id"), o.getString("status"), o.optString("video_status", "none"),
-                if (o.isNull("best_lap_s") || !o.has("best_lap_s")) null else o.getDouble("best_lap_s"), files,
-                trackId = if (o.has("track_id") && !o.isNull("track_id")) o.getLong("track_id") else null,
-                lapsDone = if (o.has("laps_done") && !o.isNull("laps_done")) o.getInt("laps_done") else null,
-            )
-        }
-        return out
-    }
+    fun sessions(): Map<String, ServerSession> = parseSessions(call(req("/api/device/sessions").get().build()))
 
     /** POST /api/device/uploads body. */
     fun startBody(base: String, files: List<Pair<String, Long>>, trackId: Long?, mode: String?): JSONObject {
@@ -95,6 +104,7 @@ class Api(private val server: String, private val token: String = "") {
     fun start(base: String, files: List<Pair<String, Long>>, trackId: Long? = null, mode: String? = null): Started {
         val body = startBody(base, files, trackId, mode)
         val o = call(req("/api/device/uploads").post(body.toString().toRequestBody(json)).build())
+        unverified.value = false
         val fs = o.getJSONArray("files")
         return Started(o.getString("session"), o.getInt("chunkSize"), (0 until fs.length()).map { fs.getJSONObject(it).let { f -> Triple(f.getString("kind"), f.getString("name"), f.getLong("received")) } })
     }
@@ -124,7 +134,7 @@ class Api(private val server: String, private val token: String = "") {
         client.newCall(r).execute().use { res ->
             val o = runCatching { JSONObject(res.body?.string().orEmpty()) }.getOrElse { JSONObject() }
             if (res.code == 409 && o.has("received")) throw OffsetMismatch(o.getLong("received"))
-            if (!res.isSuccessful) throw ApiError(res.code, o.optString("error", "HTTP ${res.code}"))
+            if (!res.isSuccessful) throw error(res.code, o)
             return o.getLong("received")
         }
     }
@@ -162,7 +172,7 @@ class Api(private val server: String, private val token: String = "") {
                 val def = t.optJSONObject("definition")
                 throw TrackConflict(def?.toString(), t.optInt("version", def?.optInt("version", 0) ?: 0))
             }
-            if (!res.isSuccessful) throw ApiError(res.code, o.optString("error", "HTTP ${res.code}"))
+            if (!res.isSuccessful) throw error(res.code, o)
             return o.optInt("version", baseVersion + 1)
         }
     }
@@ -195,7 +205,13 @@ class Api(private val server: String, private val token: String = "") {
      */
     fun liveBatch(body: String): Boolean {
         val r = req("/api/device/live").post(body.toRequestBody(json)).build()
-        liveClient.newCall(r).execute().use { res -> return res.isSuccessful }
+        liveClient.newCall(r).execute().use { res ->
+            if (res.code == 403) {
+                val o = runCatching { JSONObject(res.body?.string().orEmpty()) }.getOrElse { JSONObject() }
+                if (error(403, o).unverified) unverified.value = true
+            } else if (res.isSuccessful) unverified.value = false
+            return res.isSuccessful
+        }
     }
 
     /** One piece of the live fMP4 stream (docs/spec/live.md); returns the HTTP status. 5 s for the whole call. */
@@ -253,5 +269,55 @@ class Api(private val server: String, private val token: String = "") {
         }
 
         fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+        /**
+         * The server said the account's email isn't verified (403 on pair, upload or live). The
+         * recording screen and Sessions show [ServerErrors.UNVERIFIED] while it's true; a pair,
+         * upload or live batch that goes through clears it.
+         */
+        val unverified = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+        /** An [ApiError] from a status and the (possibly empty) JSON body. */
+        fun error(code: Int, o: JSONObject): ApiError {
+            val msg = o.optString("error").takeIf { o.has("error") && it.isNotEmpty() }
+            val e = ApiError(code, msg ?: "HTTP $code", msg, o.optString("code").takeIf { o.has("code") && it.isNotEmpty() })
+            if (e.unverified) unverified.value = true
+            return e
+        }
+
+        /** GET /api/device/sessions → id → session. */
+        fun parseSessions(root: JSONObject): Map<String, ServerSession> {
+            val arr = root.getJSONArray("sessions")
+            val out = HashMap<String, ServerSession>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val f = o.optJSONObject("files") ?: JSONObject()
+                val files = HashMap<String, Pair<Long, Long>>()
+                var deleted = false
+                for (k in f.keys()) {
+                    val fo = f.getJSONObject(k)
+                    if (k == "video" && fileDeleted(fo)) {
+                        deleted = true
+                        continue
+                    }
+                    files[k] = fo.getLong("size") to fo.getLong("received")
+                }
+                out[o.getString("id")] = ServerSession(
+                    o.getString("id"), o.getString("status"), o.optString("video_status", "none"),
+                    if (o.isNull("best_lap_s") || !o.has("best_lap_s")) null else o.getDouble("best_lap_s"), files,
+                    trackId = if (o.has("track_id") && !o.isNull("track_id")) o.getLong("track_id") else null,
+                    lapsDone = if (o.has("laps_done") && !o.isNull("laps_done")) o.getInt("laps_done") else null,
+                    videoRemoved = deleted || videoRemovedFlag(o),
+                )
+            }
+            return out
+        }
+
+        /** The session's retention flag: `videoRemoved` (agreed name), `video_removed` accepted too. */
+        fun videoRemovedFlag(o: JSONObject): Boolean = o.optBoolean("videoRemoved", false) || o.optBoolean("video_removed", false)
+
+        /** A `files.video` entry the server marks deleted (`deleted: true` or a `deleted_at` / `deletedAt` time). */
+        fun fileDeleted(fo: JSONObject): Boolean =
+            fo.optBoolean("deleted", false) || listOf("deleted_at", "deletedAt").any { fo.has(it) && !fo.isNull(it) }
     }
 }

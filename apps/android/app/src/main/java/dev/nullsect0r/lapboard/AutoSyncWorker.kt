@@ -25,8 +25,11 @@ class AutoSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             for (r in Recordings.fromTrackAddict()) {
                 if (r.csv == null) continue
                 if (now - r.newest < 3 * 60_000) continue // still recording or just stopped
-                if (isComplete(r, server[r.id], prefs.includeVideo)) continue
-                UploadWorker.enqueue(applicationContext, r, prefs.includeVideo, prefs.wifiOnly, prefs.chargingOnly)
+                val s = server[r.id]
+                val blocked = prefs.videoBlocked(r.id) != null
+                if (isComplete(r, s, prefs.includeVideo, blocked)) continue
+                val video = dev.nullsect0r.lapboard.core.UploadRules.sendVideo(r.video != null, prefs.includeVideo, s?.videoRemoved == true, blocked)
+                UploadWorker.enqueue(applicationContext, r, video, prefs.wifiOnly, prefs.chargingOnly)
             }
             Result.success()
         } catch (e: Exception) {
@@ -35,17 +38,12 @@ class AutoSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     companion object {
-        fun isComplete(r: Recording, s: ServerSession?, includeVideo: Boolean): Boolean {
-            if (s == null) return false
-            val csv = s.files["csv"] ?: return false
-            if (csv.second < csv.first) return false
-            if (includeVideo && r.video != null) {
-                val v = s.files["video"]
-                // A video that was rendered and then dropped on the server counts as done.
-                if (s.videoStatus != "ready" && (v == null || v.second < v.first)) return false
-            }
-            return s.status != "uploading"
-        }
+        /**
+         * Nothing left to send (docs/spec/accounts.md): a video the server rendered, removed by
+         * retention, or refused for space ([videoBlocked]) counts as done.
+         */
+        fun isComplete(r: Recording, s: ServerSession?, includeVideo: Boolean, videoBlocked: Boolean = false): Boolean =
+            dev.nullsect0r.lapboard.core.SyncRules.complete(s?.remote(), r.video != null, includeVideo, videoBlocked)
 
         fun schedule(context: Context) {
             val p = Prefs(context)

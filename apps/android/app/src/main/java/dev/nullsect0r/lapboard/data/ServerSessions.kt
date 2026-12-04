@@ -23,8 +23,10 @@ data class ServerListItem(
     val distanceM: Double?,
     val vmaxMps: Double?,
     val theoreticalS: Double?,
-    /** kind → (size, received) */
+    /** kind → (size, received); a raw video deleted by retention isn't listed. */
     val files: Map<String, Pair<Long, Long>>,
+    /** The raw video was removed by retention (accounts.md); the overlay stays. */
+    val videoRemoved: Boolean = false,
 ) {
     fun complete(kind: String) = files[kind]?.let { it.second >= it.first && it.first > 0 } ?: false
 
@@ -33,6 +35,7 @@ data class ServerListItem(
             val arr = JSONObject(text).optJSONArray("sessions") ?: return emptyList()
             return arr.objects().map { o ->
                 val f = o.optJSONObject("files") ?: JSONObject()
+                val videoGone = f.optJSONObject("video")?.let(dev.nullsect0r.lapboard.Api::fileDeleted) == true
                 ServerListItem(
                     id = o.getString("id"), title = o.strOrNull("title"), notes = o.optString("notes"),
                     status = o.optString("status", "ready"), videoStatus = o.optString("video_status", "none"),
@@ -40,7 +43,9 @@ data class ServerListItem(
                     laps = o.longOrNull("laps_done")?.toInt(), startedAt = o.longOrNull("started_at"), createdAt = o.longOrNull("created_at"),
                     mode = o.strOrNull("mode"), durationS = o.dblOrNull("duration_s"), distanceM = o.dblOrNull("distance_m"),
                     vmaxMps = o.dblOrNull("vmax_mps"), theoreticalS = o.dblOrNull("theoretical_s"),
-                    files = f.keys().asSequence().associateWith { k -> f.getJSONObject(k).let { it.optLong("size") to it.optLong("received") } },
+                    files = f.keys().asSequence().filter { !(it == "video" && videoGone) }
+                        .associateWith { k -> f.getJSONObject(k).let { it.optLong("size") to it.optLong("received") } },
+                    videoRemoved = videoGone || dev.nullsect0r.lapboard.Api.videoRemovedFlag(o),
                 )
             }
         }

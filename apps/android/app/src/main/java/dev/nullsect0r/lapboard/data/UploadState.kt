@@ -22,7 +22,18 @@ data class UploadChip(val label: String, val tone: Tone, val progress: Float? = 
             serverCsvComplete: Boolean,
             serverVideoComplete: Boolean,
             wantVideo: Boolean,
+            /** The server's text when it refused this session's video for space (507); the video isn't retried. */
+            videoBlocked: String? = null,
+            /** The server removed the raw video by retention: nothing left to send. */
+            videoRemoved: Boolean = false,
         ): UploadChip {
+            // a removed video is done; a refused one is reported below, not "partly uploaded"
+            val needVideo = wantVideo && !videoRemoved && videoBlocked == null && !serverVideoComplete
+            if (job?.state != JobState.RUNNING && job?.state != JobState.QUEUED && job?.state != JobState.BLOCKED &&
+                videoBlocked != null && serverCsvComplete && serverStatus != null && serverStatus != "uploading"
+            ) {
+                return UploadChip("Video not uploaded: $videoBlocked", Tone.SLOW, canUpload = hasCsv)
+            }
             when (job?.state) {
                 JobState.RUNNING -> {
                     val pct = if (job.total > 0) (job.sent * 100 / job.total).toInt() else 0
@@ -30,7 +41,7 @@ data class UploadChip(val label: String, val tone: Tone, val progress: Float? = 
                 }
                 JobState.QUEUED, JobState.BLOCKED ->
                     return UploadChip(if (job.wifiOnly) "Waiting for Wi-Fi" else "Waiting for network", Tone.MUTED, canUpload = false, canCancel = true)
-                JobState.FAILED -> if (!serverCsvComplete || (wantVideo && !serverVideoComplete)) {
+                JobState.FAILED -> if (!serverCsvComplete || needVideo) {
                     // Say why it stopped, even when the CSV is already on the server (a stalled video).
                     val why = job.error?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""
                     return UploadChip((if (serverCsvComplete) "Upload stopped" else "Failed") + why, Tone.CRIT, canUpload = hasCsv)
@@ -38,7 +49,7 @@ data class UploadChip(val label: String, val tone: Tone, val progress: Float? = 
                 else -> Unit
             }
             if (serverStatus == null) return UploadChip("On phone", Tone.MUTED, canUpload = hasCsv)
-            if (serverStatus == "uploading" || !serverCsvComplete || (wantVideo && !serverVideoComplete && serverVideoStatus != "ready")) {
+            if (serverStatus == "uploading" || !serverCsvComplete || (needVideo && serverVideoStatus != "ready")) {
                 return UploadChip("Partly uploaded", Tone.SLOW, canUpload = hasCsv)
             }
             return when (serverVideoStatus) {

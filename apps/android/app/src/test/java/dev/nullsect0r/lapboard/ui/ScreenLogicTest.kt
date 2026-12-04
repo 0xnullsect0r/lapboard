@@ -64,10 +64,11 @@ class ScreenLogicTest {
 
     @Test fun pairingInput() {
         assertEquals("ABCD2345", PairCode.clean("abcd-2345xyz"))
-        assertEquals("https://lapboard.example", PairCode.normalizeServer("lapboard.example/"))
-        assertEquals("http://10.0.2.2:3000", PairCode.normalizeServer("http://10.0.2.2:3000"))
-        assertEquals("Enter the website's address.", PairCode.serverError("https://"))
-        assertNull(PairCode.serverError("https://lapboard.example"))
+        assertEquals("https://lapboard.nullsect0r.dev/signup", PairCode.signupUrl("https://lapboard.nullsect0r.dev"))
+        val unverified = dev.nullsect0r.lapboard.ApiError(403, "Email not verified", "Email not verified", "email_unverified")
+        assertEquals("Verify your email first (check your inbox), then try again", PairCode.error(unverified, "lapboard.nullsect0r.dev"))
+        assertEquals(true, PairCode.error(dev.nullsect0r.lapboard.ApiError(410, "expired"), "h").startsWith("That code didn't work"))
+        assertEquals("Couldn't reach h: timeout.", PairCode.error(java.io.IOException("timeout"), "h"))
     }
 
     @Test fun summaryTitles() {

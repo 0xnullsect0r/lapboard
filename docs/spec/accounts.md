@@ -151,6 +151,52 @@ user's quota.
 - Sessions tab: server sessions are the user's own (already scoped by token). Shows "original
   video removed (kept on phone)" state.
 
+### As built: phone (2026-12-04)
+
+Pure rules in `:core` `account.kt` (`ServerAddress`, `VersionTaps`, `UploadRules`, `SyncRules`,
+`ServerErrors`, `ShareKind` / `ShareRequest` / `Shares`), tested in `AccountTest`; app side in
+`AccountsAppTest`.
+
+- **Server lock.** `BuildConfig.DEFAULT_SERVER = "https://lapboard.nullsect0r.dev"`. The `server`
+  pref now holds a custom server only (empty = default); `Prefs.server` is the effective one, and
+  `paired` = token present. Installs paired before the lock keep their stored server (same host as
+  the default = not custom; a different one = custom, and the advanced row shows so it can be
+  reset). Settings → About → Version tapped 7 times (≤ 2 s apart) unlocks "Server address
+  (advanced)": a dialog, blank = default; changing the server in use unpairs. A pairing link's
+  `server=` is followed only when it's the server in use or custom servers are unlocked.
+- **Pair screen.** No server field. Text points to <host> → Phones; "No account? Create one free"
+  opens `<server>/signup`. 403 with `code: "email_unverified"` (or an `error` mentioning
+  verifying) on pair, upload or live shows "Verify your email first (check your inbox), then try
+  again" (pair error, failed-upload chip, a note above "Share live" on the recording screen).
+- **507.** Upload start answering 507 while a video is declared: the video is marked "storage full"
+  for that session (the server's `error` text kept per session id), the start is repeated with the
+  CSV only, and the upload finishes. A 507 on a video chunk does the same (CSV is always sent
+  first). A 507 without a video is retried (server disk). The session's chip reads "Video not
+  uploaded: <server text>"; auto-upload and TrackAddict auto-sync don't retry it; tapping Upload
+  tries the video once more.
+- **Retention.** A session counts as complete when the server says `videoRemoved: true`
+  (`video_removed` accepted) or `files.video` carries `deleted: true` / `deleted_at`, whatever the
+  render status. The video is then never re-sent (also not by "Change track" re-uploads). The
+  Sessions row shows "Original video removed on the server after 4 days — kept on this phone"
+  when the phone still has the file. Room DB v2 adds `sessions.serverVideoRemoved` (migration, so
+  unsynced phone tracks survive).
+- **Share.** Share icon on the session review header (local and server sessions), a share icon on
+  each timed lap row, and "Share live" on the recording screen while livestreaming (kinds: this
+  drive = `live`, always = `live_always`). Sheet: include video, hide start and end (default on
+  for `track` / `live_always`), expiry never / 24 h / 7 d / 30 d, then the link with Copy, Android
+  share and a QR code (zxing core). Session/lap links need the session on the server ("Upload
+  first" otherwise).
+
+**Contract the phone assumes (web side to match):**
+
+| Call | Phone sends / expects |
+|---|---|
+| `GET /api/device/sessions` | per session `videoRemoved: true` once retention deleted the raw video, and `files.video` left out (or present with `deleted: true` / `deleted_at`). Ids are client ids. |
+| Any device call, unverified account | `403 {"error": "…verify…", "code": "email_unverified"}` |
+| `POST /api/device/uploads` | `507 {"error": "<plain sentence for the user>", "quota": …}` when a declared video won't fit; the same body without the video must then succeed. Telemetry never 507 for quota. |
+| `PUT /api/device/uploads/:s/video` | may answer `507 {"error": …}`; the phone stops sending that video and calls `/complete`, which must accept the session with the video partial (mark it dropped). |
+| `POST /api/device/shares` | body `{"kind": "session"\|"lap"\|"live"\|"live_always"\|"track", "target": "<client session id>" \| "<client session id>:<lap no>" \| "<live id = client session id>" \| "" \| "<track id>", "options": {"video": bool, "hideEnds": bool}, "expiresDays": null\|1\|7\|30}` → `200 {"url": "https://…/s/<token>" (absolute, or a path the phone prefixes with the server), "id": …}`. `404` with a JSON `error` = target not found; `404` without JSON (no route) = "Sharing needs a newer server". |
+
 ## Sharing (owner request 2026-12-04)
 
 Read-only public links, no login needed, made from a **Share** button wherever the thing is shown.
