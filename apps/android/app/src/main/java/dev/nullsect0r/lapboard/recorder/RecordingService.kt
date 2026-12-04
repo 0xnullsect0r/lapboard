@@ -98,7 +98,7 @@ class RecordingService : Service() {
             PendingIntent.getActivity(this, 2, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_lapboard)
             .setContentTitle("Recording")
             .setContentText(text)
             .setWhen(startedAt)

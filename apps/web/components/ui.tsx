@@ -208,15 +208,14 @@ export function Icon({ name, size = 18, className = "" }: { name: keyof typeof P
 }
 
 /** The mark: a 3×3 finish flag with the centre square in the signal colour. */
+/** The mark (same as the favicon and the app icon): three slanted timing bars on a dark tile. */
 export function Logo({ size = 22 }: { size?: number }) {
-  const cells = [0, 2, 6, 8];
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-      {cells.map((i) => (
-        <rect key={i} x={(i % 3) * 8} y={Math.floor(i / 3) * 8} width={8} height={8} fill="var(--fg)" />
-      ))}
-      <rect x={8} y={8} width={8} height={8} fill="var(--accent)" />
-      <rect x={0.5} y={0.5} width={23} height={23} fill="none" stroke="var(--fg)" strokeOpacity={0.35} />
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
+      <rect width="32" height="32" rx="7" fill="#080b0f" />
+      <path d="M9 6h6l-4.5 20H4.5z" fill="#21d4ed" />
+      <path d="M18 6h6l-4.5 20h-6z" fill="#e6eef5" />
+      <path d="M27 17h2.5l-2 9H25z" fill="#b56cff" />
     </svg>
   );
 }

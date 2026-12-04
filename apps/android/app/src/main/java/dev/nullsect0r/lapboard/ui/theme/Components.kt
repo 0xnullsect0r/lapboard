@@ -112,15 +112,22 @@ fun Tone.sectorWord(): String = when (this) {
 
 /* ---------------------------------------------------------------- brand */
 
-/** The mark: a 3×3 finish flag with the centre square in the signal colour. */
+/** The mark (same as the launcher icon and the website favicon): three slanted timing bars on a dark tile. */
 @Composable
 fun Logo(size: Dp = 22.dp, modifier: Modifier = Modifier) {
-    val c = Lb.c
     Canvas(modifier.size(size)) {
-        val cell = this.size.width / 3
-        listOf(0, 2, 6, 8).forEach { i -> drawRect(c.fg, Offset((i % 3) * cell, (i / 3) * cell), Size(cell, cell)) }
-        drawRect(c.accent, Offset(cell, cell), Size(cell, cell))
-        drawRect(c.fg.copy(alpha = 0.35f), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+        val k = this.size.width / 32f
+        drawRoundRect(Color(0xFF080B0F), cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f * k))
+        fun bar(c: Long, vararg xy: Float) {
+            val p = androidx.compose.ui.graphics.Path()
+            p.moveTo(xy[0] * k, xy[1] * k)
+            for (i in 2 until xy.size step 2) p.lineTo(xy[i] * k, xy[i + 1] * k)
+            p.close()
+            drawPath(p, Color(c))
+        }
+        bar(0xFF21D4ED, 9f, 6f, 15f, 6f, 10.5f, 26f, 4.5f, 26f)
+        bar(0xFFE6EEF5, 18f, 6f, 24f, 6f, 19.5f, 26f, 13.5f, 26f)
+        bar(0xFFB56CFF, 27f, 17f, 29.5f, 17f, 27.5f, 26f, 25f, 26f)
     }
 }
 

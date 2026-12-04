@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "Lapboard",
   description: "Lap times, sectors and overlay videos from TrackAddict sessions",
   robots: { index: false, follow: false },
-  icons: { icon: "/icon.svg" },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/favicon.ico", sizes: "48x48" }], apple: "/apple-touch-icon.png" },
   manifest: "/manifest.webmanifest",
 };
 

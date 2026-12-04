@@ -19,7 +19,10 @@ import { SESSION_COOKIE, verifySession } from "@/lib/jwt";
  * Every response also gets a per-request nonce CSP.
  */
 const OPEN_PREFIXES = ["/api/auth/", "/api/device/", "/api/worker/"];
-const OPEN_EXACT = new Set(["/api/health", "/manifest.webmanifest", "/icon.svg", "/favicon.svg"]);
+const OPEN_EXACT = new Set([
+  "/api/health", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
+  "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png",
+]);
 const SHARE_PATHS = [/^\/live\/[^/]+$/, /^\/api\/live\/[^/]+\/stream$/];
 
 /** A share-link view: checked by the page / stream route itself. */

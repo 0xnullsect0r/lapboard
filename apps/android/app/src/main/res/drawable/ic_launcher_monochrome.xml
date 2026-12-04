@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon version of the mark (Android 13+ tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M36.4,32.0 L49.6,32.0 L39.7,76.0 L26.5,76.0zM56.2,32.0 L69.4,32.0 L59.5,76.0 L46.3,76.0zM76.0,56.2 L81.5,56.2 L77.1,76.0 L71.6,76.0z" />
+</vector>
