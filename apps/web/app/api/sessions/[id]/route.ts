@@ -42,7 +42,7 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!body.success) return NextResponse.json({ error: "unknown action" }, { status: 400 });
   switch (body.data.action) {
     case "render":
-      if (!fileSize(rawPath(id, "video"))) return NextResponse.json({ error: "The original video is no longer on the server. Upload it again to re-render." }, { status: 409 });
+      if (!fileSize(rawPath(id, "video"))) return NextResponse.json({ error: "The original video is no longer on the server. Upload it again from the phone to re-render." }, { status: 409 });
       enqueue("render", id);
       run("UPDATE sessions SET video_status = 'queued', updated_at = ? WHERE id = ? AND user_id = ?", now(), id, u.id);
       break;
@@ -51,7 +51,7 @@ export async function POST(req: Request, ctx: Ctx) {
       run("UPDATE sessions SET status = 'analyzing', updated_at = ? WHERE id = ? AND user_id = ?", now(), id, u.id);
       break;
     case "drop-raw":
-      dropRawVideo(id);
+      dropRawVideo(id, "user");
       break;
     case "delete":
       if (!deleteSession(u.id, id)) return notFound();

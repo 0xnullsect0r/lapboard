@@ -10,6 +10,7 @@ import { liveUploaded } from "@/lib/live";
 import { getTrackFull, proximityTrack } from "@/lib/tracks";
 import { serverIdFor, sessionOwner } from "@/lib/ids";
 import { clearSamples, recordSample } from "@/lib/upload-status";
+import { dropVideo, recomputeForSession, recomputeUsage, type DropReason } from "@/lib/quota";
 
 /* ---------------------------------------------------------------- uploads */
 
@@ -77,12 +78,13 @@ export function startUpload(uid: number, body: z.infer<typeof StartBody>, source
       if (row && row.size === f.size) {
         const received = Math.min(onDisk, f.size);
         // A resume counts as contact: the phone is back, its next chunk is on the way.
-        run("UPDATE files SET received = ?, name = ?, updated_at = ? WHERE session_id = ? AND kind = ?", received, f.name, t, id, kind);
+        // A deliberate re-send of a video the server dropped brings it back.
+        run("UPDATE files SET received = ?, name = ?, updated_at = ?, deleted_at = NULL, drop_reason = NULL WHERE session_id = ? AND kind = ?", received, f.name, t, id, kind);
         files.push({ kind, name: f.name, size: f.size, received });
         clearSamples(id, kind);
       } else {
         run(
-          "INSERT INTO files (session_id, kind, name, size, received, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?) ON CONFLICT(session_id, kind) DO UPDATE SET name = excluded.name, size = excluded.size, received = 0, updated_at = excluded.updated_at",
+          "INSERT INTO files (session_id, kind, name, size, received, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?) ON CONFLICT(session_id, kind) DO UPDATE SET name = excluded.name, size = excluded.size, received = 0, updated_at = excluded.updated_at, deleted_at = NULL, drop_reason = NULL",
           id,
           kind,
           f.name,
@@ -116,15 +118,22 @@ export function fileRow(id: string, kind: string) {
 export function setReceived(id: string, kind: string, received: number) {
   run("UPDATE files SET received = ?, updated_at = ? WHERE session_id = ? AND kind = ?", received, now(), id, kind);
   recordSample(id, kind, received);
+  recomputeForSession(id);
 }
 
 /** All files in: queue the analysis (which queues the render when there's a video). */
-export function completeUpload(id: string): { ok: true } | { ok: false; error: string } {
-  const files = all<FileRow>("SELECT kind, name, size, received FROM files WHERE session_id = ? AND kind != 'render'", id);
+export function completeUpload(id: string): { ok: true; videoDropped: boolean } | { ok: false; error: string } {
+  const files = all<FileRow & { deleted_at: number | null }>("SELECT kind, name, size, received, deleted_at FROM files WHERE session_id = ? AND kind != 'render'", id);
   if (!files.length) return { ok: false, error: "No such upload." };
-  const missing = files.filter((f) => f.received < f.size || fileSize(rawPath(id, f.kind)) < f.size);
+  const short = (f: FileRow) => f.received < f.size || fileSize(rawPath(id, f.kind)) < f.size;
+  // A video the phone stopped sending (507: storage full) or one the server already let go of
+  // doesn't hold the session back: it's marked dropped and the telemetry goes ahead.
+  const live = files.filter((f) => f.deleted_at == null);
+  const missing = live.filter((f) => f.kind !== "video" && short(f));
   if (missing.length) return { ok: false, error: `Still missing: ${missing.map((f) => f.name).join(", ")}` };
-  const hasVideo = files.some((f) => f.kind === "video");
+  const partial = live.find((f) => f.kind === "video" && short(f));
+  if (partial) dropVideo(id, "partial");
+  const hasVideo = live.some((f) => f.kind === "video" && !short(f));
   run(
     "UPDATE sessions SET status = 'analyzing', status_note = '', video_status = CASE WHEN ? THEN 'waiting' ELSE 'none' END, updated_at = ? WHERE id = ?",
     hasVideo ? 1 : 0,
@@ -134,7 +143,7 @@ export function completeUpload(id: string): { ok: true } | { ok: false; error: s
   enqueue("analyze", id);
   clearSamples(id);
   liveUploaded(id);
-  return { ok: true };
+  return { ok: true, videoDropped: !!partial };
 }
 
 /* ---------------------------------------------------------------- analysis results (from the worker) */
@@ -300,7 +309,7 @@ export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { r
       return { render: "none" as const, requeued: true };
     }
 
-    const hasVideo = !!one("SELECT 1 FROM files WHERE session_id = ? AND kind = 'video' AND received = size AND size > 0", id);
+    const hasVideo = !!one("SELECT 1 FROM files WHERE session_id = ? AND kind = 'video' AND received = size AND size > 0 AND deleted_at IS NULL", id);
     if (!hasVideo) {
       run("UPDATE sessions SET video_status = CASE WHEN video_status = 'ready' THEN 'ready' ELSE 'none' END WHERE id = ?", id);
       return { render: "none" as const };
@@ -395,21 +404,24 @@ export function renderDone(id: string) {
   const size = fileSize(renderPath(id));
   tx(() => {
     run(
-      "INSERT INTO files (session_id, kind, name, size, received, created_at) VALUES (?, 'render', 'overlay.mp4', ?, ?, ?) ON CONFLICT(session_id, kind) DO UPDATE SET size = excluded.size, received = excluded.received",
+      "INSERT INTO files (session_id, kind, name, size, received, created_at, updated_at) VALUES (?, 'render', 'overlay.mp4', ?, ?, ?, ?) ON CONFLICT(session_id, kind) DO UPDATE SET size = excluded.size, received = excluded.received, updated_at = excluded.updated_at, deleted_at = NULL",
       id,
       size,
       size,
       now(),
+      now(),
     );
     run("UPDATE sessions SET video_status = 'ready', updated_at = ? WHERE id = ?", now(), id);
   });
-  if (!s.keepRawVideo) dropRawVideo(id);
+  // The render's time starts the 4-day retention clock (lib/quota.ts) and counts toward the quota.
+  recomputeForSession(id);
+  if (!s.keepRawVideo) dropRawVideo(id, "settings");
 }
 
 /** Frees the space of the original phone video; the overlay render stays. */
-export function dropRawVideo(id: string) {
-  removeTree(rawPath(id, "video"));
-  run("UPDATE files SET received = 0 WHERE session_id = ? AND kind = 'video'", id);
+export function dropRawVideo(id: string, reason: DropReason = "user") {
+  if (!one("SELECT 1 AS x FROM files WHERE session_id = ? AND kind = 'video'", id)) return;
+  dropVideo(id, reason);
 }
 
 /** Deletes one of the user's sessions (laps, files, jobs cascade) and its folder. False when it isn't theirs. */
@@ -417,5 +429,6 @@ export function deleteSession(uid: number, id: string): boolean {
   if (Number(run("DELETE FROM sessions WHERE id = ? AND user_id = ?", id, uid).changes) !== 1) return false;
   removeTree(sessionDir(id));
   clearSamples(id);
+  recomputeUsage(uid);
   return true;
 }

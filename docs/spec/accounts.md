@@ -460,3 +460,48 @@ No schema change (migration 7 already has everything). New deps: `@simplewebauth
   `account.exported`, `account.deleted`.
 - Tests: `test/account.test.ts` (20). Passkey ceremonies are only tested up to options/challenges
   and refusal of bad assertions; not yet tried with a real phone or security key.
+## As built: admin, storage and the device upload contract (2026-12-04)
+
+- **Migration 8** (additive): `files.deleted_at`, `files.drop_reason` (`retention` | `user` |
+  `settings` | `quota` | `disk` | `partial`), `users.storage_used` (cache), `users.storage_warned_at`
+  (90 % mail sent), indexes `files_kind`, `jobs_session`. A dropped raw file keeps its row.
+- **`lib/quota.ts`**: `computeUsage` (raw received + render size, dropped files excluded; exports
+  are streamed, so 0), `usedBytes` (cached), `recomputeUsage` (after each chunk, render done, drop,
+  session delete; queues the 90 % mail once per upward crossing, re-armed below 90 %),
+  `checkUploadStart` / `checkChunk` (507 `{error, code: "quota", quota: {usedBytes, quotaBytes}}` or
+  `{error, code: "disk"}`; disk = `statfs(DATA_DIR)` free < bytes still to come + 10 GB;
+  `setDiskProbe()` for tests), `dropVideo`, `runRetention(t)` (the test hook), `startRetention()`
+  (hourly + 30 s after start, from `instrumentation.ts`, which also starts the mail loop and
+  records request errors for admin health), `rawVideoState()` (session page text).
+- **Uploads**: `POST /api/device/uploads` (also the browser's uploader) refuses only a declared
+  video, before creating anything; a CSV-only retry succeeds. Chunk PUT may 507 (video only).
+  `/complete` accepts a session whose video is partly received: the video is dropped
+  (`drop_reason = 'partial'`, file deleted), telemetry analysed, answer has `videoDropped: true`.
+  A start that declares a video the server dropped brings it back (deliberate re-upload).
+- **Retention**: raw video deleted 4 days after the render file's time (`files.updated_at`, now set
+  by `renderDone`), else 14 days after its last chunk; a queued/running render postpones it. The
+  session page shows the spec's texts, a day-10 warning, and a disabled Re-render with the reason.
+  "Delete original video" and `keepRawVideo = false` mark `user` / `settings`.
+- **`GET /api/device/sessions`**: `videoRemoved: true` and no `files.video` for
+  `retention`/`user`/`settings` drops; a `quota`/`disk`/`partial` drop is listed as
+  `files.video: {size, received: 0, dropped: true, reason}` (the owner may retry). The `/view`
+  bundle's files carry `deleted: true`.
+- **Fair claim** (`lib/jobs.ts claim`): fewest running jobs per user, then analysis first, then
+  oldest. Worker unchanged.
+- **Admin** (`lib/admin.ts`, `pageAdmin()` / `requireAdmin()` everywhere): `/admin` (users, search),
+  `/admin/users/:id` (quota, disable/enable = epoch bump + `revokeAllDevices`, delete with the
+  email typed, resend verification, mark verified, reset 2FA; can't disable/delete yourself or the
+  last admin), `/admin/health`, `/admin/audit` (action prefix, user id/email, 50 per page). APIs:
+  `GET /api/admin/users`, `GET|PATCH|POST|DELETE /api/admin/users/:id`, `GET /api/admin/health`,
+  `GET /api/admin/audit`. Audit actions `admin.quota`, `admin.disable`, `admin.enable`,
+  `admin.delete_user` (detail = email SHA-256 only), `admin.resend_verification`,
+  `admin.mark_verified`, `admin.reset_2fa`, `admin.view_as`.
+- **View as**: `/admin/users/:id/view` (sessions), `…/view/sessions/:sid`, `…/view/tracks`,
+  `…/view/tracks/:tid`: purpose-built read-only pages (no forms or buttons) over the same lib
+  data, with a banner; each render writes `admin.view_as`. The overlay plays through
+  `GET /api/admin/users/:id/sessions/:sid/file/render` (overlay only). The normal write APIs stay
+  scoped to the admin's own uid, so the user's ids are 404 there.
+- Health "active users per day" is approximate (logins in the audit log, `last_seen`, phone
+  contact, uploads); "recent server errors" is an in-memory list since the last restart plus
+  failed jobs in 24 h.
+- Tests: `test/storage.test.ts`, `test/admin.test.ts`, admin routes added to `test/idor.test.ts`.

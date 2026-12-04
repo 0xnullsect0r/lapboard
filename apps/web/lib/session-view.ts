@@ -62,7 +62,7 @@ export function sessionPageData(uid: number, id: string) {
   const splits = layout ? (JSON.parse(layout.splits) as [number, number][]) : [];
   const timed = laps.filter((l) => l.num >= 1 && l.time_s != null);
   const pb = x.layout_id ? leaderboard(uid, x.layout_id, 1)[0] : undefined;
-  const hasRaw = files.some((f) => f.kind === "video" && f.received === f.size && f.size > 0);
+  const hasRaw = files.some((f) => f.kind === "video" && f.deleted_at == null && f.received === f.size && f.size > 0);
   const series = trace && timedMode ? lapSeries(trace, laps) : [];
 
   // Personal-best lap from another session, as the default comparison reference.
@@ -241,7 +241,7 @@ export function deviceSessionView(uid: number, id: string) {
         ? { runs: p.dragRuns, best: p.bestDrag?.run ?? null, series: p.trace && p.dragRuns.length ? dragSeries(p.trace, p.dragRuns).map((q) => ({ run: q.run, d: q.d, v: q.v.map((v) => r(v * k, 2)) })) : [] }
         : null,
     trail: p.mode === "trail" ? { summary: p.trail, elevation: p.elevation ? { d: p.elevation.d, altFt: p.elevation.alt } : null } : null,
-    files: p.files.map((f) => ({ ...f, complete: f.received === f.size && f.size > 0, url: deviceFileUrl(me, f.kind) })),
+    files: p.files.map(({ deleted_at, drop_reason: _r, ...f }) => ({ ...f, complete: deleted_at == null && f.received === f.size && f.size > 0, ...(deleted_at != null ? { deleted: true } : {}), url: deviceFileUrl(me, f.kind) })),
     video: {
       status: x.video_status,
       url: renderReady ? deviceFileUrl(me, "render") : null,

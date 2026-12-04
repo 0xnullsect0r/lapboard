@@ -196,6 +196,18 @@ export const MIGRATIONS: Migration[] = [
   // 7: accounts (docs/spec/accounts.md). Users, their own settings, 2FA and passkey
   // tables, mail outbox, audit log, share links; user_id on everything a user owns.
   (d) => accountsMigration(d),
+  // 8: storage (docs/spec/accounts.md, "Storage, quota and retention"). A raw file the
+  // server let go of keeps its row: deleted_at says when, drop_reason why ('retention',
+  // 'user', 'settings', 'quota', 'disk', 'partial'). users.storage_used caches lib/quota's
+  // sum (null = recompute); storage_warned_at is set while the 90 % mail has gone out.
+  `
+  ALTER TABLE files ADD COLUMN deleted_at INTEGER;
+  ALTER TABLE files ADD COLUMN drop_reason TEXT;
+  ALTER TABLE users ADD COLUMN storage_used INTEGER;
+  ALTER TABLE users ADD COLUMN storage_warned_at INTEGER;
+  CREATE INDEX files_kind ON files(kind, deleted_at);
+  CREATE INDEX jobs_session ON jobs(session_id, kind, status);
+  `,
 ];
 
 /** Migration 7. Every existing row becomes user 1's; user 1 is the old single account. */

@@ -19,7 +19,20 @@ const MSG: Record<string, string> = {
 };
 
 /** The overlay video once rendered; until then, live render status. */
-export function VideoPanel({ id, initial, hasRaw, videoUploading = false }: { id: string; initial: Status; hasRaw: boolean; videoUploading?: boolean }) {
+/** `rawGone`: why re-rendering isn't possible (the original video was removed), shown on a disabled button. */
+export function VideoPanel({
+  id,
+  initial,
+  hasRaw,
+  videoUploading = false,
+  rawGone = null,
+}: {
+  id: string;
+  initial: Status;
+  hasRaw: boolean;
+  videoUploading?: boolean;
+  rawGone?: string | null;
+}) {
   const [st, setSt] = useState<Status>(initial);
   const busy = st.status === "analyzing" || st.video_status === "queued" || st.video_status === "rendering";
   useEffect(() => {
@@ -48,7 +61,17 @@ export function VideoPanel({ id, initial, hasRaw, videoUploading = false }: { id
               Re-render
             </ActionButton>
           )}
+          {!hasRaw && rawGone && (
+            <button type="button" disabled aria-describedby={`rawgone-${id}`} title={rawGone} className={`${btnGhost} cursor-not-allowed opacity-50`}>
+              Re-render
+            </button>
+          )}
         </div>
+        {!hasRaw && rawGone && (
+          <p id={`rawgone-${id}`} className="text-xs text-muted">
+            {rawGone}
+          </p>
+        )}
       </div>
     );
   }

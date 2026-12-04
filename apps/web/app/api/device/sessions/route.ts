@@ -4,6 +4,7 @@ import { searchSessions } from "@/lib/data";
 import { theoreticalOf } from "@/lib/sectors";
 import { mpsOf } from "@/lib/session-view";
 import { requireDevice } from "@/lib/tokens";
+import { REMOVED_REASONS } from "@/lib/quota";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,12 @@ export const runtime = "nodejs";
  * as uploaded / rendered) plus the list fields the website's Sessions page shows. Optional query,
  * the same as /sessions: `track`, `q` (title or notes), `sort` (newest | fastest), `n` (default 500).
  * The device's user's sessions only; `id` is the client id (the phone's name for it).
+ *
+ * Retention (docs/spec/accounts.md): once the server deleted a session's complete raw video
+ * (after its render, or by the owner) the session carries `videoRemoved: true` and
+ * `files.video` is left out, so the phone counts it as synced and never re-sends the video.
+ * A video that never fully arrived (507 storage full, upload cut short) is listed as
+ * `files.video: {size, received: 0, dropped: true, reason}` instead: the owner may retry it.
  */
 export function GET(req: Request) {
   const d = requireDevice(req);
@@ -25,16 +32,21 @@ export function GET(req: Request) {
   const { rows, total } = searchSessions(uid, { trackId, q, sort, limit });
 
   const ids = new Set(rows.map((r) => r.id));
-  const files = all<{ session_id: string; kind: string; size: number; received: number }>(
-    "SELECT f.session_id, f.kind, f.size, f.received FROM files f JOIN sessions s ON s.id = f.session_id WHERE s.user_id = ?",
+  const files = all<{ session_id: string; kind: string; size: number; received: number; deleted_at: number | null; drop_reason: string | null }>(
+    "SELECT f.session_id, f.kind, f.size, f.received, f.deleted_at, f.drop_reason FROM files f JOIN sessions s ON s.id = f.session_id WHERE s.user_id = ?",
     uid,
   );
-  const byId = new Map<string, Record<string, { size: number; received: number }>>();
+  const byId = new Map<string, Record<string, { size: number; received: number; dropped?: true; reason?: string }>>();
+  const removed = new Set<string>();
   for (const f of files) {
     if (!ids.has(f.session_id)) continue;
     const m = byId.get(f.session_id) ?? {};
-    m[f.kind] = { size: f.size, received: f.received };
     byId.set(f.session_id, m);
+    if (f.deleted_at != null && REMOVED_REASONS.has(f.drop_reason ?? "")) {
+      removed.add(f.session_id);
+      continue;
+    }
+    m[f.kind] = f.deleted_at != null ? { size: f.size, received: 0, dropped: true, reason: f.drop_reason ?? "dropped" } : { size: f.size, received: f.received };
   }
   // Theoretical best per session (its own best sectors summed), the same rule as the session view.
   const sectorRows = all<{ session_id: string; lap: number; sector: number; time_s: number; complete: number }>(
@@ -73,6 +85,7 @@ export function GET(req: Request) {
       vmax_mps: r.vmax == null ? null : +(r.vmax * mpsOf(r.unit)).toFixed(2),
       theoretical_s: r.layout_id != null && (r.mode === "circuit" || r.mode === "segment") ? theoreticalOf(sectorsBy.get(r.id) ?? [], layouts.get(r.layout_id) ?? 0) : null,
       files: byId.get(r.id) ?? {},
+      ...(removed.has(r.id) ? { videoRemoved: true } : {}),
     })),
   });
 }

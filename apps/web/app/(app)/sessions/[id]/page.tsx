@@ -15,7 +15,7 @@ import { UploadPanel } from "@/components/UploadStatus";
 import { VideoPanel } from "@/components/VideoPanel";
 import { guessWidget } from "@/lib/channels";
 import { listCars, listTracks } from "@/lib/data";
-import { fmtBytes, fmtDateTime, fmtDeg, fmtDistance, fmtDuration, fmtHeight, fmtSpeed } from "@/lib/format";
+import { fmtBytes, fmtDate, fmtDateTime, fmtDeg, fmtDistance, fmtDuration, fmtHeight, fmtSpeed } from "@/lib/format";
 import { dragSeries } from "@/lib/geo";
 import { MODE_LABEL } from "@/lib/modes";
 import { channelConfigs } from "@/lib/ingest";
@@ -24,6 +24,7 @@ import { sessionPageData } from "@/lib/session-view";
 import { fmtDelta, fmtLap } from "@/lib/sectors";
 import { pageUser } from "@/lib/session";
 import { uploadsBody } from "@/lib/upload-status";
+import { rawVideoState } from "@/lib/quota";
 import { SessionMeta } from "./SessionMeta";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -38,7 +39,9 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const cfg = channelConfigs(uid);
   const pending = extra.filter((e) => !(e.col in cfg));
   const uploads = x.status === "uploading" ? uploadsBody(uid, id) : null;
-  const videoUploading = x.status === "uploading" && files.some((f) => f.kind === "video" && f.received < f.size);
+  const videoUploading = x.status === "uploading" && files.some((f) => f.kind === "video" && f.deleted_at == null && f.received < f.size);
+  // Retention (docs/spec/accounts.md): when the original video goes, or why it's gone.
+  const raw = rawVideoState(uid, id, undefined, (e) => fmtDate(e, s.timezone));
 
   return (
     <>
@@ -79,8 +82,18 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         </div>
       )}
 
+      {raw?.note && (
+        <p
+          role={raw.tone === "warn" ? "alert" : undefined}
+          data-testid="raw-video-note"
+          className={`mb-6 max-w-3xl rounded-md border bg-panel px-4 py-3 text-sm ${raw.tone === "warn" ? "border-crit/50 text-fg" : "border-line text-muted"}`}
+        >
+          {raw.note}
+        </p>
+      )}
+
       <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <VideoPanel id={id} hasRaw={hasRaw} videoUploading={videoUploading} initial={{ status: x.status, video_status: x.video_status, jobs: jobs.map((j) => ({ kind: j.kind, status: j.status, progress: j.progress, error: j.error, worker: j.worker })) }} />
+        <VideoPanel id={id} hasRaw={hasRaw} rawGone={raw?.removed ? raw.noRender : null} videoUploading={videoUploading} initial={{ status: x.status, video_status: x.video_status, jobs: jobs.map((j) => ({ kind: j.kind, status: j.status, progress: j.progress, error: j.error, worker: j.worker })) }} />
         <div className="grid content-start gap-8">
           {timedMode ? (
             <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5">
@@ -264,7 +277,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                     <span>{f.name}</span>
                   </td>
                   <td className="num whitespace-nowrap text-muted">
-                    {f.received < f.size ? (f.received === 0 && f.kind === "video" ? "Removed" : `${Math.round((f.received / f.size) * 100)}% uploaded`) : fmtBytes(f.size)}
+                    {f.deleted_at != null ? "Removed" : f.received < f.size ? (f.received === 0 && f.kind === "video" ? "Removed" : `${Math.round((f.received / f.size) * 100)}% uploaded`) : fmtBytes(f.size)}
                   </td>
                   <td className="num">
                     {f.received === f.size && f.size > 0 && (
