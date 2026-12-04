@@ -123,6 +123,16 @@ def do_render(c, tmp, hb):
     vpath = fetch(video, tmp)
     cpath = fetch(csv, tmp)
 
+    # Lapboard < 0.11 tagged its landscape videos as portrait; clear that before rendering (in place,
+    # so downloads and the app's player get the fixed file too). See mp4fix.py.
+    from .mp4fix import clear_rotation, is_lapboard_csv
+    if is_lapboard_csv(cpath):
+        try:
+            if clear_rotation(vpath):
+                log(f"cleared a wrong portrait rotation tag on {os.path.basename(vpath)}")
+        except OSError as e:
+            log(f"couldn't clear the rotation tag: {e}")
+
     # Personal-best history and extra-channel choices, in the files overlay.py reads.
     from . import overlay
 

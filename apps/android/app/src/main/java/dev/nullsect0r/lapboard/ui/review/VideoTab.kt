@@ -87,6 +87,17 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
             )
             return@Column
         }
+        // Lapboard < 0.11 tagged its landscape videos as portrait: clear that first (in place, instant).
+        val fixed by androidx.compose.runtime.produceState(false, video) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val csv = s.csvName?.let { File(s.dir, it) }
+                    if (csv != null && dev.nullsect0r.lapboard.core.Mp4Rotation.isLapboardCsv(csv)) dev.nullsect0r.lapboard.core.Mp4Rotation.clearRotation(video)
+                }
+            }
+            value = true
+        }
+        if (!fixed) return@Column
         val player = remember(video) {
             ExoPlayer.Builder(ctx).build().apply {
                 setMediaItem(MediaItem.fromUri(Uri.fromFile(video)))

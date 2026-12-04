@@ -4,6 +4,9 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.view.Display
+import android.view.Surface
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -134,6 +137,10 @@ internal class VideoCamera(private val context: Context, private val listener: L
         if (config.stabilization && CxRecorder.getVideoCapabilities(info).isStabilizationSupported) {
             b.setVideoStabilizationEnabled(true)
         }
+        // The camera runs in the service, which has no display: without this CameraX assumes the
+        // phone's natural (portrait) rotation and tags every file as portrait, so players show the
+        // landscape video sideways. The app records in landscape only.
+        b.setTargetRotation(landscapeRotation())
         val vc = b.build()
         p.unbindAll()
         p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, vc)
@@ -161,12 +168,19 @@ internal class VideoCamera(private val context: Context, private val listener: L
         if (r != null) r.stop() else if (capture != null) { release(); listener.onVideoStopped(reason) }
     } }
 
+    /** The display's rotation now, or landscape (ROTATION_90) if the display reads as portrait. */
+    private fun landscapeRotation(): Int {
+        val r = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation
+        return if (r == Surface.ROTATION_90 || r == Surface.ROTATION_270) r else Surface.ROTATION_90
+    }
+
     @SuppressLint("MissingPermission")
     private fun startPart() {
         val vc = capture ?: return
         val c = cfg ?: return
         part++
         sawFrame = false
+        vc.targetRotation = landscapeRotation()   // the phone may have been turned the other way round
         val file = nextFile!!(part)
         val opts = FileOutputOptions.Builder(file).setFileSizeLimit(SPLIT_BYTES).build()
         var pending = vc.output.prepareRecording(context, opts)
