@@ -216,3 +216,153 @@ through the device API: `POST /api/device/shares`).
   the owner's browser when they ask; a custom-domain address needs DNS on the domain).
 - Terms and privacy wording (drafts provided; GPS traces are personal data).
 - Disk: 50 GB × users outgrows the 128 GB Web disk quickly; health shows it, the owner grows it.
+
+## As built: foundation (2026-12-04)
+
+What exists after the foundation pass, for the agents building account/2FA/passkeys/reset UI,
+admin + quota + retention, sharing and the landing page on top of it.
+
+### Database (migration 7, `apps/web/lib/db.ts`)
+
+- Before migration 7 runs on an existing file, `VACUUM INTO DATA_DIR/backups/pre-accounts-<ts>.db`
+  (a consistent single-file copy, WAL included). The runner now executes every migration with
+  foreign keys off and runs `PRAGMA foreign_key_check` before COMMIT; a dangling reference to
+  `users`, `tracks` or `layouts` fails the migration (and rolls it back). Older, unrelated
+  violations are ignored rather than blocking start-up.
+- Tables as in "Data model", plus: `users.totp_last_step` (TOTP replay guard),
+  `email_tokens.created_at`, `outbox.failed_at` (set when it gives up after 24 h).
+- User 1 is seeded from `app_user` (admin, verified, same argon2 hash and epoch, so the owner signs
+  in with the existing email/password). **Deviation:** if `app_user.must_change = 1` (the default
+  credential was never replaced) the hash is not copied (`pass_hash = ''`), and if there is data but
+  no `app_user` row a placeholder user 1 is made; either way the site shows `/setup`, which claims
+  user 1 and its data. `needsSetup()` = no user with a usable password.
+- **Deviation:** channel display choices move to a new `user_channels (user_id, col, config)` table
+  instead of adding user_id to `channels` (its `PRIMARY KEY (col)` upsert is what the previous image
+  runs; leaving `channels` intact keeps rollback working). Same pattern as `settings` →
+  `user_settings`.
+- **Deviation:** `layouts` is rebuilt too: `layouts.key` was globally UNIQUE, which would hand one
+  user's layout to another user with the same timing points. Now `UNIQUE (track_id, key)`; ids kept.
+- `sessions.client_id` + `UNIQUE (user_id, client_id)`. On start-up the web process fills
+  `client_id = id` for user-1 rows the previous image may have written after a rollback.
+- Live share tokens are copied into `shares` (kind `live`, target = live id, sha256 hex of the
+  token). `live_sessions.share_token` keeps the plaintext of the current link so the owner's live
+  page can show it again; viewers are checked against `shares` only (`lib/live.ts shareValid`).
+  The sharing work can drop the plaintext once the share sheet exists.
+- Tested on a realistic schema-6 database built with the release's own migrations 1–6
+  (`test/fixtures/old-db.ts`: account, settings, 3 tracks incl. a definition and route, layouts,
+  car, sessions with laps/sectors/traces/files/jobs, phone, pairing code, OBD channel, live session
+  with share link): `test/migration.test.ts` checks the backup, ids, ownership, settings/channels,
+  share link, the old password and phone token still working, `foreign_key_check` clean, the
+  previous image's INSERTs still working on the migrated file, idempotence, and the
+  must_change / no-account / fresh-install cases. Not run against the live database itself.
+
+### Ids
+
+- `lib/ids.ts`: `serverIdFor(uid, clientId)` = client id for user 1, else `u<uid>-<client id>` (a
+  user-1 client id that looks like `u<n>-…` is prefixed too). Live sessions use the same rule
+  (`live.liveServerId`). `SAFE_ID` allows 140 chars. Helpers: `ownedSession(uid, raw)` (website,
+  server id), `sessionByClientId(uid, raw)` (device APIs), `clientIdOf`, `ownsTrack`, `ownsCar`,
+  `sessionOwner`.
+- Device APIs take and return client ids: `/api/device/sessions` list `id`, the `/view` bundle
+  (`session.id`, `pb.sessionId`, file URLs), `/tracks/:id/line` `sessionId`, upload start/chunk/
+  complete (`session`), live batch `liveId` and `/api/device/live/:id/media`. `complete` also
+  returns `url: /sessions/<server id>`. Website URLs and the worker API use server ids.
+
+### Auth (`lib/users.ts`, `lib/session.ts`, `lib/jwt.ts`, `lib/secret.ts`, `lib/ratelimit.ts`, `lib/mail.ts`)
+
+- JWT claims `{ sub: String(uid), uid, adm, ep }`, HS256 with the HKDF sub-key
+  `subKey("lapboard:jwt")` of `SECRET_KEY` (falls back to `JWT_SECRET`). Use
+  `subKey("lapboard:encrypt")` for TOTP secrets (context `totp:<uid>`). Old cookies (no uid) are
+  invalid: everyone signs in again once after the release.
+- `getUser()` / `requireUser()` / `requireVerifiedUser()` / `requireAdmin()` (DB role check, 404
+  otherwise) / `pageUser()` / `issueSession(res, user)`. Every request loads the user: disabled or
+  epoch-mismatched cookies are refused. `last_seen`/`last_ip` written at most once a minute.
+- `users.ts`: `createUser`, `findUserByEmail` (NOCASE), `getUserById`, `hashPassword` /
+  `checkPassword` (argon2id m=19456 t=2 p=1, 4 concurrent, dummy verify for unknown accounts),
+  `passHash`, `setPassword` (bumps epoch), `bumpEpoch` ("sign out everywhere"), `markVerified`,
+  `needsSetup`, `setupFirstAdmin`, `issueEmailToken(uid, kind, newEmail?)` (replaces unused older
+  ones; TTL verify 48 h / reset 1 h / email_change 48 h), `consumeEmailToken(token, kind)` (single
+  use via `UPDATE … WHERE used_at IS NULL`), `audit(action, {actor, target, detail, ip})`,
+  `recentAudit`. Audit actions so far: `auth.login`, `auth.login_failed`, `auth.signup`,
+  `auth.signup_existing`, `auth.verified`, `auth.setup`, `auth.password_changed`,
+  `auth.password_change_failed`, `device.revoked`.
+- `passwords.ts`: `passwordProblem(pw, email)`: at least 10 chars, small common list, at least 5
+  distinct characters, not containing the email's local part.
+- `ratelimit.ts`: `allowAttempt(key, max, windowMs)` (then a doubling lockout), `isLimited`,
+  `countAttempt`, `clientKey(req)` (IPv6 by /64), `resetLimits()` for tests. In place: login 8/5 min
+  per IP and per account (failures), signup 5/h/IP and 3 mails/h/address, verify resend 3/h/user,
+  pair code 10/h/user, pair redeem 10/5 min/IP, password change per user and IP, setup.
+- `mail.ts`: `queueMail({to, subject, text, html?})` (header-safe), a send loop every minute in the
+  web process (nodemailer when `SMTP_HOST` is set, else the mail and its links go to the log),
+  backoff 1 min doubling to 6 h, `failed_at` after 24 h, `outboxStats()` for admin health,
+  `publicUrl(req)` (uses `PUBLIC_URL`; set it in production so reset links can't be redirected by
+  a forged Host header), `setMailTransport()` for tests. Templates so far: `verifyMail`,
+  `signupExistsMail`. New env: `SECRET_KEY`, `PUBLIC_URL`, `SMTP_HOST/PORT/USER/PASS`, `MAIL_FROM`
+  (docker-compose.yml, .env.example); `BOOTSTRAP_PASSWORD` is gone.
+- Routes: `POST /api/auth/signup` {email, password, name?} → always `{ok, message}` (an existing
+  address gets the "someone tried" mail; same hashing time), `POST /api/auth/login` {email,
+  password} → cookie and `{ok, verified}` (401 generic; `setup: true` while setup is needed; **no
+  second factor yet**: the TOTP/passkey step hooks in here), `POST /api/auth/logout`,
+  `GET /api/auth/me` → {id, email, name, role, verified}, `POST /api/auth/change` {newPassword,
+  currentPassword} (password only; an email change is refused until the account page does it with
+  verification), `POST /api/auth/setup` (404 once anyone can sign in), `POST
+  /api/auth/verify/resend`. Pages: `/login`, `/signup`, `/verify?token=` (consumed in the server
+  component), `/setup`. `/first-run` and the default credential are gone (`/first-run` redirects to
+  `/`). Unverified users see a banner with Resend (`components/VerifyBanner.tsx`); Settings →
+  Devices disables pairing for them.
+- Proxy: public pages `/login /signup /verify /setup /forgot /reset /terms /privacy` (the last four
+  don't exist yet), `/api/auth/*`, device/worker APIs, live share views. `/admin*` and
+  `/api/admin/*` need the `adm` claim (404 for APIs, redirect for pages) **and** `requireAdmin()` in
+  the handler. The logged-out pages redirect signed-in users themselves (no loop on a stale
+  cookie). `/` still redirects logged-out visitors to `/login` (no landing page yet).
+
+### Devices and unverified accounts
+
+- `devices.user_id`, `pair_codes.user_id`. `deviceFromRequest()` returns `{…device, user_id,
+  verified}` and refuses devices of disabled users; `requireDevice(req)`,
+  `requireVerifiedDevice(req)`; `uploaderFromRequest()` returns `{uid, source}` or a response.
+  `createPairCode(uid, name)`, `redeemPairCode(code)` (`"unverified"` → 403), `listDevices(uid)`,
+  `revokeDevice(uid, id)`, `revokeAllDevices(uid)` (for disable/delete). `GET /api/device/me` adds
+  `account: {email, name, verified}`.
+- Unverified: `POST /api/devices` (pair code), `POST /api/device/pair`, every upload route (device
+  or browser) and `POST /api/device/live` / live media → 403
+  `{"error": "Please verify your email address first…", "code": "email_unverified"}`.
+
+### Scoping
+
+Every function in `lib/` that reads or writes user data takes `uid` first (data.ts, tracks.ts,
+route-store.ts, session-view.ts, session-edit.ts, lapanalysis.ts, ingest.ts start/channels/
+deleteSession, jobs.ts sessionJobs/activeJobs, live.ts, upload-status.ts, route-http.ts
+handlePut, db.ts getSettings/setSettings). Foreign or missing ids are 404 everywhere (including
+another user's live session for a signed-in viewer); patching a session with another user's car or
+track is 400 "No such car/track"; settings refuse another user's default car/track. Worker routes
+have no user: `claimTrack`, `storeAnalysis`, `renderDone` and the claim use the session's owner
+(`sessionOwner(id)`) for tracks, layouts, settings, channels and sector history. `GET /api/export`
+dumps only the user's rows. Live: `liveAccess(uid, id, token)` → "owner" | "share" | null;
+`listLive(uid)`, `anyActive(uid)`, `createShare/revokeShare/currentShare(uid, id)`.
+
+### Tests
+
+`test/idor.test.ts` (17): real route handlers and the real `lib/session` with signed cookies;
+user B (cookie and device token) against user A's sessions (status, edit, actions, files incl.
+Range and download), tracks (read/edit/layout labels/delete/reference/suggest/retime), routes
+(get/put/delete/from-session/side roads), cars, settings and channels, jobs/live/uploads/devices/
+export lists, live stream/media/share, device sessions/view/files/edit/delete, device tracks/
+line/route, upload resume/chunk/complete and track ids, device live and media namespaces, and the
+lib functions behind the server pages; the worker claim uses the owner's settings; unverified
+403s. B also owns a session with the **same client id** as A's, which must stay separate.
+`test/auth.test.ts` (8): sign-up without enumeration + mails, verify link single use, login generic
+errors + per-account limit + audit, epoch/disable, pre-accounts cookies, `/setup` once, proxy
+public/admin rules, outbox backoff/give-up/header safety. `test/migration.test.ts` (8). Existing
+tests moved to uid 1.
+
+### Not done here (for the later work)
+
+- TOTP, passkeys, recovery codes, `/account`, email change, `/forgot` + `/reset`, delete account,
+  sign out everywhere UI (schema and helpers exist).
+- Admin pages/APIs, view-as, quota (`lib/quota.ts`), 507 on upload start/chunks, `/complete`
+  accepting a partly received video, the retention job, `videoRemoved` in `/api/device/sessions`,
+  fair job claim order.
+- Sharing (`/s/<token>`, `POST /api/device/shares`, `/account/shares`); the `shares` table is ready.
+- Landing page, `/terms`, `/privacy`; mails for 2FA/passkey/email change/deletion/storage.
+- Not verified against the live database or a real SMTP server.

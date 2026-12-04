@@ -42,7 +42,7 @@ and a telemetry overlay video rendered on the server for every session.
 mkdir lapboard && cd lapboard
 curl -fsSLO https://github.com/0xnullsect0r/lapboard/releases/latest/download/docker-compose.yml
 curl -fsSL https://github.com/0xnullsect0r/lapboard/releases/latest/download/default.env.example -o .env
-# edit .env: JWT_SECRET and WORKER_TOKEN (openssl rand -hex 32 each), BIND_ADDR, APP_PORT
+# edit .env: SECRET_KEY and WORKER_TOKEN (openssl rand -hex 32 each), PUBLIC_URL, SMTP_*, BIND_ADDR, APP_PORT
 docker compose up -d                      # data lives in the lapboard_data volume
 ```
 
@@ -50,9 +50,10 @@ Point the reverse proxy at `http://<BIND_ADDR>:<APP_PORT>` and serve it over HTT
 cookie is `Secure`). Allow large request bodies or at least 64 MB per request: uploads are sent in
 8 MB chunks, so no long timeouts are needed.
 
-**First login:** `admin@lapboard.local` / `admin` (or `BOOTSTRAP_PASSWORD`). You're made to choose
-your own email and password before anything else; until then whoever reaches the page first can
-claim the account, so do it before opening the proxy to the internet.
+**First login:** a new install shows `/setup`, where you make the first account (the admin). It is
+only there while nobody can sign in, so do it before opening the proxy to the internet. Everyone
+else signs up at `/signup` and confirms their email (without SMTP settings the confirmation link is
+printed to the web container's log). See docs/spec/accounts.md.
 
 **Images:** make the GHCR packages `lapboard-web` and `lapboard-worker` public, or `docker login ghcr.io` on the server.
 
@@ -80,7 +81,7 @@ on the phone). Android keeps `Android/data` private, so for one-tap and automati
 ## Develop
 
 ```sh
-cd apps/web && pnpm install && pnpm dev            # needs .env.local: JWT_SECRET, WORKER_TOKEN, COOKIE_SECURE=false
+cd apps/web && pnpm install && pnpm dev            # needs .env.local: SECRET_KEY, WORKER_TOKEN, COOKIE_SECURE=false
 cd apps/worker && LAPBOARD_URL=http://localhost:3000 WORKER_TOKEN=… LAPBOARD_DATA=../web/.data python3 -m lapboard_worker.worker
 cd apps/android && ./gradlew assembleDebug
 ```

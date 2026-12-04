@@ -11,9 +11,17 @@ services:
     image: ghcr.io/0xnullsect0r/lapboard-web:${LAPBOARD_TAG:-latest}
     restart: unless-stopped
     environment:
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      # SECRET_KEY signs sessions and encrypts 2FA secrets; JWT_SECRET is its older name (one of the two must be set).
+      SECRET_KEY: ${SECRET_KEY:-}
+      JWT_SECRET: ${JWT_SECRET:-}
       WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN in .env}
-      BOOTSTRAP_PASSWORD: ${BOOTSTRAP_PASSWORD:-}
+      # Links in mail (verify, reset) use this address, never the request's Host header.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       TRUST_PROXY: ${TRUST_PROXY:-true}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       TZ: ${TZ:-America/Los_Angeles}
