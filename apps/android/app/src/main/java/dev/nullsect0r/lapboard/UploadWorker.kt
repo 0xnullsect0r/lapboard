@@ -74,6 +74,17 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             if (e.code in 500..599 || e.code == 429) Result.retry() else Result.failure(workDataOf("error" to e.message))
         } catch (e: IOException) {
             if (runAttemptCount < 20) Result.retry() else Result.failure(workDataOf("error" to e.message))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Anything else used to crash the job with no message, and the row just went back to
+            // "Partly uploaded". The usual cause: a TrackAddict recording read through Shizuku
+            // after Shizuku stopped (it does on every phone restart).
+            val shizuku = files.any { it.source == "shizuku" } && ShizukuBridge.state() != ShizukuBridge.State.READY
+            Result.failure(workDataOf("error" to (
+                if (shizuku) "Shizuku isn't running. Start it in the Shizuku app, then tap Upload."
+                else e.message ?: e.javaClass.simpleName
+            )))
         }
     }
 
