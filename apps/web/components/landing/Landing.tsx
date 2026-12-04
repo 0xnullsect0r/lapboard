@@ -1,6 +1,6 @@
 import { btnCls, btnGhost } from "@/components/styles";
 import { Icon } from "@/components/ui";
-import { APK_URL, PublicFrame, REPO_URL } from "./PublicFrame";
+import { PublicFrame, REPO_URL } from "./PublicFrame";
 
 const STEPS = [
   {
@@ -32,7 +32,7 @@ const FEATURES: { t: string; d: string }[] = [
 /** "/" for signed-out visitors: what Lapboard is, plainly, and the two ways in. */
 export function Landing() {
   return (
-    <PublicFrame>
+    <PublicFrame banner>
       <section className="border-b border-line">
         <div className="mx-auto grid max-w-[1180px] gap-x-16 gap-y-10 px-5 pb-16 pt-14 sm:px-8 sm:pt-20 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:pb-24">
           <div className="min-w-0">
@@ -48,12 +48,12 @@ export function Landing() {
               <a href="/signup" className={`${btnCls} min-h-11 px-5 text-[15px]`}>
                 Create a free account
               </a>
-              <a href={APK_URL} className={`${btnGhost} min-h-11 px-5 text-[15px]`} rel="noopener">
+              <a href="/app" className={`${btnGhost} min-h-11 px-5 text-[15px]`}>
                 <Icon name="download" size={17} />
                 Get the Android app
               </a>
             </div>
-            <p className="mt-4 text-[13px] text-muted">The app is an APK from the project&apos;s GitHub releases. There is no iPhone app.</p>
+            <p className="mt-4 text-[13px] text-muted">The Android app is in a test on Google Play that anyone can join, or you can install the APK from GitHub. There is no iPhone app.</p>
           </div>
 
           {/* the timing language, explained: the one graphic on the page */}
@@ -161,7 +161,7 @@ export function Landing() {
             <a href="/signup" className={`${btnCls} min-h-11 px-5 text-[15px]`}>
               Create a free account
             </a>
-            <a href={APK_URL} className={`${btnGhost} min-h-11 px-5 text-[15px]`} rel="noopener">
+            <a href="/app" className={`${btnGhost} min-h-11 px-5 text-[15px]`}>
               Get the Android app
             </a>
           </div>

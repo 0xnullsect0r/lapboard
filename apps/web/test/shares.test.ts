@@ -517,7 +517,8 @@ describe("pages", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const html = renderToStaticMarkup((await Home()) as React.ReactElement);
     expect(html).toContain("Create a free account");
-    expect(html).toContain("https://github.com/0xnullsect0r/lapboard/releases/latest");
+    expect(html).toContain('href="/app"');
+    expect(html).not.toContain("releases/latest");
     expect(html).toContain('href="/privacy"');
     expect(html).toContain('href="/terms"');
 

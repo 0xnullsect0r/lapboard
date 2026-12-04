@@ -620,3 +620,24 @@ in `apps/web/test/security-review.test.ts` (it failed on the code before the fix
   `cache-control: private, no-store`. Plain sign-out records the cookie's `jti` in
   `revoked_sessions` until it would expire, so a copy of that cookie stops working while other
   browsers stay signed in.
+
+## Google Play closed test: /app, banner, final legal pages (2026-12-04)
+
+- **`/app`** (public): the app is a Google Play closed test anyone can join: (1) join the
+  `lapboard-testers` Google Group, (2) opt in at Play's testing URL, (3) install from the Play
+  listing; or the APK from GitHub releases (updates itself). FAQ: 12 testers × 14 days rule, free,
+  needs an account, Android only. URLs live in `components/landing/PublicFrame.tsx`.
+- **Install banner** (`components/InstallBanner.tsx`): "Get the Android app — join the beta on
+  Google Play" → `/app`. On the signed-out landing and in `AppShell`; hidden on `/app`, `/s/*`,
+  `/live/<id>` and `/admin*` (`installBannerHidden`), and on iOS. Closing it sets
+  `localStorage["lapboard.installBanner.dismissed"]`; it renders nothing until mounted (no inline
+  script, CSP untouched). The landing's "Get the Android app" buttons go to `/app`.
+- **`/privacy`, `/terms`**: final (no draft banner or placeholders), "Last updated: 2026-12-04".
+  Operator Ari Cummings, Oregon; Play developer Artistech Endeavors; contact
+  lapboard@nullsect0r.dev; single self-hosted server in Oregon, no off-site backups; processors
+  Proton (mail), Esri (tiles; OpenStreetMap for the website's street layer), GitHub (APK), Google
+  Play; 18+; Oregon law.
+- **`/delete-account`** (public; Play's deletion URL): steps, email fallback, what is deleted and
+  kept (email hash in the audit log), `#data` for partial deletion.
+- Proxy: `/app` and `/delete-account` are public. Footer: App, Privacy, Terms, Delete account.
+- Tests: `test/public-pages.test.ts`.

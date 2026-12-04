@@ -4,7 +4,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/jwt";
 /**
  * The gate: every page and API route needs the session JWT, except the
  * logged-out pages (sign in, sign up, verify, setup, forgot/reset, terms,
- * privacy) and /api/auth/* (whose handlers enforce their own rules). Which
+ * privacy, /app, /delete-account) and /api/auth/* (whose handlers enforce their own rules). Which
  * user it is, and whether the cookie's epoch is still current, is checked in
  * the handlers and pages (requireUser / pageUser), since that needs the
  * database; every query there is scoped to that user (docs/spec/accounts.md).
@@ -34,8 +34,11 @@ const OPEN_EXACT = new Set([
   "/api/health", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
   "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png",
 ]);
-/** Logged-out pages. Their server components send a signed-in user on to the app. */
-const PUBLIC_PAGES = new Set(["/login", "/signup", "/verify", "/setup", "/forgot", "/reset", "/confirm-email", "/terms", "/privacy"]);
+/**
+ * Logged-out pages. The sign-in ones send a signed-in user on to the app; /terms, /privacy, /app
+ * and /delete-account are the same for everyone.
+ */
+const PUBLIC_PAGES = new Set(["/login", "/signup", "/verify", "/setup", "/forgot", "/reset", "/confirm-email", "/terms", "/privacy", "/app", "/delete-account"]);
 const SHARE_PATHS = [/^\/live\/[^/]+$/, /^\/api\/live\/[^/]+\/(stream|media)$/];
 
 /** A share-link view: checked by the page / stream route itself. */

@@ -1,3 +1,4 @@
+import { InstallBanner } from "@/components/InstallBanner";
 import { Toasts } from "@/components/Toasts";
 import { TopBar } from "@/components/TopBar";
 import { VerifyBanner } from "@/components/VerifyBanner";
@@ -19,6 +20,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
       <main id="main" className="min-w-0 flex-1 px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-9">
         <div className="mx-auto max-w-[1360px]">
           {user.email_verified_at == null && <VerifyBanner email={user.email} />}
+          <InstallBanner className="mb-6" />
           {children}
         </div>
       </main>

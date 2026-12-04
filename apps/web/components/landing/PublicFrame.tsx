@@ -1,12 +1,21 @@
 import type { ReactNode } from "react";
+import { InstallBanner } from "@/components/InstallBanner";
 import { btnCls } from "@/components/styles";
 import { Wordmark } from "@/components/ui";
 
 export const APK_URL = "https://github.com/0xnullsect0r/lapboard/releases/latest";
 export const REPO_URL = "https://github.com/0xnullsect0r/lapboard";
+/** Google Play closed test (see /app): anyone can join through the public testers group. */
+export const TESTERS_GROUP_URL = "https://groups.google.com/g/lapboard-testers";
+export const PLAY_OPT_IN_URL = "https://play.google.com/apps/testing/dev.nullsect0r.lapboard";
+export const PLAY_LISTING_URL = "https://play.google.com/store/apps/details?id=dev.nullsect0r.lapboard";
+export const CONTACT_EMAIL = "lapboard@nullsect0r.dev";
 
-/** Header and footer of the signed-out pages (landing, terms, privacy). */
-export function PublicFrame({ children }: { children: ReactNode }) {
+/**
+ * Header and footer of the signed-out pages (landing, /app, terms, privacy, /delete-account).
+ * `banner`: the dismissible "Get the Android app" strip under the header (the landing page only).
+ */
+export function PublicFrame({ children, banner = false }: { children: ReactNode; banner?: boolean }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only z-50 rounded-md bg-accent px-3 py-2 text-accent-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
@@ -27,6 +36,11 @@ export function PublicFrame({ children }: { children: ReactNode }) {
           </nav>
         </div>
       </header>
+      {banner && (
+        <div className="mx-auto w-full max-w-[1180px] px-5 sm:px-8">
+          <InstallBanner className="mt-4" />
+        </div>
+      )}
       <main id="main" className="flex-1">
         {children}
       </main>
@@ -43,8 +57,8 @@ export function PublicFrame({ children }: { children: ReactNode }) {
             <a href="/login" className="min-h-6 hover:text-fg">
               Sign in
             </a>
-            <a href={APK_URL} className="min-h-6 hover:text-fg" rel="noopener">
-              Android app
+            <a href="/app" className="min-h-6 hover:text-fg">
+              App
             </a>
             <a href={REPO_URL} className="min-h-6 hover:text-fg" rel="noopener">
               Source code
@@ -54,6 +68,9 @@ export function PublicFrame({ children }: { children: ReactNode }) {
             </a>
             <a href="/terms" className="min-h-6 hover:text-fg">
               Terms
+            </a>
+            <a href="/delete-account" className="min-h-6 hover:text-fg">
+              Delete account
             </a>
           </nav>
         </div>
