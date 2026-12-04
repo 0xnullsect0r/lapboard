@@ -17,3 +17,4 @@ apps/android/local.properties
 .claude/
 # Kotlin package dev.nullsect0r.lapboard.data (the app's data layer), not a data volume
 !apps/android/app/src/*/java/dev/nullsect0r/lapboard/data/
+apps/android/.kotlin/

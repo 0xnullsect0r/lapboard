@@ -36,6 +36,8 @@ data class RecordingConfig(
     val reference: TrackReference? = null,
     /** The track's planned route (docs/spec/navigation.md); null = none (nav uses the best-lap line or the trail). */
     val route: dev.nullsect0r.lapboard.core.Route? = null,
+    /** Settings → Demo drive ([DemoDrive]): simulated fixes, nothing kept, uploaded or streamed. */
+    val demo: Boolean = false,
 )
 
 /** One point of a track line; [sector] is 1-based. */

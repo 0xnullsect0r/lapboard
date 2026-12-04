@@ -11,6 +11,7 @@ from it alone. Decisions the owner made are marked **Decided**.
 | [core-api.md](core-api.md) | The shared Kotlin `:core` module (timing engine, file formats) and its API |
 | [server-api.md](server-api.md) | Server API additions: track definitions, device track sync, re-timing |
 | [updates.md](updates.md) | Phone app self-update from GitHub releases |
+| [play.md](play.md) | Google Play: store flavours, AAB release, signing, policy audit, Data safety, listing |
 | [design-research.md](design-research.md) | Raw UI UX Pro Max search output that informed design.md |
 
 ## Decisions

@@ -143,7 +143,6 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
         repo.rescan()
         repo.refreshServer()
     }
-    LaunchedEffect(Unit) { launchUpdateCheck() }
 
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val showBar = route in TOP_LEVEL
@@ -188,7 +187,18 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
             composable(Routes.TRACK, arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
                 TrackEditorScreen(e.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
             }
-            composable(Routes.SETTINGS) { SettingsScreen(onPair = { nav.navigate(Routes.PAIR) }, onImport = { nav.navigate(Routes.IMPORT) }) }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    onPair = { nav.navigate(Routes.PAIR) }, onImport = { nav.navigate(Routes.IMPORT) },
+                    onDemo = {
+                        val c = RecorderAccess.controller(ctx)
+                        if (c != null) {
+                            c.start(dev.nullsect0r.lapboard.recorder.DemoDrive.config(ctx))
+                            nav.navigate(Routes.RECORDING) { launchSingleTop = true }
+                        }
+                    },
+                )
+            }
             composable(Routes.IMPORT) { ImportScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.review(it)) }) }
         }
     }
@@ -212,8 +222,9 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
             }
         }
     }
-    // Never over the recording screen; a running download carries on underneath.
-    UpdateDialog(visible = route != Routes.RECORDING)
+    // The launch update check and its prompt (per store flavour). Never over the recording screen;
+    // a running GitHub download carries on underneath.
+    StoreUpdateHost(visible = route != Routes.RECORDING)
 }
 
 @Composable
@@ -241,6 +252,10 @@ private fun RecordingRoute(nav: NavHostController) {
         controller = controller,
         onStopped = { id ->
             val st = controller.state.value
+            if (st.config?.demo == true) { // nothing was kept: back to where the demo started
+                nav.popBackStack()
+                return@RecordingScreen
+            }
             // Not the screen's scope: navigating to the summary disposes it and would cancel the
             // index + auto-upload half-way (the session then never uploaded).
             repo.appScope.launch { repo.onRecordingStopped(id, st) }

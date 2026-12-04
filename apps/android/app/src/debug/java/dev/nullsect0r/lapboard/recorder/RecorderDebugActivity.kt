@@ -183,7 +183,7 @@ class RecorderDebugActivity : ComponentActivity() {
             tapAtLine = tap,
             route = route,
             reference = if (i.getBooleanExtra("synth_ref", false) && route != null && def != null && mode == RecordMode.CIRCUIT)
-                synthReference(route, def!!, if (i.getBooleanExtra("sim_time", false)) 1.0 else speedX) else null,
+                DemoDrive.synthReference(route, def!!, if (i.getBooleanExtra("sim_time", false)) 1.0 else speedX) else null,
         ).let { it.copy(referenceLapS = it.reference?.lapTimeS) }
         config = cfg
         stopped = null
@@ -206,33 +206,6 @@ class RecorderDebugActivity : ComponentActivity() {
             return
         }
         if (autostart) controller.start(cfg)
-    }
-
-    /**
-     * A reference lap for screenshots: the synthetic drive over one lap from the start/finish, 0.2 %
-     * slower, times divided by the replay speed; sector history around it so the colours vary.
-     */
-    private fun synthReference(route: dev.nullsect0r.lapboard.core.Route, def: dev.nullsect0r.lapboard.core.TrackDefinition, speedX: Double): TrackReference? {
-        val secs = dev.nullsect0r.lapboard.ui.record.RouteSectors(route, def)
-        val lap = RouteDrive.fixes(route, secs.lapStartM, route.lengthM - 5, vMaxMps = 24.0)
-        if (lap.size < 10) return null
-        val lat = DoubleArray(lap.size) { lap[it].second.lat }
-        val lon = DoubleArray(lap.size) { lap[it].second.lon }
-        val t = DoubleArray(lap.size) { lap[it].first * 1.002 / speedX }
-        val sec = IntArray(lap.size) { k -> secs.sectorAt(route.locate(lat[k], lon[k]).first) }
-        val prof = dev.nullsect0r.lapboard.core.Core.referenceFromLine(lat, lon, t, sec, def.sectorCount)
-        // each sector's reference time, and an invented history around it: some sectors easy to beat, some not
-        val hist = HashMap<Int, List<Double>>()
-        for (k in 1..def.sectorCount) {
-            val idx = sec.indices.filter { sec[it] == k }
-            if (idx.size < 2) continue
-            val st = t[idx.first()]; val en = if (idx.last() + 1 < t.size) t[idx.last() + 1] else t.last()
-            val ref = en - st
-            val f = when (k % 3) { 0 -> listOf(1.0, 1.03, 1.06); 1 -> listOf(0.97, 0.99, 1.04); else -> listOf(0.95, 0.96, 0.965) }
-            hist[k] = f.map { ref * it }
-        }
-        val line = List(lap.size) { LinePoint(lat[it], lon[it], sec[it]) }
-        return TrackReference(line, prof, hist, "phone", t.last())
     }
 
     /** Reference times × [k] (a replay at ×10 times laps 10× faster). */

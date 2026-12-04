@@ -161,7 +161,7 @@ fun PairScreen(onDone: (device: String?) -> Unit) {
                 placeholder = "ABCD 2345",
             )
             Spacer(Modifier.height(24.dp))
-            PrimaryButton(if (busy) "Pairing…" else "Pair", { pair() }, Modifier.fillMaxWidth(), enabled = !busy && code.length == 8, height = 52.dp, large = true)
+            PrimaryButton(if (busy) "Pairing…" else "Pair with a code", { pair() }, Modifier.fillMaxWidth(), enabled = !busy && code.length == 8, height = 52.dp, large = true)
             Spacer(Modifier.height(20.dp))
             Text("Lapboard is free: every feature, with your own private sessions and tracks.", color = Lb.c.muted, style = LbType.bodySmall)
             TextAction("No account? Create one free", {
@@ -178,6 +178,12 @@ fun PairScreen(onDone: (device: String?) -> Unit) {
                 AppEvents.pairLink.value = null
                 onDone(null)
             })
+            Spacer(Modifier.height(24.dp))
+            // Footer: the service's privacy policy and terms (Google Play wants them in the app)
+            androidx.compose.foundation.layout.Row(Modifier.offset(x = (-8).dp)) {
+                TextAction("Privacy policy", { dev.nullsect0r.lapboard.StoreLinks.open(ctx, dev.nullsect0r.lapboard.StoreLinks.privacy(server)) }, color = Lb.c.muted)
+                TextAction("Terms", { dev.nullsect0r.lapboard.StoreLinks.open(ctx, dev.nullsect0r.lapboard.StoreLinks.terms(server)) }, color = Lb.c.muted)
+            }
         }
     }
 }
