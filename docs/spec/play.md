@@ -35,14 +35,92 @@ and `SHA256SUMS` lists it; `AppUpdate.pickApk` ignores the `.aab`.
 
 The `apk` job builds both (`./gradlew :app:assembleGithubRelease :app:bundlePlayRelease`) with
 the same `ANDROID_*` secrets, copies them to `dist/Lapboard-<v>.apk` and
-`dist/Lapboard-<v>-play.aab`; the release job's `SHA256SUMS` covers both. The AAB is uploaded to
-Play Console by hand (no Play API key in CI).
+`dist/Lapboard-<v>-play.aab`, plus `dist/Lapboard-<v>-mapping.zip` (R8 mapping of both flavours:
+`playRelease/mapping.txt`, `githubRelease/mapping.txt`); the release job attaches all three and
+its `SHA256SUMS` covers them.
 
 Without the key secrets (forks, local builds) both are signed with the debug key, as before: the
 APK installs but can't update a release install, and Play rejects the debug-signed AAB.
 
-versionCode = X·10000 + Y·100 + Z from the tag. A pre-release tag (`v1.2.3-rc.1`) gets the same
-code as `v1.2.3`, so upload only one of them to Play (Play refuses a versionCode it has seen).
+### CI publishing to Google Play
+
+The `play` job uploads the bundle on every plain `vX.Y.Z` tag with
+[`r0adkll/upload-google-play`](https://github.com/r0adkll/upload-google-play) (pinned to the
+v1.1.5 commit) through the Google Play Developer API:
+
+| Input | Value |
+| --- | --- |
+| packageName | `dev.nullsect0r.lapboard` |
+| releaseFiles | `Lapboard-<v>-play.aab` |
+| track / status | `alpha` (the closed test "Alpha") / `completed`: rolled out to the testers at once, no manual step in Play Console. Play still reviews it before testers see it. |
+| releaseName | the tag |
+| mappingFile | `app/build/outputs/mapping/playRelease/mapping.txt` (Play retraces crash and ANR stack traces with it) |
+| debugSymbols | `native-debug-symbols.zip`: AGP's (`ndk.debugSymbolLevel = SYMBOL_TABLE`) when it produces one; the bundled `.so` files are prebuilt (CameraX, androidx graphics) and already stripped, so usually CI zips the `.so` files themselves (`<abi>/<lib>.so`), which Play accepts |
+| whatsNewDirectory | `distribution/whatsnew/whatsnew-en-US`, made by `scripts/play-whatsnew.py <tag>`: the subjects of the commits since the previous plain tag that touched `apps/android` (else all commits), "• " per line, cut at Play's 500 characters on a line boundary |
+
+**versionCode** = X·10000 + Y·100 + Z from the tag (`LAPBOARD_VERSION_CODE`, the same rule the
+self-updater compares, [updates.md](updates.md)). Each tag therefore uploads once: Play refuses a
+versionCode it has already seen, so re-running the job for a tag fails at the upload (harmless;
+the bundle is already there). A pre-release tag (`v1.2.3-rc.1`) has the same code as `v1.2.3`,
+so the job skips it with a notice instead of using up the plain release's code. To ship a fix,
+tag the next patch version.
+
+**Credentials**: the repository secret `PLAY_SERVICE_ACCOUNT_JSON` holds the JSON key of a
+Google Cloud service account that is invited in Play Console (Users and permissions) with access
+to this app ("Release to testing tracks" and "Manage testing tracks"; add "Release to production"
+when production opens). The Google Play Android Developer API must be enabled in its Cloud
+project. Without the secret (forks, or before it's set up) the job ends with a notice
+"Google Play upload skipped" and the rest of the release goes on.
+
+**Key rotation** (yearly, or at once if the key leaks):
+
+1. Google Cloud console → IAM → Service accounts → the Play service account → Keys → Add key →
+   JSON. Download it.
+2. `gh secret set PLAY_SERVICE_ACCOUNT_JSON < key.json` (or Settings → Secrets → Actions), then
+   delete the local file.
+3. Delete the old key in the same Keys page. The Play Console invitation stays; it belongs to the
+   account, not the key.
+4. Next tag's `play` job confirms it (or re-run the last one: it fails only at "version code
+   already used", which shows the login worked).
+
+A leaked key can only publish to this app's tracks (with the permissions above); it can't touch
+the app signing key, which Play holds (Play App Signing, below).
+
+The upload key (`release.jks`) is separate: it signs the bundle before the upload and is in the
+`ANDROID_*` secrets.
+
+## R8 (shrinking and obfuscation)
+
+Release builds of both flavours run R8 (`isMinifyEnabled`, `isShrinkResources`,
+`proguard-android-optimize.txt` + `app/proguard-rules.pro`). Most libraries bring their own
+rules (Room, WorkManager, OkHttp/okio, CameraX, Media3, coroutines, lifecycle, Play app-update);
+`proguard-rules.pro` adds what R8 can't see: the Shizuku user service `FileService` and the
+`IFileService` AIDL interface (started by class name in Shizuku's shell-user process), Shizuku
+itself, workers kept by name (WorkManager stores class names across updates), osmdroid (reflective
+tile providers), and `dontwarn`s for optional classes. Stack traces from release builds are
+retraced with the mapping file (`retrace mapping.txt trace.txt`, from the release's
+`-mapping.zip`, or automatically in Play Console).
+
+After changing dependencies or the rules, check a minified build on an emulator (launch,
+Settings, pair screen, Demo drive, a short recording with `adb emu geo fix`, session review,
+share and export) and look for `ClassNotFoundException` / `NoSuchMethodError` in logcat.
+
+## Edge-to-edge and large screens
+
+- **Edge-to-edge** (Android 15 deprecates `Window.setStatusBarColor`/`setNavigationBarColor`,
+  `systemUiVisibility`, the bar-colour theme attributes and the SHORT_EDGES/DEFAULT cutout modes):
+  `MainActivity` calls `enableEdgeToEdge` with dark transparent bars and every screen pads by
+  window insets (`AppShell`: `safeDrawing` / `statusBars` / `navigationBars`). The theme sets no
+  bar colours. The recording screen hides the bars with `WindowInsetsControllerCompat` and asks
+  for cutout mode ALWAYS (API 30+). The deprecated calls that remain in the dex are inside
+  androidx (activity's `EdgeToEdgeApi26/29/35`, core's `WindowInsetsControllerCompat` for API < 30,
+  CameraX `ContextUtil`) and Play Core's dialog activity, on their old-API paths; Play Console may
+  keep listing those until the libraries drop them.
+- **Large screens** (Android 16 ignores orientation and resizability locks at ≥ 600 dp): the
+  manifest locks nothing. The recording screen asks for landscape at runtime only when the
+  smallest width is under 600 dp (`ui/common/WindowMode.kt`); tablets, unfolded foldables and
+  desktop windows keep their orientation and size. The shell switches between the bottom bar
+  (portrait) and the nav rail (landscape) by the window's shape.
 
 ## Signing (Play App Signing)
 

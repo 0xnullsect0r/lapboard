@@ -3,7 +3,6 @@ package dev.nullsect0r.lapboard.ui.record
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -82,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import dev.nullsect0r.lapboard.ui.common.WindowMode
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -771,13 +771,11 @@ private fun FullScreenLandscape() {
     val activity = LocalContext.current.findActivity()
     DisposableEffect(activity) {
         val a = activity ?: return@DisposableEffect onDispose {}
-        val oldOrientation = a.requestedOrientation
-        // use the whole screen in landscape, the camera hole's edge too (the map and nav fill it)
+        // use the whole screen, the camera hole's edge too (the map and nav fill it); landscape on
+        // phones only, large screens keep their orientation (WindowMode)
         val oldCutout = a.window.attributes.layoutInDisplayCutoutMode
-        a.window.attributes = a.window.attributes.apply {
-            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-        a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        a.window.attributes = a.window.attributes.apply { layoutInDisplayCutoutMode = WindowMode.cutoutAlways }
+        val oldOrientation = with(WindowMode) { a.requestLandscapeOnPhone() }
         view.keepScreenOn = true
         val ctl = WindowCompat.getInsetsController(a.window, view)
         ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

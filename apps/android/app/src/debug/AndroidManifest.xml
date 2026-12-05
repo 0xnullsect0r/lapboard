@@ -6,7 +6,6 @@
             android:name=".recorder.RecorderDebugActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.Lapboard" />
     </application>
 </manifest>

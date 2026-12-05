@@ -89,6 +89,7 @@ class RecorderDebugActivity : ComponentActivity() {
             androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        with(dev.nullsect0r.lapboard.ui.common.WindowMode) { requestLandscapeOnPhone() } // phones only, no manifest lock
         val controller = Recorder.controller(this)
         handle(intent, controller)
         // route progress in the log (screenshot scripts wait on it): "LapboardRoute s=1234 on=true"

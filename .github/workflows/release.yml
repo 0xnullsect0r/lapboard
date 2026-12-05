@@ -1,6 +1,7 @@
 # Push a v* tag -> test, publish the web and worker images to GHCR, build the
-# signed Android APK (github flavour, self-updating) and Play bundle (play flavour, uploaded to
-# Google Play by hand: docs/spec/play.md), and cut a GitHub Release with both and the compose file.
+# signed Android APK (github flavour, self-updating) and Play bundle (play flavour), upload the
+# bundle to Google Play's closed "alpha" track (docs/spec/play.md), and cut a GitHub Release with
+# the APK, the bundle, the R8 mapping files and the compose file.
 # A plain tag (v1.2.3) also moves :latest, which the server's updater follows.
 # A pre-release tag (v1.2.3-rc.1) is published under its version only.
 name: release
@@ -108,13 +109,83 @@ jobs:
           # The self-updater looks for exactly Lapboard-<version>.apk (docs/spec/updates.md): keep the name.
           cp app/build/outputs/apk/github/release/app-github-release.apk "$GITHUB_WORKSPACE/dist/Lapboard-$v.apk"
           cp app/build/outputs/bundle/playRelease/app-play-release.aab "$GITHUB_WORKSPACE/dist/Lapboard-$v-play.aab"
+          # R8 mapping files (retrace crash stack traces), one per flavour, zipped for the release.
+          (cd app/build/outputs/mapping && zip -q -r "$GITHUB_WORKSPACE/dist/Lapboard-$v-mapping.zip" playRelease/mapping.txt githubRelease/mapping.txt)
+          # For the Play upload (not release assets): the play mapping and the native debug symbols.
+          # The bundled .so files are prebuilt and already stripped, so AGP's
+          # native-debug-symbols.zip is usually absent; then send the .so files themselves
+          # (their dynamic symbol tables), which Play accepts and which clears its warning.
+          mkdir -p "$GITHUB_WORKSPACE/play"
+          cp app/build/outputs/mapping/playRelease/mapping.txt "$GITHUB_WORKSPACE/play/mapping.txt"
+          sym=app/build/outputs/native-debug-symbols/playRelease/native-debug-symbols.zip
+          if [ -f "$sym" ]; then
+            cp "$sym" "$GITHUB_WORKSPACE/play/native-debug-symbols.zip"
+          else
+            (cd app/build/intermediates/merged_native_libs/playRelease/mergePlayReleaseNativeLibs/out/lib && zip -q -r "$GITHUB_WORKSPACE/play/native-debug-symbols.zip" .)
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: apk
           path: |
             dist/*.apk
             dist/*.aab
+            dist/*-mapping.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-extras
+          path: play/
+          if-no-files-found: error
+
+  # Upload the Play bundle to Google Play (closed track "alpha", rolled out to its testers).
+  # versionCode comes from the tag, so each plain tag uploads exactly once; Play refuses a
+  # versionCode it has already seen (a re-run of this job fails, which is harmless).
+  # Pre-release tags (v1.2.3-rc.1) share v1.2.3's versionCode, so they are not uploaded.
+  # Without the PLAY_SERVICE_ACCOUNT_JSON secret (forks, before it's set up) the job only
+  # leaves a notice.
+  play:
+    needs: apk
+    runs-on: ubuntu-latest
+    env:
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - name: Check whether to upload
+        id: gate
+        run: |
+          if [ -z "$PLAY_JSON" ]; then
+            echo "::notice title=Google Play upload skipped::Repository secret PLAY_SERVICE_ACCOUNT_JSON isn't set (docs/spec/play.md)."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            echo "::notice title=Google Play upload skipped::$GITHUB_REF_NAME is a pre-release tag; it would use up the versionCode of the plain release."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.upload == 'true'
+        with: { fetch-depth: 0 }
+      - name: What's new (commit subjects since the previous release)
+        if: steps.gate.outputs.upload == 'true'
+        run: python3 scripts/play-whatsnew.py "$GITHUB_REF_NAME" distribution/whatsnew
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.upload == 'true'
+        with: { name: apk, path: dist }
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.upload == 'true'
+        with: { name: play-extras, path: play }
+      - name: Upload to Google Play (alpha)
+        if: steps.gate.outputs.upload == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.nullsect0r.lapboard
+          releaseFiles: dist/Lapboard-*-play.aab
+          releaseName: ${{ github.ref_name }}
+          track: alpha
+          status: completed
+          whatsNewDirectory: distribution/whatsnew
+          mappingFile: play/mapping.txt
+          debugSymbols: play/native-debug-symbols.zip
 
   release:
     needs: [images, apk]

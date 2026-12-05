@@ -232,11 +232,11 @@ private fun RecordingRoute(nav: NavHostController) {
     val ctx = LocalContext.current
     val repo = remember { Repo.get(ctx) }
     val controller = remember { RecorderAccess.controller(ctx) }
-    // Landscape and screen-on while the recording screen is in front.
+    // Landscape (phones) and screen-on while the recording screen is in front.
     DisposableEffect(Unit) {
         val act = ctx as? Activity
-        val before = act?.requestedOrientation
-        act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        // Landscape on phones only; large screens keep their orientation (WindowMode).
+        val before = act?.run { with(dev.nullsect0r.lapboard.ui.common.WindowMode) { requestLandscapeOnPhone() } }
         if (repo.prefs.keepScreenOn) act?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             act?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
