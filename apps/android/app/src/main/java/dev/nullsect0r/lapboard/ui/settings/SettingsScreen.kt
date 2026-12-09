@@ -203,6 +203,33 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit 
                 }
             }
 
+            Group("Navigation", "Navigate mode and the street map. Every server is open source and can be self-hosted; leave a field empty for the default.") {
+                ToggleRow("Spoken directions", p.navVoice, { v -> set { p.navVoice = v } }, "\"In 300 metres, turn left onto Main Street\". Music dips; the recording's audio is never paused.")
+                Divider()
+                var tiles by remember { mutableStateOf(p.mapTiles) }
+                var glyphs by remember { mutableStateOf(p.mapGlyphs) }
+                var routing by remember { mutableStateOf(p.routingServer) }
+                var search by remember { mutableStateOf(p.searchServer) }
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    dev.nullsect0r.lapboard.ui.theme.LbTextField("Map tiles", tiles, { tiles = it; p.mapTiles = it },
+                        placeholder = dev.nullsect0r.lapboard.nav.NavServers.TILES,
+                        hint = "Vector tiles in the OpenMapTiles schema: a TileJSON URL, or pmtiles://https://… or pmtiles://file://… for a PMTiles archive (offline).")
+                    Spacer(Modifier.height(10.dp))
+                    dev.nullsect0r.lapboard.ui.theme.LbTextField("Map fonts", glyphs, { glyphs = it; p.mapGlyphs = it },
+                        placeholder = dev.nullsect0r.lapboard.nav.NavServers.GLYPHS, hint = "Label glyphs, with {fontstack} and {range}.")
+                    Spacer(Modifier.height(10.dp))
+                    dev.nullsect0r.lapboard.ui.theme.LbTextField("Routing server", routing, { routing = it; p.routingServer = it },
+                        placeholder = dev.nullsect0r.lapboard.nav.NavServers.ROUTING, hint = "OSRM (route/v1/driving).")
+                    Spacer(Modifier.height(10.dp))
+                    dev.nullsect0r.lapboard.ui.theme.LbTextField("Search server", search, { search = it; p.searchServer = it },
+                        placeholder = dev.nullsect0r.lapboard.nav.NavServers.SEARCH, hint = "Nominatim.")
+                }
+                Text(
+                    "Privacy: what you search, and the start and end of a route, go to these servers to find places and routes. Lapboard sends no account or device details with them. The trip (start, destination, route, distance, time) is saved only on this phone with the session; it is never uploaded. Map data © OpenStreetMap contributors, tiles © OpenMapTiles.",
+                    color = Lb.c.muted, style = LbType.bodySmall, modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+
             Group("Storage", "Sessions on this phone. Uploaded ones can be cleared automatically.") {
                 val free = repo.freeBytes()
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {

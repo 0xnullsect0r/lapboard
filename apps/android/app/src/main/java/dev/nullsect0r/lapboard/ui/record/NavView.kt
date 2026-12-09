@@ -202,6 +202,8 @@ internal fun NavView(
     background: Boolean = true,
     /** Put the turn banner at the top right (side readouts are over the top left). */
     bannerEnd: Boolean = false,
+    /** Not on track yet / Out lap / Off track: shown instead of "Join the route" / "Off route". */
+    status: TrackStatus? = null,
 ) {
     var frame by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
@@ -300,7 +302,7 @@ internal fun NavView(
             // start/finish and split ticks
             sectors?.ticks?.forEach { t -> drawTick(cam, r, t, routeW) }
             // corner numbers
-            if (planned && opts.cornerNumbers) {
+            if (planned && opts.cornerNumbers && status != TrackStatus.NOT_YET) {
                 val nextN = progress?.next?.firstOrNull()?.corner?.n
                 for (c in r.corners) {
                     if (tracking) {
@@ -328,7 +330,11 @@ internal fun NavView(
             TurnBanner(next, speed, since, units, Modifier.align(if (end) Alignment.TopEnd else Alignment.TopCenter)
                 .padding(top = 10.dp, end = if (end) 12.dp else 0.dp).widthIn(max = min(room, 440f).dp))
         }
-        if (route != null && progress != null && (progress.offRoute || progress.searching)) {
+        val statusLabel = status?.label
+        if (statusLabel != null) {
+            val top = if (showBanner && opts.turnBanner && planned && on && next.isNotEmpty()) 120.dp else 12.dp
+            Pill(statusLabel, if (status == TrackStatus.OFF_TRACK) NavColors.off else NavColors.label, Modifier.align(Alignment.TopCenter).padding(top = top))
+        } else if (route != null && progress != null && (progress.offRoute || progress.searching)) {
             Pill(if (progress.offRoute) "Off route" else "Join the route", if (progress.offRoute) NavColors.off else NavColors.label,
                 Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
         }

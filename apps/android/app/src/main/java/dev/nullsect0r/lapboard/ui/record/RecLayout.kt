@@ -73,6 +73,8 @@ data class RecLayout(
     val navLookaheadS: Int = 12,
     /** Nav: perspective tilt, like the cluster. */
     val navTilt: Boolean = true,
+    /** Nav: on a street map (every street around, the route in blue; needs a connection or cached tiles) instead of the vector-only view. */
+    val navStreets: Boolean = true,
     /** Nav: corner numbers at each apex. */
     val cornerNumbers: Boolean = true,
     /** Nav: the next-turn banner. */
@@ -104,6 +106,7 @@ data class RecLayout(
         "recSectorColours" to sectorColours.toString(),
         "recNavLookahead" to navLookaheadS.toString(),
         "recNavTilt" to navTilt.toString(),
+        "recNavStreets" to navStreets.toString(),
         "recCornerNumbers" to cornerNumbers.toString(),
         "recTurnBanner" to turnBanner.toString(),
         "recClusterLeft" to clusterLeft.joinToString(",") { it.name },
@@ -153,6 +156,7 @@ data class RecLayout(
                 sectorColours = get("recSectorColours")?.toBooleanStrictOrNull() ?: d.sectorColours,
                 navLookaheadS = (get("recNavLookahead")?.toIntOrNull() ?: d.navLookaheadS).coerceIn(LOOKAHEAD_RANGE),
                 navTilt = get("recNavTilt")?.toBooleanStrictOrNull() ?: d.navTilt,
+                navStreets = get("recNavStreets")?.toBooleanStrictOrNull() ?: d.navStreets,
                 cornerNumbers = get("recCornerNumbers")?.toBooleanStrictOrNull() ?: d.cornerNumbers,
                 turnBanner = get("recTurnBanner")?.toBooleanStrictOrNull() ?: d.turnBanner,
                 clusterLeft = wing("recClusterLeft", d.clusterLeft),

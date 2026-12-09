@@ -141,10 +141,16 @@ fun RecordingScreen(
     var shareOpen by remember { mutableStateOf(false) }
 
     val mode = st.config?.mode ?: RecordMode.RAW
-    val modePanel = mode == RecordMode.DRAG || mode == RecordMode.TRAIL
-    // Drag and Trail open on their panel | Nav; the others on the saved panes. A pane's swipe is
-    // saved in the layout (except in Drag / Trail, whose panel isn't a saved view).
-    var panes by remember(modePanel) { mutableStateOf(RecLayout.openingPanes(lay, modePanel)) }
+    // Navigate (docs/spec/navigate.md): a Raw recording with the trip pane as its mode panel
+    val trip by dev.nullsect0r.lapboard.nav.TripNavigator.state.collectAsState()
+    val tripOn = trip.active && mode == RecordMode.RAW
+    val modePanel = mode == RecordMode.DRAG || mode == RecordMode.TRAIL || tripOn
+    // Drag and Trail open on their panel | Nav, Navigate on the trip | Camera (video on) or the trip alone;
+    // the others on the saved panes. A pane's swipe is saved in the layout (except with a mode panel).
+    var panes by remember(modePanel, tripOn) {
+        mutableStateOf(if (tripOn) (if (st.config?.video?.enabled == true) listOf(RecView.MODE, RecView.CAMERA) else listOf(RecView.MODE))
+            else RecLayout.openingPanes(lay, modePanel))
+    }
     var firstPanes by remember { mutableStateOf(true) }
     LaunchedEffect(lay.panes) { if (firstPanes) firstPanes = false else panes = lay.panes }
     var split by remember { mutableFloatStateOf(lay.split) }
@@ -160,6 +166,10 @@ fun RecordingScreen(
     }
 
     val nav = rememberNavData(st, lay)
+    // Not on track yet / Out lap / Off track (navigation.md "Track status")
+    var everOn by remember { mutableStateOf(false) }
+    LaunchedEffect(nav.progress) { nav.progress?.let { if (it.onRoute && !it.offRoute && !it.searching) everOn = true } }
+    val status = TrackStatus.of(nav.route != null, nav.progress, everOn, st.config?.mode, st.live.lapElapsedS != null)
     val longPress = Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { sheet = true }) }
     val stopping = st.phase == RecordingPhase.STOPPING || st.phase == RecordingPhase.STOPPED
     val canStop = st.phase == RecordingPhase.RECORDING || st.phase == RecordingPhase.STARTING
@@ -182,7 +192,7 @@ fun RecordingScreen(
                         if (i == 1) Box(Modifier.width(1.dp).fillMaxHeight().background(NavColors.panelEdge))
                         val w = if (!two) total else if (i == 0) leftW else total - leftW - 1.dp
                         Box(Modifier.width(w).fillMaxHeight().clipToBounds().then(longPress).then(swipeModifier(v, i, ::swipe))) {
-                            Pane(v, st, now, metric, lay, controller, nav,
+                            Pane(v, st, now, metric, lay, controller, nav, status,
                                 insetStart = if (i == 0) 88.dp else 0.dp,
                                 insetEnd = if (i == panes.lastIndex) 300.dp else 0.dp,
                                 sideOver = i == 0 && lay.side.isNotEmpty() && v in SIDE_VIEWS,
@@ -314,15 +324,16 @@ private fun rememberNavData(st: RecordingState, lay: RecLayout): NavData {
 
 @Composable
 private fun Pane(
-    v: RecView, st: RecordingState, now: Long, metric: Boolean, lay: RecLayout, controller: RecorderController, nav: NavData,
+    v: RecView, st: RecordingState, now: Long, metric: Boolean, lay: RecLayout, controller: RecorderController, nav: NavData, status: TrackStatus,
     insetStart: androidx.compose.ui.unit.Dp, insetEnd: androidx.compose.ui.unit.Dp, sideOver: Boolean, stop: (@Composable (Modifier) -> Unit)?,
 ) {
     val units = if (metric) dev.nullsect0r.lapboard.data.Units.KMH else dev.nullsect0r.lapboard.data.Units.MPH
     val opts = NavOptions(lay.navLookaheadS, lay.navTilt, lay.cornerNumbers, lay.turnBanner, lay.sectorColours)
     val timing = st.live.lapElapsedS != null
     when (v) {
-        RecView.NAV -> NavView(nav.route, nav.planned, nav.progress, nav.sectors, nav.driven, st.gps.lastFix, st.sectors, timing, opts, units,
-            Modifier.fillMaxSize(), bottomInsetStart = insetStart, bottomInsetEnd = insetEnd, bannerEnd = sideOver)
+        RecView.NAV -> if (lay.navStreets) TrackStreetNav(nav, st, status, opts, units, insetStart, insetEnd, sideOver)
+            else NavView(nav.route, nav.planned, nav.progress, nav.sectors, nav.driven, st.gps.lastFix, st.sectors, timing, opts, units,
+                Modifier.fillMaxSize(), bottomInsetStart = insetStart, bottomInsetEnd = insetEnd, bannerEnd = sideOver, status = status)
         RecView.OVERVIEW -> OverviewPage(st, now, lay, nav, sideOver)
         RecView.CLUSTER -> {
             val left = lay.clusterLeft.map { cellFor(it, st, now, metric) }
@@ -330,7 +341,7 @@ private fun Pane(
             val road = nav.progress?.takeIf { nav.planned && it.onRoute }?.roadName?.let { TurnPhrases.displayRoad(it) } ?: ""
             ClusterView(left, right, road, Modifier.fillMaxSize(), bottomInsetStart = insetStart, bottomInsetEnd = insetEnd) { m ->
                 NavView(nav.route, nav.planned, nav.progress, nav.sectors, nav.driven, st.gps.lastFix, st.sectors, timing, opts, units, m,
-                    showRoadName = false, background = false)
+                    showRoadName = false, background = false, status = status)
             }
         }
         RecView.CAMERA -> CameraPage(st, controller)
@@ -338,7 +349,8 @@ private fun Pane(
         RecView.MODE -> when (st.config?.mode) {
             RecordMode.DRAG -> DragPanel(st, now, metric, Modifier.fillMaxSize()) { stop?.invoke(Modifier.padding(bottom = 40.dp)) } // clear of the status strip
             RecordMode.TRAIL -> TrailPanel(st, Modifier.fillMaxSize().padding(bottom = 84.dp))
-            else -> GaugesPage(st, now, metric)
+            else -> if (dev.nullsect0r.lapboard.nav.TripNavigator.state.collectAsState().value.active) TripPane(st, controller, metric, insetStart)
+                else GaugesPage(st, now, metric)
         }
     }
 }

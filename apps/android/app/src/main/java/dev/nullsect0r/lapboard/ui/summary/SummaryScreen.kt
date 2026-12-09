@@ -123,6 +123,23 @@ fun SummaryScreen(id: String, onView: () -> Unit, onDone: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(24.dp))
+            // Navigate drives: the trip saved with the session (on this phone only)
+            val trip = remember(s?.dir) { s?.let { dev.nullsect0r.lapboard.nav.TripNavigator.savedTrip(java.io.File(it.dir.toString())) } }
+            trip?.let { t ->
+                Section("Trip", note = if (t.arrived) "Arrived" else "Not finished", noteColor = if (t.arrived) Lb.c.ok else Lb.c.muted) {
+                    Text("${t.startName} → ${t.destName}", color = Lb.c.fg, style = LbType.bodyStrong)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        Readout("Driven", Fmt.distance(t.drivenDistanceM, units), Modifier.weight(1f), size = 22)
+                        Readout("Time", Fmt.clock(t.drivenDurationS), Modifier.weight(1f), size = 22)
+                        Readout("Route", if (t.routeDistanceM.isFinite()) Fmt.distance(t.routeDistanceM, units) else "Straight line", Modifier.weight(1f), size = 22,
+                            sub = if (t.reroutes > 0) "${t.reroutes} reroute${if (t.reroutes > 1) "s" else ""}" else null)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Saved on this phone only; not uploaded.", color = Lb.c.dim, style = LbType.bodySmall)
+                }
+                Spacer(Modifier.height(24.dp))
+            }
             data?.attitude?.takeIf { mode != RecordMode.TRAIL }?.let { a ->
                 Section("Lean and pitch") { AttitudeReadouts(a, isLandscape()) }
                 Spacer(Modifier.height(24.dp))

@@ -92,6 +92,7 @@ fun RecLayoutEditor(layout: RecLayout, onChange: (RecLayout) -> Unit, modifier: 
         ChoiceRow("Look ahead", listOf("6 s" to 6, "9 s" to 9, "12 s" to 12, "18 s" to 18, "24 s" to 24, "30 s" to 30),
             LOOKAHEADS.minByOrNull { kotlin.math.abs(it - layout.navLookaheadS) } ?: 12,
             sub = "How much road ahead the view shows at your speed (at least 150 m).") { edit { copy(navLookaheadS = it) } }
+        ToggleRow("Street map", layout.navStreets, { edit { copy(navStreets = it) } }, "Every street around you with the route in blue (OpenStreetMap). Off: the route and nearby roads only, drawn offline.")
         ToggleRow("Tilt", layout.navTilt, { edit { copy(navTilt = it) } }, "The road ahead recedes into the distance, like a car's cluster.")
         ToggleRow("Corner numbers", layout.cornerNumbers, { edit { copy(cornerNumbers = it) } }, "Small numbered tags at each corner, the same numbers as the website.")
         ToggleRow("Turn banner", layout.turnBanner, { edit { copy(turnBanner = it) } }, "The next corner, its distance, and the one after when it follows closely.")
