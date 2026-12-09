@@ -96,6 +96,13 @@ export default function PrivacyPage() {
           layer, the tiles come from <strong>OpenStreetMap</strong> in the same way. Lapboard does not send these services your recordings.
         </li>
         <li>
+          <strong>Navigate mode and the in-car street map</strong> (phone app) use open, OpenStreetMap-based services: map tiles from{" "}
+          <strong>OpenFreeMap</strong>, routes from the <strong>FOSSGIS</strong> OSRM server and place search from <strong>OpenStreetMap&apos;s Nominatim</strong>.
+          The phone contacts them directly with what each needs: the area shown, the start and end of a route (and your position when it reroutes), and
+          what you type in search. They see your IP address; the requests carry the app&apos;s name and version but no account or device details. You can
+          point the app at other servers in Settings. The trip itself (start, destination, route) is kept only on your phone and is not uploaded.
+        </li>
+        <li>
           <strong>GitHub</strong> hosts the app&apos;s APK downloads. If you install the APK, downloading it and the app&apos;s update checks contact GitHub,
           which sees your IP address.
         </li>

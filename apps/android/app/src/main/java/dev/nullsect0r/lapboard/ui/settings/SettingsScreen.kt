@@ -290,6 +290,7 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit 
                 })
                 Divider()
                 SettingRow("Fira Sans and Fira Sans Condensed", sub = "SIL Open Font License 1.1", onClick = { license = "licenses/FiraSans-OFL.txt" })
+                SettingRow("MapLibre Native, OpenStreetMap, OpenMapTiles", sub = "BSD 2-Clause; map data ODbL", onClick = { license = "licenses/MapLibre-BSD2.txt" })
                 Divider()
                 SettingRow("Map tiles", sub = "Esri World Imagery and World Street Map")
                 Divider()

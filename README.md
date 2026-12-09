@@ -35,6 +35,10 @@ and a telemetry overlay video rendered on the server for every session.
   how to show each, and the render waits for that answer.
 - **Phone app**: one tap per recording; with Shizuku it reads TrackAddict's folder directly and can
   upload finished drives by itself on Wi-Fi. Without Shizuku, share the files from TrackAddict to Lapboard.
+- **Navigate** (phone app): swipe to Navigate on the Record tab, pick a destination, Go. Turn-by-turn on
+  an OpenStreetMap street map (MapLibre, our own dark style, OSRM routes, Nominatim search, all
+  self-hostable) while the dashcam, GPS and sensors record as usual. The trip stays on the phone.
+  See [docs/spec/navigate.md](docs/spec/navigate.md).
 
 ## Deploy
 

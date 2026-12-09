@@ -96,8 +96,13 @@ object TripNavigator {
         if (prefs.navVoice) voice = Voice(app)
         val metric = prefs.units == Units.KMH
         watch = scope.launch {
+            // the state may still hold the previous recording's end (STOPPED, its id) until this one starts
+            var running = false
             controller.state.collect { st ->
-                if (st.sessionId != null && sessionId == null) { sessionId = st.sessionId; save() }
+                val live = st.phase == RecordingPhase.STARTING || st.phase == RecordingPhase.RECORDING
+                if (live) running = true
+                if (!running) return@collect
+                if (live && st.sessionId != null && sessionId == null) { sessionId = st.sessionId; save() }
                 if (st.phase == RecordingPhase.STOPPING || st.phase == RecordingPhase.STOPPED || st.phase == RecordingPhase.FAILED) {
                     end(save = true); return@collect
                 }

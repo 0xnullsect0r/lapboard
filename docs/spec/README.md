@@ -11,6 +11,7 @@ from it alone. Decisions the owner made are marked **Decided**.
 | [core-api.md](core-api.md) | The shared Kotlin `:core` module (timing engine, file formats) and its API |
 | [server-api.md](server-api.md) | Server API additions: track definitions, device track sync, re-timing |
 | [updates.md](updates.md) | Phone app self-update from GitHub releases |
+| [navigate.md](navigate.md) | Navigate mode (A → B trip over a recording), the street map, track status, map/routing providers |
 | [play.md](play.md) | Google Play: store flavours, AAB release, signing, policy audit, Data safety, listing |
 | [design-research.md](design-research.md) | Raw UI UX Pro Max search output that informed design.md |
 
@@ -21,6 +22,10 @@ from it alone. Decisions the owner made are marked **Decided**.
   auto-upload). Other modes and polish after.
 - **Decided:** satellite tiles from Esri World Imagery (no key, attribution shown) with an
   OpenStreetMap street layer.
+- **Decided (owner, 2026-12-09):** Navigate and the in-car street map use a fully open,
+  self-hostable stack: MapLibre Native, OpenMapTiles-schema vector tiles (OpenFreeMap, or PMTiles),
+  our own dark style, OSRM routing, Nominatim search; never the openstreetmap.org standard tiles.
+  Both builds ship it (navigate.md "Providers").
 - **Decided:** release to the live site whenever unit tests, a container smoke test and
   screenshots pass; each `v*` tag deploys through the updater and publishes the APK.
 - **Decided:** test the app on an Android emulator (the owner's phone isn't connected). Real GPS,

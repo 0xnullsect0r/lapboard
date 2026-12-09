@@ -196,3 +196,10 @@ clock along the bottom line. Speed may be picked for a wing but is not the defau
   swipes aren't saved. The road name moves above the stop button / status strip in a narrow pane.
 - **Debug**: `RecorderDebugActivity` takes `route_file`, `track_file`, `route_drive` (a synthetic
   drive from the route's curvature), `sim_time`, `synth_ref` and layout extras; see its comment.
+
+
+## Street map and track status (2026-12-09)
+
+The Nav pane can draw on a real street map (every surrounding street, the route in blue), and
+shows "Not on track yet" / "Out lap" / "Off track" instead of track-position info when the car
+isn't on the track: see [navigate.md](navigate.md) "Street map in the Nav view" and "Track status".

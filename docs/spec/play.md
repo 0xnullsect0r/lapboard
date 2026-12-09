@@ -207,6 +207,14 @@ lapboard.nullsect0r.dev (a hidden "custom server" for self-hosters can point els
 - Sensor data (accelerometer, gyroscope, barometer) goes into the session CSV with the GPS; Play
   has no separate type for it; it is part of the uploaded session.
 
+**Navigate (navigate.md) — proposed update, owner to confirm before the next Play release:** in
+Navigate the app itself sends the searched text and the route's start / end coordinates (and the
+car's position on a reroute) to the map servers (OpenFreeMap tiles, FOSSGIS OSRM, OSM Nominatim),
+directly, without an account or device identifier; nothing is stored by Lapboard.
+- Location → **Precise location**: add purpose App functionality for routing; *processed
+  ephemerally* by those services; not shared (user-initiated, expected by the user).
+- App activity → **In-app search history**: collected, App functionality, ephemeral, optional.
+
 ## Store listing
 
 `apps/android/store/`: `listing.md` (texts, category, contact), `icon-512.png`,
