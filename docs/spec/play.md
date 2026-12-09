@@ -200,20 +200,37 @@ lapboard.nullsect0r.dev (a hidden "custom server" for self-hosters can point els
   - Location → **Precise location** (GPS traces in uploaded sessions, live position).
   - Photos and videos → **Videos** (the recording video; the server renders an overlay video).
   - Audio → **Voice or sound recordings** (audio track of the video when Audio is on; live mic).
-  - Personal info → **Email address** (the account, created on the website; the app links to it).
+  - Personal info → **Email address** (the account, created on the website; the app links to it). **Name** too (optional at signup).
   - Device or other IDs → **No** (the CSV header carries the phone's make/model and Android
     version for the session file, not an identifier).
   - App activity / diagnostics / analytics → **No** (no analytics or crash reporting SDKs).
 - Sensor data (accelerometer, gyroscope, barometer) goes into the session CSV with the GPS; Play
   has no separate type for it; it is part of the uploaded session.
 
-**Navigate (navigate.md) — proposed update, owner to confirm before the next Play release:** in
-Navigate the app itself sends the searched text and the route's start / end coordinates (and the
-car's position on a reroute) to the map servers (OpenFreeMap tiles, FOSSGIS OSRM, OSM Nominatim),
-directly, without an account or device identifier; nothing is stored by Lapboard.
-- Location → **Precise location**: add purpose App functionality for routing; *processed
-  ephemerally* by those services; not shared (user-initiated, expected by the user).
-- App activity → **In-app search history**: collected, App functionality, ephemeral, optional.
+**As submitted 2026-12-09** (Play Console → App content → Data safety, sent for review):
+
+- Collects data: Yes. Shared with third parties: No. Encrypted in transit: Yes (all default
+  endpoints are HTTPS; cleartext is only possible if the user points the hidden custom-server
+  setting at an `http://` LAN address). Account creation: username, password and other
+  authentication (website signup, 2FA). Delete account URL
+  `https://lapboard.nullsect0r.dev/delete-account`, delete data URL `…/delete-account#data`.
+- Every type is collected, not shared, optional:
+  - Personal info → **Name** (optional field at website signup) and **Email address**: App
+    functionality, Account management (+ Fraud prevention/security for email); not ephemeral.
+  - Location → **Precise location**: sessions, live, and Navigate's route start/end/reroute
+    position sent to FOSSGIS OSRM; not ephemeral.
+  - Location → **Approximate location**: Navigate's search sends Nominatim a ±1° viewbox around
+    the phone; the map tile requests (Esri ArcGIS for the satellite/street maps, OpenFreeMap for
+    Navigate) reveal the area being viewed. App functionality; **not ephemeral** (the public
+    services keep request logs that Lapboard doesn't control).
+  - Photos and videos → **Videos**; Audio → **Voice or sound recordings**: App functionality.
+  - App activity → **In-app search history** (Navigate search text to Nominatim; App
+    functionality, not ephemeral) and **Other user-generated content** (session titles and notes,
+    track names/definitions; App functionality).
+- Not declared: device IDs, analytics, crash logs (no SDKs), files, contacts. Routing, search and
+  tiles use the public services above (no self-hosting planned), which is not "sharing" under
+  Play's rules: the app calls them directly on the user's request, without an account or
+  device identifier.
 
 ## Store listing
 
