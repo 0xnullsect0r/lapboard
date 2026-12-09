@@ -104,7 +104,30 @@ val MODES: List<Triple<RecordMode, String, String?>> = listOf(
     Triple(RecordMode.RAW, "Raw", null),
 )
 
+/**
+ * The Record tab's modes in swipe order (docs/spec/navigate.md "Home"): Circuit, then point to
+ * point, Drag and Navigate one swipe each, then Trail and Raw. Navigate records as Raw (same
+ * files, same upload) with the trip drawn on top, so it isn't a [RecordMode] of its own.
+ */
+enum class HomeMode(val label: String, val record: RecordMode) {
+    CIRCUIT("Circuit", RecordMode.CIRCUIT),
+    SEGMENT("Point to point", RecordMode.SEGMENT),
+    DRAG("Drag", RecordMode.DRAG),
+    NAVIGATE("Navigate", RecordMode.RAW),
+    TRAIL("Trail", RecordMode.TRAIL),
+    RAW("Raw", RecordMode.RAW);
+
+    companion object {
+        fun of(mode: RecordMode, navigate: Boolean): HomeMode =
+            if (navigate) NAVIGATE else entries.first { it.record == mode && it != NAVIGATE }
+    }
+}
+
 /** One line under the mode picker: what the mode times. */
+fun modeHint(mode: HomeMode): String =
+    if (mode == HomeMode.NAVIGATE) "A one-off trip from here to a destination, with turn-by-turn on a street map. Video, GPS and sensors record as in Raw."
+    else modeHint(mode.record)
+
 fun modeHint(mode: RecordMode): String = when (mode) {
     RecordMode.CIRCUIT -> "Laps at the start/finish line, with splits and a live delta."
     RecordMode.SEGMENT -> "Runs from a start to a finish. With no start point, a run starts when you pull away from a stop."
@@ -123,6 +146,9 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 
     var mode by rememberSaveable { mutableStateOf(runCatching { RecordMode.valueOf(prefs.defaultMode) }.getOrDefault(RecordMode.CIRCUIT).let { m -> if (MODES.first { it.first == m }.third != null) RecordMode.CIRCUIT else m }) }
     var modeNote by remember { mutableStateOf<String?>(null) }
+    var navigate by rememberSaveable { mutableStateOf(false) }
+    val plan = remember { dev.nullsect0r.lapboard.nav.TripPlan() }
+    val home = HomeMode.of(mode, navigate)
     var auto by rememberSaveable { mutableStateOf(prefs.autoDetectTrack) }
     var chosen by rememberSaveable { mutableStateOf(prefs.selectedTrack) }
     var picker by remember { mutableStateOf(false) }
@@ -216,7 +242,12 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     fun start() {
         val cfg = config() ?: return
         prefs.videoOn = videoOn
-        controller!!.start(cfg)
+        if (navigate) {
+            val dest = plan.dest ?: return
+            if (!plan.ready(here)) return
+            controller!!.start(cfg)
+            dev.nullsect0r.lapboard.nav.TripNavigator.begin(ctx, controller, plan.start, dest, plan.route, plan.routeError)
+        } else controller!!.start(cfg)
         onStart()
     }
 
@@ -226,26 +257,30 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     AutoStartWatcher(controller, armed) { config() != null && run { armed = false; start(); true } }
 
     // Volume-up starts through the recorder; follow it to the recording screen.
-    AppEvents.setupConfig = { config() }
+    AppEvents.setupConfig = { if (navigate) null else config() }
     DisposableEffect(Unit) { onDispose { AppEvents.setupConfig = { null } } }
     LaunchedEffect(recState.phase) {
         if (recState.phase == dev.nullsect0r.lapboard.recorder.RecordingPhase.STARTING || recState.phase == dev.nullsect0r.lapboard.recorder.RecordingPhase.RECORDING) onStart()
     }
 
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    val modeName = MODES.first { it.first == mode }.second
+    val modeName = home.label
     val available = MODES.filter { it.third == null }
+
+    fun pick(h: HomeMode) { mode = h.record; navigate = h == HomeMode.NAVIGATE; modeNote = null }
+    val homeModes = HomeMode.entries.filter { h -> h == HomeMode.NAVIGATE || available.any { it.first == h.record } }
 
     val modeSection: @Composable () -> Unit = {
         Section("Mode") {
-            Segmented(available.map { it.second to it.first }, mode, { mode = it; modeNote = null }, Modifier.fillMaxWidth(), compact = true, equalWidth = true, wrap = true)
-            Spacer(Modifier.height(8.dp))
-            Text(modeNote ?: modeHint(mode), color = Lb.c.muted, style = LbType.bodySmall)
+            Segmented(homeModes.map { it.label to it }, home, { pick(it) }, Modifier.fillMaxWidth(), compact = true, equalWidth = true, wrap = true)
+            Spacer(Modifier.height(10.dp))
+            ModePager(homeModes, home, { pick(it) }) { h -> if (h == home) modeNote ?: modeHint(h) else modeHint(h) }
         }
     }
 
     val trackSection: @Composable () -> Unit = {
-        if (timed) TrackSection(picked, auto, nearest == null && auto, tapAtLine, prefs.units, onAuto = { auto = it }, onChange = { picker = true }, onOpenTracks = onOpenTracks)
+        if (navigate) dev.nullsect0r.lapboard.nav.NavigateSetup(plan, here, prefs.units)
+        else if (timed) TrackSection(picked, auto, nearest == null && auto, tapAtLine, prefs.units, onAuto = { auto = it }, onChange = { picker = true }, onOpenTracks = onOpenTracks)
         else Section("Track", note = "Not needed") {
             Text(
                 when (mode) {
@@ -294,9 +329,19 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
             // before tracks loaded and started recordings with no track (integration fix).
             if (armed) ArmedBar(prefs.units, recState.gps.lastFix?.speedMps?.takeIf { recState.gps.hasFix }) { armed = false }
             else if (autoStart) PrimaryButton(blocker ?: "Arm: start at ${autoStartSpeedText(prefs.units)}", { armed = true }, Modifier.fillMaxWidth(), enabled = blocker == null, height = 56.dp, large = true, icon = if (blocker == null) LbIcons.Record else null)
+            else if (navigate) {
+                val why = blocker ?: when {
+                    plan.dest == null -> "Choose a destination"
+                    plan.routing -> "Finding a route…"
+                    !plan.ready(here) -> "Waiting for GPS"
+                    else -> null
+                }
+                PrimaryButton(why ?: "Go: record and navigate", { start() }, Modifier.fillMaxWidth(), enabled = why == null, height = 56.dp, large = true, icon = if (why == null) LbIcons.Record else null)
+            }
             else PrimaryButton(blocker ?: "Start ${modeName.lowercase()}", { start() }, Modifier.fillMaxWidth(), enabled = blocker == null, height = 56.dp, large = true, icon = if (blocker == null) LbIcons.Record else null)
             val hint = when {
                 controller == null -> "The recorder isn't in this build yet (${RecorderAccess.error ?: "not available"})."
+                navigate && prefs.volumeKeys -> "Volume up stops recording. Starting a trip needs Go."
                 prefs.volumeKeys -> "Volume up also starts and stops recording."
                 else -> null
             }
@@ -602,5 +647,49 @@ private fun SubSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Un
         Spacer(Modifier.width(10.dp))
         Text(title, color = Lb.c.fg, style = LbType.body, modifier = Modifier.weight(1f))
         LbSwitch(checked, onChange)
+    }
+}
+
+
+/**
+ * The mode as a swipeable card (docs/spec/navigate.md "Home"): swipe to the next mode (Circuit →
+ * Point to point → Drag → Navigate → …), dots underneath. Kept in step with the buttons above.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ModePager(modes: List<HomeMode>, current: HomeMode, onPick: (HomeMode) -> Unit, hint: (HomeMode) -> String) {
+    val pager = androidx.compose.foundation.pager.rememberPagerState(modes.indexOf(current).coerceAtLeast(0)) { modes.size }
+    // buttons → pager
+    LaunchedEffect(current) {
+        val i = modes.indexOf(current)
+        if (i >= 0 && i != pager.currentPage) pager.animateScrollToPage(i)
+    }
+    // pager → mode, once a swipe settles
+    LaunchedEffect(pager.settledPage) {
+        modes.getOrNull(pager.settledPage)?.let { if (it != current) onPick(it) }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        androidx.compose.foundation.pager.HorizontalPager(
+            pager, Modifier.fillMaxWidth().clip(SurfaceShape).background(Lb.c.panel).border(1.dp, Lb.c.line, SurfaceShape),
+            pageSpacing = 8.dp,
+        ) { i ->
+            val m = modes[i]
+            Column(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(m.label, color = Lb.c.fg, style = LbType.title, modifier = Modifier.weight(1f))
+                    if (i < modes.lastIndex) Text("Swipe for ${modes[i + 1].label.lowercase()}", color = Lb.c.dim, style = LbType.bodySmall)
+                    if (i < modes.lastIndex) Icon(LbIcons.ChevronRight, null, tint = Lb.c.dim, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(hint(m), color = Lb.c.muted, style = LbType.bodySmall)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+            modes.forEachIndexed { i, _ ->
+                val on = i == pager.currentPage
+                Box(Modifier.padding(horizontal = 3.dp).size(width = if (on) 16.dp else 6.dp, height = 6.dp).clip(CircleShape)
+                    .background(if (on) Lb.c.accent else Lb.c.lineStrong))
+            }
+        }
     }
 }
