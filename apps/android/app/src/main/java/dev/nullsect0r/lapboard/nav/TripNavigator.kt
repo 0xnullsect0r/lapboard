@@ -163,10 +163,12 @@ object TripNavigator {
                 TripServices.route(Prefs(app), fix.lat to fix.lon, dest.lat to dest.lon, fix.headingDeg?.takeIf { fix.speedMps > 3 })
             }
             r.onSuccess { route ->
+                Log.i(TAG, "rerouted: ${route.size} points, ${route.steps.size} steps")
                 follower = TripFollower(route)
                 spokenStep = -1; spoken.clear()
                 _state.update { it.copy(route = route, routing = false, rerouting = false, error = null, reroutes = it.reroutes + 1, progress = null) }
             }.onFailure { e ->
+                Log.i(TAG, "reroute failed: ${e.message}")
                 _state.update { it.copy(routing = false, rerouting = false, error = e.message ?: "Rerouting failed") }
             }
         }

@@ -86,6 +86,14 @@ internal fun splitLine(lat: DoubleArray, lon: DoubleArray, cum: DoubleArray, s: 
     return GeoLine(bLat, bLon) to GeoLine(aLat, aLon)
 }
 
+/** A closed loop from [s] all the way round: the whole circuit is ahead (behind is empty). */
+internal fun loopFrom(lat: DoubleArray, lon: DoubleArray, cum: DoubleArray, s: Double): GeoLine {
+    val (b, a) = splitLine(lat, lon, cum, s)
+    if (b.size == 0 || a.size == 0) return GeoLine(lat, lon)
+    // a runs from s to the end (≈ the start), then b from the start back to s
+    return GeoLine(a.lat + b.lat.copyOfRange(1, b.size), a.lon + b.lon.copyOfRange(1, b.size))
+}
+
 private fun Fix.toCar() = MapCar(lat, lon, headingDeg, speedMps)
 
 /**
@@ -105,6 +113,8 @@ internal fun TrackStreetNav(
     val lines = remember(route, sKey) {
         if (route == null) GeoLine.EMPTY to GeoLine.EMPTY
         else if (sKey == null) GeoLine.EMPTY to GeoLine(route.lat, route.lon)
+        // a circuit: the whole lap ahead in blue, from the car round to the car
+        else if (route.closed) GeoLine.EMPTY to loopFrom(route.lat, route.lon, route.cumM, p.sM)
         else splitLine(route.lat, route.lon, route.cumM, p.sM)
     }
     BoxWithConstraints(Modifier.fillMaxSize().semantics { contentDescription = "Street map" + (status.label?.let { ", $it" } ?: "") }) {
@@ -163,7 +173,7 @@ internal fun TripPane(st: RecordingState, controller: RecorderController, metric
             Modifier.fillMaxSize(),
             ahead = lines.second, behind = lines.first,
             car = fix?.toCar(), dest = trip.dest?.let { it.lat to it.lon },
-            follow = true, tilt = true, carY = 0.74f,
+            follow = true, tilt = true, carY = 0.7f,
         )
         Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
@@ -172,6 +182,12 @@ internal fun TripPane(st: RecordingState, controller: RecorderController, metric
                 else -> {}
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(Modifier.clickable(onClickLabel = if (trip.voice) "Mute spoken directions" else "Speak directions") { TripNavigator.setVoice(!trip.voice) }) {
+                    Text(if (trip.voice) "Voice on" else "Voice off", color = if (trip.voice) NavColors.ahead else NavColors.label, fontSize = 15.sp)
+                }
+                Chip(Modifier.clickable(onClickLabel = "End navigation, keep recording") { TripNavigator.end() }) {
+                    Text("End trip", color = NavColors.label, fontSize = 15.sp)
+                }
                 if (trip.routing) Chip {
                     CircularProgressIndicator(Modifier.size(14.dp), color = NavColors.ahead, strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
@@ -193,30 +209,21 @@ internal fun TripPane(st: RecordingState, controller: RecorderController, metric
             Text(fix?.let { speedText(it.speedMps, metric) } ?: "—", style = RecorderType.timing, fontSize = 34.sp, color = NavColors.text)
             Text(if (metric) "km/h" else "mph", style = RecorderType.label, fontSize = 12.sp, color = NavColors.label)
         }
-        // arrival time, distance and time left: above the stop button, clear of the status strip
+        // arrival time, time and distance left: along the bottom, right of the stop button
         val left = p?.remainingM ?: trip.beeline?.distanceM
         if (left != null) {
-            Row(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 84.dp)
+            Row(Modifier.align(Alignment.BottomStart).padding(start = insetStart.coerceAtLeast(12.dp), bottom = 12.dp, end = 12.dp)
                 .clip(RoundedCornerShape(10.dp)).background(NavColors.panel.copy(alpha = 0.92f)).border(1.dp, NavColors.panelEdge, RoundedCornerShape(10.dp))
-                .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                .heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 p?.let {
                     val eta = LocalTime.now().plusSeconds(it.remainingS.toLong()).format(DateTimeFormatter.ofPattern("H:mm"))
                     Text(eta, style = RecorderType.timing, fontSize = 26.sp, color = NavColors.text)
                     Text(" arrival", style = RecorderType.label, fontSize = 13.sp, color = NavColors.label)
                     Spacer(Modifier.width(14.dp))
-                    Text(tripDuration(it.remainingS), style = RecorderType.label, fontSize = 18.sp, color = NavColors.text)
+                    Text(tripDuration(it.remainingS), style = RecorderType.label, fontSize = 18.sp, color = NavColors.text, maxLines = 1)
                     Spacer(Modifier.width(14.dp))
                 }
-                Text(Fmt.distance(left, units), style = RecorderType.label, fontSize = 18.sp, color = NavColors.text)
-                Spacer(Modifier.width(14.dp))
-                Text(if (trip.voice) "Voice on" else "Voice off", style = RecorderType.label, fontSize = 15.sp,
-                    color = if (trip.voice) NavColors.ahead else NavColors.label,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Spoken directions") { TripNavigator.setVoice(!trip.voice) }
-                        .border(1.dp, NavColors.panelEdge, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("End trip", style = RecorderType.label, fontSize = 15.sp, color = NavColors.label,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "End navigation, keep recording") { TripNavigator.end() }
-                        .border(1.dp, NavColors.panelEdge, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
+                Text(Fmt.distance(left, units), style = RecorderType.label, fontSize = 18.sp, color = NavColors.text, maxLines = 1)
             }
         }
         if (trip.phase == TripNavigator.Phase.ARRIVED) ArrivedCard(trip.dest?.name ?: "your destination", controller, Modifier.align(Alignment.Center))

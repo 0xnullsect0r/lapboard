@@ -272,7 +272,9 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 
     val modeSection: @Composable () -> Unit = {
         Section("Mode") {
-            Segmented(homeModes.map { it.label to it }, home, { pick(it) }, Modifier.fillMaxWidth(), compact = true, equalWidth = true, wrap = true)
+            // six options: give the long single word room so "Navigate" doesn't break mid-word
+            Segmented(homeModes.map { it.label to it }, home, { pick(it) }, Modifier.fillMaxWidth(), compact = true, equalWidth = true, wrap = true,
+                weights = homeModes.map { when (it) { HomeMode.NAVIGATE -> 1.3f; HomeMode.CIRCUIT -> 1.1f; HomeMode.SEGMENT -> 1f; HomeMode.RAW -> 0.8f; else -> 0.85f } })
             Spacer(Modifier.height(10.dp))
             ModePager(homeModes, home, { pick(it) }) { h -> if (h == home) modeNote ?: modeHint(h) else modeHint(h) }
         }

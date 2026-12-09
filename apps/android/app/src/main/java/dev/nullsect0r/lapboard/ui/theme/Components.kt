@@ -449,6 +449,8 @@ fun <T> Segmented(
     equalWidth: Boolean = false,
     /** Let long labels take two lines (centred) instead of clipping. */
     wrap: Boolean = false,
+    /** With [equalWidth]: each option's share of the width (null = equal). */
+    weights: List<Float>? = null,
 ) {
     val c = Lb.c
     Row(
@@ -466,7 +468,7 @@ fun <T> Segmented(
             if (i > 0) VDivider(color = c.lineStrong)
             Box(
                 Modifier
-                    .then(if (equalWidth) Modifier.weight(1f) else Modifier)
+                    .then(if (equalWidth) Modifier.weight(weights?.getOrNull(i) ?: 1f) else Modifier)
                     .fillMaxHeight()
                     .heightIn(min = 48.dp)
                     .background(if (on) c.accentSoft else Color.Transparent)

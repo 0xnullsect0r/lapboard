@@ -82,7 +82,8 @@ class TripPlan {
 
 /** Formats a duration as "1 h 05 min" / "12 min". */
 fun tripDuration(s: Double): String {
-    val m = (s / 60).toInt().coerceAtLeast(if (s > 0) 1 else 0)
+    if (s < 60) return "< 1 min"
+    val m = (s / 60).toInt()
     return if (m >= 60) "%d h %02d min".format(Locale.ROOT, m / 60, m % 60) else "$m min"
 }
 
