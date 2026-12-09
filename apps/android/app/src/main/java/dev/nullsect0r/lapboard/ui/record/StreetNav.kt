@@ -135,7 +135,8 @@ internal fun TrackStreetNav(
             val top = if (opts.turnBanner && nav.planned && status.positional && next.isNotEmpty()) 120.dp else 12.dp
             Pill(label, if (status == TrackStatus.OFF_TRACK) NavColors.off else NavColors.label, Modifier.align(Alignment.TopCenter).padding(top = top))
         }
-        if (route == null) Pill("No route for this track", NavColors.label, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+        // only with a track: a Raw drive has no track to have a route for
+        if (route == null && st.config?.track != null) Pill("No route for this track", NavColors.label, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
         val road = p?.takeIf { status.positional && nav.planned }?.roadName?.takeIf { it.isNotBlank() }
         if (road != null) {
             val lift = maxWidth - insetStart - insetEnd < 230.dp

@@ -115,7 +115,10 @@ fun NavMap(
     val tap by rememberUpdatedState(onTap)
     val view = remember {
         MapLibre.getInstance(ctx.applicationContext)
-        MapView(ctx).apply {
+        // in a scrolling screen a SurfaceView ignores Compose's clipping: draw to a TextureView there;
+        // the in-car (follow) maps keep the cheaper SurfaceView
+        val opts = org.maplibre.android.maps.MapLibreMapOptions.createFromAttributes(ctx).textureMode(!follow)
+        MapView(ctx, opts).apply {
             onCreate(null)
             getMapAsync { m ->
                 m.uiSettings.isLogoEnabled = false

@@ -41,6 +41,15 @@ object NavServers {
     val userAgent = "Lapboard-Android/${BuildConfig.VERSION_NAME} (+https://github.com/0xnullsect0r/lapboard)"
 }
 
+/** [runCatching] for suspend calls that lets coroutine cancellation through (a cancelled request is not an error). */
+suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
+}
+
 /** A network action that failed, with words for the screen. */
 class NavError(message: String) : IOException(message)
 

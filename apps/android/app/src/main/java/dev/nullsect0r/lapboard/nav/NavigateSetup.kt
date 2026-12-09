@@ -80,6 +80,21 @@ class TripPlan {
         dest != null && !routing && (route != null || routeError != null) && (start != null || here != null)
 }
 
+/**
+ * The plan on the Record tab, kept for the app's lifetime: it survives rotating the phone and
+ * coming back from a recording (the route is planned again from where the phone is then).
+ */
+object TripPlans {
+    val current = TripPlan()
+
+    /** After Go: the next trip plans its route afresh from wherever the phone is then. */
+    fun used() {
+        current.route = null
+        current.routeError = null
+        current.routeTry++
+    }
+}
+
 /** Formats a duration as "1 h 05 min" / "12 min". */
 fun tripDuration(s: Double): String {
     if (s < 60) return "< 1 min"
@@ -107,10 +122,13 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
         focus.clearFocus()
         plan.searching = true; plan.searchError = null
         scope.launch {
-            runCatching { TripServices.search(prefs, q, here) }
-                .onSuccess { plan.results = it; plan.searched = true }
-                .onFailure { plan.searchError = it.message ?: "Search failed"; plan.results = emptyList() }
-            plan.searching = false
+            try {
+                attempt { TripServices.search(prefs, q, here) }
+                    .onSuccess { plan.results = it; plan.searched = true }
+                    .onFailure { plan.searchError = it.message ?: "Search failed"; plan.results = emptyList() }
+            } finally {
+                plan.searching = false
+            }
         }
     }
 
@@ -121,10 +139,14 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
         val d = plan.dest ?: return@LaunchedEffect
         val f = from ?: return@LaunchedEffect
         plan.routing = true; plan.routeError = null; plan.route = null
-        runCatching { TripServices.route(prefs, f, d.lat to d.lon) }
-            .onSuccess { plan.route = it }
-            .onFailure { plan.routeError = it.message ?: "Routing failed" }
-        plan.routing = false
+        try {
+            attempt { TripServices.route(prefs, f, d.lat to d.lon) }
+                .onSuccess { plan.route = it }
+                .onFailure { plan.routeError = it.message ?: "Routing failed" }
+        } finally {
+            // a newer request (the ends changed) has taken over when this one was cancelled
+            plan.routing = false
+        }
     }
 
     Section("Destination", note = if (plan.dest == null) "Search or tap the map" else null) {

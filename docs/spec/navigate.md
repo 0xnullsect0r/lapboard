@@ -26,6 +26,8 @@ Navigate replaces the Track section with **Destination**:
 - The route is fetched as soon as both ends are known: spinner "Finding a route…", then distance,
   time and turn count on the map preview; on failure the reason, **Retry**, and a note that Go
   still works with a straight-line pointer.
+- The plan (and the chosen mode) is kept while the app runs: rotating the phone or coming back
+  from a recording keeps the destination; the route is planned again from where the phone is.
 - **Go: record and navigate** starts the recording (Raw, with the Video section's settings) and
   the trip. Disabled with a reason: "Choose a destination", "Finding a route…", "Waiting for GPS",
   or the usual readiness blocker. Volume-up doesn't start a trip (it still stops the recording).
@@ -62,6 +64,9 @@ adapts to a half or full pane.
   once early (≈ 25 s out, ≥ 300 m), once close (≈ 8 s, ≥ 60 m), once at it; "Rerouting"; "You
   have arrived". Navigation-guidance audio attributes with transient may-duck focus: music dips,
   the recording's microphone is never paused.
+- Threads: fixes, routing results and screen actions (End trip, Voice, Retry) are handled one at
+  a time; a routing answer that arrives after its trip ended (or a newer one began) is dropped. A
+  cancelled request (the ends changed) is never shown as an error.
 - Background: the trip runs in the app process, which the recorder's foreground service keeps
   alive, so guidance and speech continue with the screen off. It ends when the recording stops.
 

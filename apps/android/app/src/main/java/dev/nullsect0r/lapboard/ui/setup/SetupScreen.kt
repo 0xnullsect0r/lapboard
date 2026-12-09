@@ -123,6 +123,11 @@ enum class HomeMode(val label: String, val record: RecordMode) {
     }
 }
 
+/** The Record tab's last mode, for the app's lifetime (see SetupScreen: survives rotation). */
+object RecordTabMemory {
+    @Volatile var home: HomeMode? = null
+}
+
 /** One line under the mode picker: what the mode times. */
 fun modeHint(mode: HomeMode): String =
     if (mode == HomeMode.NAVIGATE) "A one-off trip from here to a destination, with turn-by-turn on a street map. Video, GPS and sensors record as in Raw."
@@ -144,10 +149,12 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     val controller = remember { RecorderAccess.controller(ctx) }
     val recState by (controller?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(RecordingState()) }).collectAsState()
 
-    var mode by rememberSaveable { mutableStateOf(runCatching { RecordMode.valueOf(prefs.defaultMode) }.getOrDefault(RecordMode.CIRCUIT).let { m -> if (MODES.first { it.first == m }.third != null) RecordMode.CIRCUIT else m }) }
+    // The app shell lays the screens out differently in landscape, so rememberSaveable state
+    // doesn't survive a rotation: the chosen mode is also kept for the app's lifetime.
+    var mode by rememberSaveable { mutableStateOf(RecordTabMemory.home?.record ?: runCatching { RecordMode.valueOf(prefs.defaultMode) }.getOrDefault(RecordMode.CIRCUIT).let { m -> if (MODES.first { it.first == m }.third != null) RecordMode.CIRCUIT else m }) }
     var modeNote by remember { mutableStateOf<String?>(null) }
-    var navigate by rememberSaveable { mutableStateOf(false) }
-    val plan = remember { dev.nullsect0r.lapboard.nav.TripPlan() }
+    var navigate by rememberSaveable { mutableStateOf(RecordTabMemory.home == HomeMode.NAVIGATE) }
+    val plan = dev.nullsect0r.lapboard.nav.TripPlans.current
     val home = HomeMode.of(mode, navigate)
     var auto by rememberSaveable { mutableStateOf(prefs.autoDetectTrack) }
     var chosen by rememberSaveable { mutableStateOf(prefs.selectedTrack) }
@@ -247,6 +254,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
             if (!plan.ready(here)) return
             controller!!.start(cfg)
             dev.nullsect0r.lapboard.nav.TripNavigator.begin(ctx, controller, plan.start, dest, plan.route, plan.routeError)
+            dev.nullsect0r.lapboard.nav.TripPlans.used()
         } else controller!!.start(cfg)
         onStart()
     }
@@ -267,7 +275,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     val modeName = home.label
     val available = MODES.filter { it.third == null }
 
-    fun pick(h: HomeMode) { mode = h.record; navigate = h == HomeMode.NAVIGATE; modeNote = null }
+    fun pick(h: HomeMode) { mode = h.record; navigate = h == HomeMode.NAVIGATE; modeNote = null; RecordTabMemory.home = h }
     val homeModes = HomeMode.entries.filter { h -> h == HomeMode.NAVIGATE || available.any { it.first == h.record } }
 
     val modeSection: @Composable () -> Unit = {

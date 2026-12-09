@@ -68,7 +68,11 @@ object TripNavigator {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Fixes, routing results and screen actions all run here, one at a time. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    /** Bumped by every begin / end: a routing result for an older trip is dropped. */
+    @Volatile private var gen = 0
     private var watch: Job? = null
     private var follower: TripFollower? = null
     private var lastFixNanos = 0L
@@ -84,10 +88,12 @@ object TripNavigator {
     private lateinit var app: Context
 
     /** Starts guidance on top of the recording [controller] has just started. [route] may be null (routing failed: beeline). */
+    @Synchronized
     fun begin(context: Context, controller: RecorderController, start: Place?, dest: Place, route: TripRoute?, error: String?) {
         app = context.applicationContext
         val prefs = Prefs(app)
         end(save = false)
+        val g = ++gen
         follower = route?.let { TripFollower(it) }
         lastFixNanos = 0L; lastRerouteAt = 0L; sessionId = null; drivenM = 0.0; prevFix = null
         startedAtUtc = System.currentTimeMillis(); startedNanos = SystemClock.elapsedRealtimeNanos()
@@ -98,7 +104,8 @@ object TripNavigator {
         watch = scope.launch {
             // the state may still hold the previous recording's end (STOPPED, its id) until this one starts
             var running = false
-            controller.state.collect { st ->
+            controller.state.collect { st -> synchronized(this@TripNavigator) {
+                if (g != gen) return@collect
                 val live = st.phase == RecordingPhase.STARTING || st.phase == RecordingPhase.RECORDING
                 if (live) running = true
                 if (!running) return@collect
@@ -110,12 +117,14 @@ object TripNavigator {
                 if (fix.tNanos == lastFixNanos) return@collect
                 lastFixNanos = fix.tNanos
                 onFix(fix, metric)
-            }
+            } }
         }
     }
 
+    @Synchronized
     private fun onFix(fix: Fix, metric: Boolean) {
-        prevFix?.let { p -> Core.distanceM(p.lat, p.lon, fix.lat, fix.lon).takeIf { it < 500 }?.let { drivenM += it } }
+        // parked GPS wanders: only count distance while moving
+        prevFix?.let { p -> Core.distanceM(p.lat, p.lon, fix.lat, fix.lon).takeIf { it < 500 && fix.speedMps > 1.0 }?.let { drivenM += it } }
         prevFix = fix
         val s = _state.value
         val dest = s.dest ?: return
@@ -152,62 +161,82 @@ object TripNavigator {
         v.say(TripPhrases.spoken(step, p.toStepM, metric))
     }
 
+    @Synchronized
     private fun arrive() {
         _state.update { it.copy(phase = Phase.ARRIVED) }
         if (_state.value.voice) voice?.say("You have arrived")
         save()
     }
 
+    @Synchronized
     private fun reroute(fix: Fix) {
         lastRerouteAt = SystemClock.elapsedRealtime()
         val dest = _state.value.dest ?: return
         _state.update { it.copy(routing = true, rerouting = true) }
         if (_state.value.voice) voice?.say("Rerouting")
+        val g = gen
         scope.launch {
-            val r = runCatching {
+            val r = attempt {
                 TripServices.route(Prefs(app), fix.lat to fix.lon, dest.lat to dest.lon, fix.headingDeg?.takeIf { fix.speedMps > 3 })
             }
-            r.onSuccess { route ->
-                Log.i(TAG, "rerouted: ${route.size} points, ${route.steps.size} steps")
-                follower = TripFollower(route)
-                spokenStep = -1; spoken.clear()
-                _state.update { it.copy(route = route, routing = false, rerouting = false, error = null, reroutes = it.reroutes + 1, progress = null) }
-            }.onFailure { e ->
-                Log.i(TAG, "reroute failed: ${e.message}")
-                _state.update { it.copy(routing = false, rerouting = false, error = e.message ?: "Rerouting failed") }
+            synchronized(this@TripNavigator) {
+                if (g != gen) return@launch
+                r.onSuccess { route ->
+                    Log.i(TAG, "rerouted: ${route.size} points, ${route.steps.size} steps")
+                    follower = TripFollower(route)
+                    spokenStep = -1; spoken.clear()
+                    _state.update { it.copy(route = route, routing = false, rerouting = false, error = null, reroutes = it.reroutes + 1, progress = null) }
+                }.onFailure { e ->
+                    Log.i(TAG, "reroute failed: ${e.message}")
+                    _state.update { it.copy(routing = false, rerouting = false, error = e.message ?: "Rerouting failed") }
+                }
             }
         }
     }
 
     /** Retry routing from where the car is (after a failure, or on demand). */
     fun retry() {
+        scope.launch { retryNow() }
+    }
+
+    @Synchronized
+    private fun retryNow() {
         if (!_state.value.active || _state.value.routing) return
         val fix = _state.value.fix
         val from = fix?.let { it.lat to it.lon } ?: _state.value.start?.let { it.lat to it.lon } ?: return
         val dest = _state.value.dest ?: return
         lastRerouteAt = SystemClock.elapsedRealtime()
         _state.update { it.copy(routing = true) }
+        val g = gen
         scope.launch {
-            runCatching { TripServices.route(Prefs(app), from, dest.lat to dest.lon, fix?.headingDeg?.takeIf { fix.speedMps > 3 }) }
-                .onSuccess { route ->
+            val r = attempt { TripServices.route(Prefs(app), from, dest.lat to dest.lon, fix?.headingDeg?.takeIf { fix.speedMps > 3 }) }
+            synchronized(this@TripNavigator) {
+                if (g != gen) return@launch
+                r.onSuccess { route ->
                     follower = TripFollower(route)
                     spokenStep = -1; spoken.clear()
                     _state.update { it.copy(route = route, routing = false, error = null, progress = null) }
-                }
-                .onFailure { e -> _state.update { it.copy(routing = false, error = e.message ?: "Routing failed") } }
+                }.onFailure { e -> _state.update { it.copy(routing = false, error = e.message ?: "Routing failed") } }
+            }
         }
     }
 
+    @Synchronized
     fun setVoice(on: Boolean) {
-        if (::app.isInitialized) Prefs(app).navVoice = on
-        if (on && voice == null && ::app.isInitialized) voice = Voice(app)
-        if (!on) voice?.stop()
+        if (!_state.value.active) return
+        Prefs(app).navVoice = on
         _state.update { it.copy(voice = on) }
+        scope.launch {
+            if (on && voice == null && _state.value.active) voice = Voice(app)
+            if (!on) voice?.stop()
+        }
     }
 
-    /** Stops guidance (the recording carries on unless the screen stops it too). */
+    /** Stops guidance (the recording carries on unless the screen stops it too). Safe from any thread. */
+    @Synchronized
     fun end(save: Boolean = true) {
         if (!_state.value.active) return
+        gen++
         if (save) save()
         watch?.cancel(); watch = null
         voice?.shutdown(); voice = null
@@ -216,6 +245,7 @@ object TripNavigator {
     }
 
     /** Writes the trip next to the session's files. Phone only: never uploaded (docs/spec/navigate.md "Privacy"). */
+    @Synchronized
     private fun save() {
         val id = sessionId ?: return
         val s = _state.value
