@@ -131,6 +131,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
+    // Navigate mode's street map (docs/spec/navigate.md): MapLibre Native (BSD-2), OSM vector tiles
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
     // QR codes on share links (the encoder only; pure Java)
     implementation("com.google.zxing:core:3.5.3")
     // Play flavour only: Play's in-app update prompt (no self-updater there)

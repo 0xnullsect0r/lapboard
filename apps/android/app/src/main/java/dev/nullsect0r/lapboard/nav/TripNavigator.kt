@@ -1,0 +1,280 @@
+package dev.nullsect0r.lapboard.nav
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Bundle
+import android.os.SystemClock
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
+import dev.nullsect0r.lapboard.Prefs
+import dev.nullsect0r.lapboard.core.Beeline
+import dev.nullsect0r.lapboard.core.Core
+import dev.nullsect0r.lapboard.core.Fix
+import dev.nullsect0r.lapboard.core.Place
+import dev.nullsect0r.lapboard.core.Polyline
+import dev.nullsect0r.lapboard.core.TripFollower
+import dev.nullsect0r.lapboard.core.TripPhrases
+import dev.nullsect0r.lapboard.core.TripProgress
+import dev.nullsect0r.lapboard.core.TripRoute
+import dev.nullsect0r.lapboard.core.TripSummary
+import dev.nullsect0r.lapboard.core.TripVoice
+import dev.nullsect0r.lapboard.data.Units
+import dev.nullsect0r.lapboard.recorder.RecorderController
+import dev.nullsect0r.lapboard.recorder.RecordingPhase
+import dev.nullsect0r.lapboard.recorder.SessionStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
+
+/**
+ * The Navigate trip (docs/spec/navigate.md): an overlay on a normal recording. It reads the
+ * recorder's fixes and never writes to the recorder, so recording, GPS sampling, video and upload
+ * are exactly as in Raw mode. It lives in the app process, which the recorder's foreground service
+ * keeps alive, so guidance (and speech) carries on with the screen off or the app in the background.
+ * Ends by itself when the recording stops; the trip is saved as sessions/<id>/trip.json.
+ */
+object TripNavigator {
+    enum class Phase { IDLE, ACTIVE, ARRIVED }
+
+    data class State(
+        val phase: Phase = Phase.IDLE,
+        val start: Place? = null,
+        val dest: Place? = null,
+        val route: TripRoute? = null,
+        val progress: TripProgress? = null,
+        /** A route request is in flight (first route, Retry or a reroute). */
+        val routing: Boolean = false,
+        val rerouting: Boolean = false,
+        /** The last routing failure (then [beeline] guides). */
+        val error: String? = null,
+        val beeline: Beeline? = null,
+        val reroutes: Int = 0,
+        val voice: Boolean = true,
+        val fix: Fix? = null,
+    ) {
+        val active: Boolean get() = phase != Phase.IDLE
+    }
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var watch: Job? = null
+    private var follower: TripFollower? = null
+    private var lastFixNanos = 0L
+    private var lastRerouteAt = 0L
+    private var sessionId: String? = null
+    private var startedAtUtc = 0L
+    private var startedNanos = 0L
+    private var drivenM = 0.0
+    private var prevFix: Fix? = null
+    private var voice: Voice? = null
+    private var spokenStep = -1
+    private val spoken = HashSet<TripVoice.Stage>()
+    private lateinit var app: Context
+
+    /** Starts guidance on top of the recording [controller] has just started. [route] may be null (routing failed: beeline). */
+    fun begin(context: Context, controller: RecorderController, start: Place?, dest: Place, route: TripRoute?, error: String?) {
+        app = context.applicationContext
+        val prefs = Prefs(app)
+        end(save = false)
+        follower = route?.let { TripFollower(it) }
+        lastFixNanos = 0L; lastRerouteAt = 0L; sessionId = null; drivenM = 0.0; prevFix = null
+        startedAtUtc = System.currentTimeMillis(); startedNanos = SystemClock.elapsedRealtimeNanos()
+        spokenStep = -1; spoken.clear()
+        _state.value = State(Phase.ACTIVE, start, dest, route, error = error, voice = prefs.navVoice)
+        if (prefs.navVoice) voice = Voice(app)
+        val metric = prefs.units == Units.KMH
+        watch = scope.launch {
+            controller.state.collect { st ->
+                if (st.sessionId != null && sessionId == null) { sessionId = st.sessionId; save() }
+                if (st.phase == RecordingPhase.STOPPING || st.phase == RecordingPhase.STOPPED || st.phase == RecordingPhase.FAILED) {
+                    end(save = true); return@collect
+                }
+                val fix = st.gps.lastFix ?: return@collect
+                if (fix.tNanos == lastFixNanos) return@collect
+                lastFixNanos = fix.tNanos
+                onFix(fix, metric)
+            }
+        }
+    }
+
+    private fun onFix(fix: Fix, metric: Boolean) {
+        prevFix?.let { p -> Core.distanceM(p.lat, p.lon, fix.lat, fix.lon).takeIf { it < 500 }?.let { drivenM += it } }
+        prevFix = fix
+        val s = _state.value
+        val dest = s.dest ?: return
+        val f = follower
+        val beeline = Beeline.between(fix.lat, fix.lon, dest.lat, dest.lon)
+        if (f == null) {
+            // no route: straight line, and arrival by distance alone
+            val arrived = beeline.distanceM < TripFollower.ARRIVE_M * 1.5
+            _state.update { it.copy(fix = fix, beeline = beeline, phase = if (arrived) Phase.ARRIVED else it.phase) }
+            if (arrived && s.phase == Phase.ACTIVE) arrive()
+            return
+        }
+        val p = f.onFix(fix.lat, fix.lon, fix.tNanos, fix.accuracyM)
+        _state.update { it.copy(fix = fix, progress = p, beeline = beeline) }
+        if (p.arrived && s.phase == Phase.ACTIVE) { arrive(); return }
+        if (s.phase != Phase.ACTIVE) return
+        if (p.offRoute && !s.routing && SystemClock.elapsedRealtime() - lastRerouteAt > REROUTE_GAP_MS) {
+            reroute(fix)
+            return
+        }
+        speak(f.route, p, fix.speedMps, metric)
+    }
+
+    private fun speak(r: TripRoute, p: TripProgress, speed: Double, metric: Boolean) {
+        val v = voice ?: return
+        if (!_state.value.voice || p.stepIndex < 0 || p.offRoute) return
+        if (p.stepIndex != spokenStep) { spokenStep = p.stepIndex; spoken.clear() }
+        val step = r.steps.getOrNull(p.stepIndex) ?: return
+        val before = r.steps.getOrNull(p.stepIndex - 1)?.lengthM ?: step.startM
+        val stage = TripVoice.due(p.toStepM, speed, before, spoken) ?: return
+        spoken += stage
+        // the "now" call of an arrival is said by arrive()
+        if (step.type == "arrive" && stage == TripVoice.Stage.NOW) return
+        v.say(TripPhrases.spoken(step, p.toStepM, metric))
+    }
+
+    private fun arrive() {
+        _state.update { it.copy(phase = Phase.ARRIVED) }
+        if (_state.value.voice) voice?.say("You have arrived")
+        save()
+    }
+
+    private fun reroute(fix: Fix) {
+        lastRerouteAt = SystemClock.elapsedRealtime()
+        val dest = _state.value.dest ?: return
+        _state.update { it.copy(routing = true, rerouting = true) }
+        if (_state.value.voice) voice?.say("Rerouting")
+        scope.launch {
+            val r = runCatching {
+                TripServices.route(Prefs(app), fix.lat to fix.lon, dest.lat to dest.lon, fix.headingDeg?.takeIf { fix.speedMps > 3 })
+            }
+            r.onSuccess { route ->
+                follower = TripFollower(route)
+                spokenStep = -1; spoken.clear()
+                _state.update { it.copy(route = route, routing = false, rerouting = false, error = null, reroutes = it.reroutes + 1, progress = null) }
+            }.onFailure { e ->
+                _state.update { it.copy(routing = false, rerouting = false, error = e.message ?: "Rerouting failed") }
+            }
+        }
+    }
+
+    /** Retry routing from where the car is (after a failure, or on demand). */
+    fun retry() {
+        if (!_state.value.active || _state.value.routing) return
+        val fix = _state.value.fix
+        val from = fix?.let { it.lat to it.lon } ?: _state.value.start?.let { it.lat to it.lon } ?: return
+        val dest = _state.value.dest ?: return
+        lastRerouteAt = SystemClock.elapsedRealtime()
+        _state.update { it.copy(routing = true) }
+        scope.launch {
+            runCatching { TripServices.route(Prefs(app), from, dest.lat to dest.lon, fix?.headingDeg?.takeIf { fix.speedMps > 3 }) }
+                .onSuccess { route ->
+                    follower = TripFollower(route)
+                    spokenStep = -1; spoken.clear()
+                    _state.update { it.copy(route = route, routing = false, error = null, progress = null) }
+                }
+                .onFailure { e -> _state.update { it.copy(routing = false, error = e.message ?: "Routing failed") } }
+        }
+    }
+
+    fun setVoice(on: Boolean) {
+        if (::app.isInitialized) Prefs(app).navVoice = on
+        if (on && voice == null && ::app.isInitialized) voice = Voice(app)
+        if (!on) voice?.stop()
+        _state.update { it.copy(voice = on) }
+    }
+
+    /** Stops guidance (the recording carries on unless the screen stops it too). */
+    fun end(save: Boolean = true) {
+        if (!_state.value.active) return
+        if (save) save()
+        watch?.cancel(); watch = null
+        voice?.shutdown(); voice = null
+        follower = null
+        _state.value = State()
+    }
+
+    /** Writes the trip next to the session's files. Phone only: never uploaded (docs/spec/navigate.md "Privacy"). */
+    private fun save() {
+        val id = sessionId ?: return
+        val s = _state.value
+        val dest = s.dest ?: return
+        val r = s.route
+        val start = s.start
+        val first = prevFix
+        val summary = TripSummary(
+            startName = start?.name ?: "Current location",
+            startLat = start?.lat ?: r?.lat?.firstOrNull() ?: first?.lat ?: Double.NaN,
+            startLon = start?.lon ?: r?.lon?.firstOrNull() ?: first?.lon ?: Double.NaN,
+            destName = dest.name, destLat = dest.lat, destLon = dest.lon,
+            routeDistanceM = r?.distanceM ?: Double.NaN, routeDurationS = r?.durationS ?: Double.NaN,
+            drivenDistanceM = drivenM, drivenDurationS = (SystemClock.elapsedRealtimeNanos() - startedNanos) / 1e9,
+            arrived = s.phase == Phase.ARRIVED, reroutes = s.reroutes, startedAtUtcMillis = startedAtUtc,
+            polyline6 = r?.let { Polyline.encode(it.lat, it.lon, 6) } ?: "",
+        )
+        runCatching {
+            val dir = SessionStore.dir(app, id)
+            if (dir.isDirectory) File(dir, TRIP_FILE).writeText(summary.toJson())
+        }.onFailure { Log.w(TAG, "trip.json", it) }
+    }
+
+    /** The trip saved with a session, if it was a Navigate drive. */
+    fun savedTrip(dir: File): TripSummary? = File(dir, TRIP_FILE).takeIf { it.isFile }?.let { runCatching { TripSummary.parse(it.readText()) }.getOrNull() }
+
+    const val TRIP_FILE = "trip.json"
+    private const val REROUTE_GAP_MS = 12_000L
+    private const val TAG = "TripNavigator"
+
+    /** Spoken prompts: navigation-guidance audio with transient may-duck focus (music dips; recording is untouched). */
+    private class Voice(ctx: Context) {
+        private val audio = ctx.getSystemService(AudioManager::class.java)
+        private val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+        @Volatile private var ready = false
+        private var tts: TextToSpeech? = null
+
+        init {
+            tts = TextToSpeech(ctx) { status ->
+                val t = tts ?: return@TextToSpeech
+                if (status != TextToSpeech.SUCCESS) return@TextToSpeech
+                val lang = t.setLanguage(Locale.getDefault())
+                if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) t.setLanguage(Locale.US)
+                t.setAudioAttributes(attrs)
+                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { runCatching { audio.abandonAudioFocusRequest(focus) } }
+                    @Deprecated("Deprecated in Java") override fun onError(id: String?) { runCatching { audio.abandonAudioFocusRequest(focus) } }
+                })
+                ready = true
+            }
+        }
+
+        fun say(text: String) {
+            val t = tts ?: return
+            if (!ready) return
+            audio.requestAudioFocus(focus)
+            // a newer prompt replaces an older one still waiting (it's out of date by now)
+            t.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "trip-${SystemClock.elapsedRealtime()}")
+        }
+
+        fun stop() { runCatching { tts?.stop(); audio.abandonAudioFocusRequest(focus) } }
+
+        fun shutdown() { stop(); runCatching { tts?.shutdown() }; tts = null }
+    }
+}

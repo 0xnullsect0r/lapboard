@@ -199,6 +199,28 @@ class Prefs(context: Context) {
         get() = bool("autoSync", false)
         set(v) = setBool("autoSync", v)
 
+    // Navigate mode (docs/spec/navigate.md). Blank = the default; every server is self-hostable.
+    /** Vector tiles: a TileJSON URL (OpenMapTiles schema) or pmtiles://https://… / pmtiles://file://… */
+    var mapTiles: String
+        get() = str("mapTiles", "")
+        set(v) = setStr("mapTiles", v.trim())
+    /** Font glyphs for map labels ({fontstack} / {range}). */
+    var mapGlyphs: String
+        get() = str("mapGlyphs", "")
+        set(v) = setStr("mapGlyphs", v.trim())
+    /** OSRM-compatible routing server (…/route/v1/driving/…). */
+    var routingServer: String
+        get() = str("routingServer", "")
+        set(v) = setStr("routingServer", v.trim())
+    /** Nominatim-compatible search server. */
+    var searchServer: String
+        get() = str("searchServer", "")
+        set(v) = setStr("searchServer", v.trim())
+    /** Spoken turn-by-turn in Navigate. */
+    var navVoice: Boolean
+        get() = bool("navVoice", true)
+        set(v) = setBool("navVoice", v)
+
     /** Emits on every change, so screens recompose with the new values. */
     fun changes(): Flow<Int> = callbackFlow {
         var n = 0

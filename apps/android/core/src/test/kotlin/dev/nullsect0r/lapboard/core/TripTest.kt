@@ -184,3 +184,23 @@ class TripTest {
         assertEquals(s, assertNotNull(TripSummary.parse(s.toJson())))
     }
 }
+
+class TripFixtureTest {
+    @Test fun parsesARealOsrmResponse() {
+        val json = javaClass.getResource("/trip/osrm-portland.json")!!.readText()
+        val r = OsrmParse.parse(json)
+        assertTrue(r.size > 10)
+        assertTrue(r.steps.size >= 3)
+        assertEquals("depart", r.steps.first().type)
+        assertEquals("arrive", r.steps.last().type)
+        // steps in order along the line, and the line about as long as the router says
+        for (i in 1 until r.steps.size) assertTrue(r.steps[i].startM >= r.steps[i - 1].startM)
+        assertEquals(r.distanceM, r.lengthM, r.distanceM * 0.05)
+        // following from the start: the first real maneuver is next
+        val f = TripFollower(r)
+        val p = f.onFix(r.lat[0], r.lon[0], 1L, 5.0)
+        assertEquals(1, p.stepIndex)
+        assertFalse(p.offRoute)
+        assertEquals(r.durationS, p.remainingS, r.durationS * 0.05)
+    }
+}
