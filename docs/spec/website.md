@@ -1,7 +1,7 @@
 # Website spec
 
 Stack and login are unchanged (Next.js 16 App Router, node:sqlite, fleetboard single-user login).
-Visuals follow [design.md](design.md). Every list below is the complete set of controls for that
+Visuals follow [design.md](design.md) (since 2026-12-10 the shared design system; colour and type notes below that predate it are superseded). Every list below is the complete set of controls for that
 screen; anything not listed doesn't exist.
 
 ## Global chrome

@@ -97,6 +97,33 @@ for (const [size, viewport] of sizes) {
   const liveId = live[0]?.liveId;
   if (liveId) inside.push(["app-live-session", `/live/${encodeURIComponent(liveId)}`, 2000]);
   for (const [name, path, wait] of inside) await shoot(page, size, name, path, wait);
+
+  // The closed-test form, sent (needs a tester API behind ARI_API_INTERNAL).
+  if (process.env.SHOOT_TESTER === "1") {
+    await page.goto(B + "/test", { waitUntil: "networkidle" });
+    await page.fill("#tester-email", `tester-${size}@example.com`);
+    await page.fill("#tester-name", "Pat");
+    await page.waitForTimeout(3200); // the form's time check
+    await page.click("button[type=submit]");
+    await page.waitForSelector("[role=status].form-done", { timeout: 8000 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: `${OUT}/public-test-sent-${size}.png`, fullPage: true });
+  }
+
+  // A view-as session from the unified admin (needs LAPBOARD_ADMIN_TOKEN, the server's).
+  if (process.env.LAPBOARD_ADMIN_TOKEN) {
+    const r = await fetch(B + "/internal/admin/users/1/view-as", {
+      method: "POST",
+      headers: { authorization: `Bearer ${process.env.LAPBOARD_ADMIN_TOKEN}`, "content-type": "application/json" },
+      body: JSON.stringify({ actor: { id: 7, email: "staff@aricummings.com" } }),
+    });
+    const { url } = await r.json();
+    const u = new URL(url);
+    await page.goto(B + u.pathname + u.search, { waitUntil: "networkidle" });
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `${OUT}/app-view-as-${size}.png`, fullPage: true });
+    await shoot(page, size, "app-view-as-refused", u.pathname + u.search);
+  }
   await ctx.close();
 }
 await browser.close();

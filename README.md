@@ -14,7 +14,7 @@ and a telemetry overlay video rendered on the server for every session.
 
 | Path | What it is |
 | --- | --- |
-| `apps/web` | Next.js app: board, tracks, sessions, upload, settings, device and worker APIs. Single-user login from fleetboard (default credential, forced change on first run, JWT cookie). |
+| `apps/web` | Next.js app: board, tracks, sessions, upload, settings, accounts, device, worker and internal admin APIs. |
 | `apps/worker` | Python worker: lap/sector analysis and the overlay renderer (pycairo + ffmpeg), the same code `/racerender` uses. |
 | `apps/android` | Lapboard for Android: pairs with the site, lists TrackAddict recordings, uploads them (resumable), optional auto-upload over Wi-Fi. |
 | `infra/` | Dockerfiles. |
@@ -51,8 +51,9 @@ docker compose up -d                      # data lives in the lapboard_data volu
 ```
 
 `PUBLIC_URL` is required (e.g. `https://lapboard.example.com`): links in mail, share links and
-passkeys use it and never the request's Host header. Without it the server sends no mail and
-passkeys are off, and admin → Health shows why. Changing its host later makes stored passkeys
+every page's canonical address use it and never the request's Host header. Without it the server
+sends no mail and passkeys are off, and admin → Health shows why. Passkeys are bound to their RP ID
+(`WEBAUTHN_RP_ID`, by default PUBLIC_URL's host): changing that later makes stored passkeys
 unusable. Behind Nginx Proxy Manager keep `TRUST_PROXY=true`: the client address is taken from
 `X-Real-IP` (or the rightmost `X-Forwarded-For` hop), which NPM sets from the connection.
 
@@ -68,6 +69,49 @@ else signs up at `/signup` and confirms their email (without SMTP settings the c
 printed to the web container's log). See docs/spec/accounts.md.
 
 **Images:** make the GHCR packages `lapboard-web` and `lapboard-worker` public, or `docker login ghcr.io` on the server.
+
+### Configuration
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `SECRET_KEY` | (required) | Signs sessions, encrypts 2FA secrets (≥ 32 characters; `JWT_SECRET` is its older name). |
+| `WORKER_TOKEN` | (required) | Shared secret between web and the render worker(s). |
+| `PUBLIC_URL` | (required in production) | The site's canonical address. Mail, share and pairing links, `<link rel=canonical>` on every page, the view-as link. Never the request's Host. |
+| `WEBAUTHN_RP_ID` | see below | The passkey relying party ID (a host name). |
+| `WEBAUTHN_ORIGINS` | see below | Origins allowed to use those passkeys, comma-separated. |
+| `WEBAUTHN_RELATED_ORIGINS` | see below | Origins served at `/.well-known/webauthn` (WebAuthn Related Origin Requests), comma-separated; `none` = none (404). |
+| `LAPBOARD_ADMIN_TOKEN` | unset | Bearer token of the internal admin API (`/internal/admin/*`) and of the tester sign-up relay (≥ 32 characters, `openssl rand -hex 32`). Unset: those routes are 404 / 503. |
+| `LAPBOARD_ADMIN_TOKEN_FILE` | unset | A file holding that token (Docker secrets), read when `LAPBOARD_ADMIN_TOKEN` is unset. |
+| `LAPBOARD_ADMIN_REDIRECT` | unset | When set, `/admin` and `/admin/*` redirect (302) there (e.g. `https://admin.aricummings.com/lapboard`); unset, Lapboard's own admin works. |
+| `ARI_API_INTERNAL` | `http://api:8082` | The main site's API on the private network; `POST /api/testers` forwards closed-test sign-ups to its `/internal/projects/lapboard/testers`. |
+| `PROJECTS_URL` | `https://www.aricummings.com/api/projects` | Where the CrossNav's list of sites is read (cached 10 min); `off` uses the list in `vendor/brand/projects.ts`. |
+| `SETUP_TOKEN`, `SMTP_*`, `MAIL_FROM`, `TRUST_PROXY`, `COOKIE_SECURE`, `TZ` | | As in `.env.example`. |
+
+**Passkey defaults.** With `PUBLIC_URL` on `lapboard.aricummings.com` or `lapboard.nullsect0r.dev`
+and the three `WEBAUTHN_*` unset or empty: RP ID `lapboard.nullsect0r.dev` (where the existing passkeys were
+made), origins `https://lapboard.nullsect0r.dev,https://lapboard.aricummings.com`, related origin
+`https://lapboard.aricummings.com`. On any other host: PUBLIC_URL's host and origin, nothing related.
+
+### Two domains, one instance
+
+`lapboard.aricummings.com` (canonical, `PUBLIC_URL`) and `lapboard.nullsect0r.dev` are the same
+container and data; point both proxy hosts at it. Sessions are per host. Every page names the
+canonical address. Existing passkeys work on lapboard.nullsect0r.dev, and on
+lapboard.aricummings.com in browsers with Related Origin Requests; password + TOTP works everywhere.
+
+### The unified admin
+
+admin.aricummings.com manages Lapboard's users through `/internal/admin/*` on the private Docker
+network (`http://lapboard-web:3000`), with `Authorization: Bearer $LAPBOARD_ADMIN_TOKEN`. A request
+that came through a reverse proxy (X-Real-IP, Forwarded, or a proxy's X-Forwarded-For) is refused,
+so the API is never reachable through the public host. Routes and shapes: docs/spec/accounts.md,
+"The unified admin and two domains". Every write is in Lapboard's audit log with the staff member.
+
+### Look
+
+The website uses the shared design system of Ari's sites (aricummings.com `packages/brand`,
+vendored at a pinned commit in `apps/web/vendor/brand`; `scripts/sync-brand.sh <commit>` updates it,
+CI checks the pin and runs the shared style guard). See docs/spec/design.md.
 
 ### Updates
 
@@ -94,6 +138,7 @@ on the phone). Android keeps `Android/data` private, so for one-tap and automati
 
 ```sh
 cd apps/web && pnpm install && pnpm dev            # needs .env.local: SECRET_KEY, WORKER_TOKEN, COOKIE_SECURE=false
+node scripts/seed-demo.mjs --url http://localhost:3000   # demo data on a fresh instance (WORKER_TOKEN in the env)
 cd apps/worker && LAPBOARD_URL=http://localhost:3000 WORKER_TOKEN=… LAPBOARD_DATA=../web/.data python3 -m lapboard_worker.worker
 cd apps/android && ./gradlew assembleDebug
 ```

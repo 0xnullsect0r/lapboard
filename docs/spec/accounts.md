@@ -641,3 +641,35 @@ in `apps/web/test/security-review.test.ts` (it failed on the code before the fix
   kept (email hash in the audit log), `#data` for partial deletion.
 - Proxy: `/app` and `/delete-account` are public. Footer: App, Privacy, Terms, Delete account.
 - Tests: `test/public-pages.test.ts`.
+
+## The unified admin and two domains (2026-12-10)
+
+Lapboard joins Ari's unified stack (aricummings.com `docs/unification.md`, milestone M3).
+
+- **Two domains, one instance.** `lapboard.aricummings.com` (canonical) and
+  `lapboard.nullsect0r.dev` serve the same container and data. `PUBLIC_URL` (the canonical one)
+  drives every mail, share and pairing link; every page names it in `<link rel=canonical>`;
+  no URL is built from the request's Host (the proxy's redirects are relative). Sessions are per
+  host. Passkeys keep the RP ID `lapboard.nullsect0r.dev`; `GET /.well-known/webauthn` lists
+  `https://lapboard.aricummings.com` as a related origin and verification accepts both origins
+  (`WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS`, `WEBAUTHN_RELATED_ORIGINS`; `lib/passkeys.ts`).
+- **Internal admin API** (`/internal/admin/*`, `lib/internal-admin.ts`) for admin.aricummings.com
+  on the private network: Bearer `LAPBOARD_ADMIN_TOKEN`, constant-time; no token, every route 404;
+  any request that came through a proxy is 404 (X-Real-IP, Forwarded, or an X-Forwarded-For other
+  than the single private/loopback address Next's server writes for a direct caller). Routes:
+  `GET users?q=&limit=&cursor=`, `GET users/:id`, `POST users/:id/{disable,delete,verify-email,
+  reset-2fa,view-as}`, `GET audit?before=&limit=`, `GET health`, `GET stats`. Dates are ISO 8601;
+  `sessionCount` is recorded drive sessions; cursors are opaque strings. Every write takes
+  `{actor: {id, email}}` and is audited with it (`audit.actor_ext`, migration 10).
+- **View as from the unified admin.** `POST users/:id/view-as` → `{url, expiresAt}`: a signed
+  token (HS256, sub-key `lapboard:view-as`), 60 seconds, single use (`view_as_tokens`), redeemed at
+  `PUBLIC_URL/admin-view?t=…`. The browser gets a 30-minute session whose cookie carries `va`
+  (the staff member); a banner shows on every page; the proxy refuses every write except sign-out,
+  the data exports and browser uploads; it never updates the user's last-seen. Issue, redemption
+  and refusals are audited; a replayed or expired link gets a plain refusal page.
+- **`/admin`** redirects (302) to `LAPBOARD_ADMIN_REDIRECT` when set
+  (`https://admin.aricummings.com/lapboard`); unset, Lapboard's own admin works as before.
+- **Closed test.** `/test` and the top of `/app` carry the shared TesterForm, which posts to
+  `POST /api/testers`; that relays the JSON (≤ 8 KB) to `${ARI_API_INTERNAL}/internal/projects/
+  lapboard/testers` with the shared token and `X-Client-IP`, and relays the answer (502 `upstream`
+  after 5 s). Nothing about testers is stored in Lapboard.

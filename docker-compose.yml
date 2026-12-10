@@ -18,6 +18,16 @@ services:
       # Required: links in mail (verify, reset), share links and passkeys use this address,
       # never the request's Host header. Unset, no mail is sent and admin health shows red.
       PUBLIC_URL: ${PUBLIC_URL:-}
+      # Passkeys: unset = the defaults in the README ("Configuration").
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-}
+      WEBAUTHN_RELATED_ORIGINS: ${WEBAUTHN_RELATED_ORIGINS:-}
+      # The unified admin's API and the closed-test relay (unset: off).
+      LAPBOARD_ADMIN_TOKEN: ${LAPBOARD_ADMIN_TOKEN:-}
+      LAPBOARD_ADMIN_TOKEN_FILE: ${LAPBOARD_ADMIN_TOKEN_FILE:-}
+      LAPBOARD_ADMIN_REDIRECT: ${LAPBOARD_ADMIN_REDIRECT:-}
+      ARI_API_INTERNAL: ${ARI_API_INTERNAL:-http://api:8082}
+      PROJECTS_URL: ${PROJECTS_URL:-}
       # Only to claim a site with data nobody can sign in to (/setup asks for it).
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       SMTP_HOST: ${SMTP_HOST:-}

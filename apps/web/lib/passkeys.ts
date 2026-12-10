@@ -43,7 +43,8 @@ const list = (v: string | undefined) =>
  * - WEBAUTHN_RP_ID: the RP ID (a host name);
  * - WEBAUTHN_ORIGINS: every origin allowed to use it (comma-separated);
  * - WEBAUTHN_RELATED_ORIGINS: the origins listed at /.well-known/webauthn on the RP ID's host
- *   (WebAuthn Related Origin Requests), so the same passkeys work from another domain.
+ *   (WebAuthn Related Origin Requests), so the same passkeys work from another domain; "none"
+ *   for none. Empty counts as unset everywhere (compose passes unset variables as "").
  * Unset, and PUBLIC_URL on one of LAPBOARD_HOSTS: RP ID lapboard.nullsect0r.dev (where the
  * existing passkeys were made), both origins allowed, lapboard.aricummings.com related.
  * Unset otherwise (any other self-hosted install): PUBLIC_URL's host and origin, nothing related.
@@ -54,8 +55,8 @@ export function relyingParty(req?: Request): { rpID: string; origin: string; ori
   const rpID = process.env.WEBAUTHN_RP_ID?.trim() || (ours ? "lapboard.nullsect0r.dev" : u.hostname);
   const envOrigins = list(process.env.WEBAUTHN_ORIGINS);
   const origins = envOrigins.length ? envOrigins : ours ? LAPBOARD_HOSTS.map((h) => `https://${h}`) : [u.origin];
-  const related =
-    process.env.WEBAUTHN_RELATED_ORIGINS !== undefined ? list(process.env.WEBAUTHN_RELATED_ORIGINS) : ours ? ["https://lapboard.aricummings.com"] : [];
+  const rel = process.env.WEBAUTHN_RELATED_ORIGINS?.trim();
+  const related = rel === "none" ? [] : rel ? list(rel) : ours ? ["https://lapboard.aricummings.com"] : [];
   return { rpID, origin: origins[0], origins, related, rpName: "Lapboard" };
 }
 

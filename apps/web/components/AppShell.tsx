@@ -24,7 +24,7 @@ export async function AppShell({ user, children }: { user: User; children: React
       <SkipLink />
       {va && <ViewAsBar email={user.email} staff={va.email} />}
       <SiteCrossNav projects={sites} />
-      <TopBar tracks={tracks.map((t) => ({ id: t.id, name: t.name }))} current={getSettings(uid).defaultTrackId} liveActive={anyActive(uid)} admin={user.role === "admin"} />
+      <TopBar tracks={tracks.map((t) => ({ id: t.id, name: t.name }))} current={getSettings(uid).defaultTrackId} liveActive={anyActive(uid)} admin={user.role === "admin" && !va} />
       <main id="main" className="wrap flex-1 pb-12 pt-8 lg:pt-10">
         {user.email_verified_at == null && <VerifyBanner email={user.email} />}
         <InstallBanner className="mb-8" />

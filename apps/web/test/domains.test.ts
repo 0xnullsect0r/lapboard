@@ -40,9 +40,16 @@ describe("relying party", () => {
     vi.stubEnv("PUBLIC_URL", "https://lapboard.aricummings.com");
     vi.stubEnv("WEBAUTHN_RP_ID", "example.org");
     vi.stubEnv("WEBAUTHN_ORIGINS", "https://a.example.org, https://b.example.org/");
-    vi.stubEnv("WEBAUTHN_RELATED_ORIGINS", "");
+    vi.stubEnv("WEBAUTHN_RELATED_ORIGINS", "none");
     const { relyingParty } = await import("@/lib/passkeys");
     expect(relyingParty()).toMatchObject({ rpID: "example.org", origins: ["https://a.example.org", "https://b.example.org"], related: [] });
+  });
+
+  it("empty variables (as compose passes them) mean the defaults", async () => {
+    vi.stubEnv("PUBLIC_URL", "https://lapboard.aricummings.com");
+    for (const k of ["WEBAUTHN_RP_ID", "WEBAUTHN_ORIGINS", "WEBAUTHN_RELATED_ORIGINS"]) vi.stubEnv(k, "");
+    const { relyingParty } = await import("@/lib/passkeys");
+    expect(relyingParty()).toMatchObject({ rpID: "lapboard.nullsect0r.dev", related: ["https://lapboard.aricummings.com"] });
   });
 
   it("another self-hosted install keeps PUBLIC_URL's host, as before", async () => {

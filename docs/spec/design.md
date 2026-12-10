@@ -1,5 +1,47 @@
 # Design language
 
+## The website: the shared design system (Decided, owner, 2026-12-10)
+
+Since 2026-12-10 the **website** follows the one style guide of all of Ari's sites (www,
+admin, Slate Rain, Lapboard, Enclave, MultiForge, Jarvis): `design-system/shared/MASTER.md`
+in the aricummings.com repository is the rule book, and its `packages/brand` is the only
+source of colours, fonts, radii and shared components. Lapboard vendors that package at a
+pinned commit in `apps/web/vendor/brand/` (`scripts/sync-brand.sh <commit>`; `PINNED` holds
+the commit and a hash, and CI fails on drift). Never edit the copy; change `packages/brand`
+there and sync again. The only per-site difference is the accent pair.
+
+What that means here:
+
+- `<html data-project="lapboard">`: accent `#3C77E0` (fills, `--ink` text on it) and bright
+  `#6E98EE` (text, links, hover, focus ring), both from `tokens.css`. Accents go on actions and
+  links only, never on headings, rules or chart lines.
+- IBM Plex Mono (name, headings, nav, labels, every number) and IBM Plex Sans (body), through
+  `@fontsource`. Dark only. 0 radius, 1px borders, no shadows, no glow, no gradients.
+- The CrossNav of Ari's sites above Lapboard's header, the shared footer below every page
+  (`components/brand/Chrome.tsx`). The site list is `GET https://www.aricummings.com/api/projects`,
+  read server-side and kept 10 minutes (`lib/projects.ts`), else the list baked into the copy.
+- Sections are the label on a rule (`— FASTEST LAPS —`, `Panel`), lists are numbered rows,
+  tables have a mono head on an edge rule. Desktop navigation is a two-row sticky header; phones
+  keep the top bar and the five-item tab bar.
+- **Timing colours are data.** `--data-best` (purple), `--data-usual` (green) and
+  `--data-slow` (yellow) are shared tokens, the same on every site, and appear only inside
+  timing strips, charts and map lines. On the chrome a personal best is bold bone and a word
+  ("Best", "PB"), a warning is bone with a hollow mark or `--danger`.
+- Values that can't be a CSS variable (Leaflet paths, QR codes, the share preview image) come
+  from `vendor/brand/tokens.json` via `lib/brand-colors.ts`; the speed, braking and lean ramps
+  are mixed from the data tokens there and keep their monotonic lightness (tested).
+- The guard: `node apps/web/vendor/brand/scripts/check-style.mjs apps/web` fails CI on any
+  colour, `font-family`, radius, Tailwind palette colour or shadow outside the vendored copy.
+- Screenshots of every page at 390 and 1440 px, before and after the move:
+  `docs/restyle/before/`, `docs/restyle/after/` (`apps/web/e2e/restyle-shots.mjs`, seeded by
+  `apps/web/scripts/seed-demo.mjs`).
+
+Everything below this section is the **Android app's** design language, and the website's
+history before the shared system (Fira, the cyan signal colour and the light theme are gone
+from the website). The overlay video keeps its own look.
+
+## Why Lapboard looked the way it did (Android app, and the website before 2026-12-10)
+
 Lapboard is a timing logbook: lap times, sectors, maps and overlay videos for one driver. It should
 look like an instrument a person built for themselves, in the family of real timing software
 (F1's live timing tower, Racelogic Circuit Tools, AiM Race Studio, MoTeC i2, Garmin Catalyst),
