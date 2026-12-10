@@ -231,11 +231,56 @@ describe("view as", () => {
     expect(r.status).toBe(200);
     return (await r.json()) as { url: string; expiresAt: string };
   }
-  const redeem = async (url: string) => {
+  /** Opening the link: only a page with a button. */
+  const open = async (url: string) => {
     const { GET } = await import("@/app/admin-view/route");
     const u = new URL(url);
     return GET(new Request(`http://lapboard.test${u.pathname}${u.search}`, { headers: { "x-real-ip": "198.51.100.4" } }));
   };
+  /** Pressing the button: the form POST with the token, from the page itself. */
+  const press = async (url: string, origin = "https://lapboard.aricummings.com") => {
+    const { POST } = await import("@/app/admin-view/route");
+    const t = new URL(url).searchParams.get("t") ?? "";
+    return POST(
+      new Request("https://lapboard.aricummings.com/admin-view", {
+        method: "POST",
+        headers: { "x-real-ip": "198.51.100.4", "content-type": "application/x-www-form-urlencoded", host: "lapboard.aricummings.com", origin },
+        body: new URLSearchParams({ t }).toString(),
+      }),
+    );
+  };
+  /** A person following the link: open, then press. */
+  const redeem = async (url: string) => {
+    const page = await open(url);
+    return page.status === 200 ? press(url) : page;
+  };
+
+  it("the link starts with the configured public origin, and without PUBLIC_URL there is no link", async () => {
+    expect((await link()).url.startsWith("https://lapboard.aricummings.com/")).toBe(true);
+    vi.stubEnv("PUBLIC_URL", "");
+    const r = await call("action", "POST", "/internal/admin/users/3/view-as", { id: 3, action: "view-as" }, { body: { actor: ACTOR } });
+    expect(r.status).toBe(503);
+    expect(await r.json()).toMatchObject({ code: "public_url" });
+  });
+
+  it("opening the link (GET, HEAD, a link scanner) never spends it; only the button's POST does", async () => {
+    const v = await link();
+    for (let i = 0; i < 3; i++) {
+      const page = await open(v.url);
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      expect(html).toContain('<form method="post" action="/admin-view">');
+      expect(html).toContain("user3@test.local");
+      expect(page.headers.get("set-cookie")).toBeNull();
+    }
+    const { one } = await import("@/lib/db");
+    expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM view_as_tokens WHERE used_at IS NOT NULL")!.n).toBe(0);
+    // a post from another site is refused and spends nothing
+    expect((await press(v.url, "https://evil.example")).status).toBe(403);
+    expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM view_as_tokens WHERE used_at IS NOT NULL")!.n).toBe(0);
+    expect((await press(v.url)).status).toBe(303);
+    expect((await open(v.url)).status).toBe(410);
+  });
 
   it("issues a 60-second link on PUBLIC_URL and audits it", async () => {
     const before = Date.now();

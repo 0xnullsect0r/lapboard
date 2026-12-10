@@ -662,8 +662,10 @@ Lapboard joins Ari's unified stack (aricummings.com `docs/unification.md`, miles
   `sessionCount` is recorded drive sessions; cursors are opaque strings. Every write takes
   `{actor: {id, email}}` and is audited with it (`audit.actor_ext`, migration 10).
 - **View as from the unified admin.** `POST users/:id/view-as` → `{url, expiresAt}`: a signed
-  token (HS256, sub-key `lapboard:view-as`), 60 seconds, single use (`view_as_tokens`), redeemed at
-  `PUBLIC_URL/admin-view?t=…`. The browser gets a 30-minute session whose cookie carries `va`
+  token (HS256, sub-key `lapboard:view-as`), 60 seconds, single use (`view_as_tokens`), always on
+  PUBLIC_URL's origin (503 `public_url` without it). Opening `PUBLIC_URL/admin-view?t=…` (GET/HEAD,
+  as link scanners do) only checks it and shows one button; the button POSTs the token
+  (same-origin only), which spends it. The browser then gets a 30-minute session whose cookie carries `va`
   (the staff member); a banner shows on every page; the proxy refuses every write except sign-out,
   the data exports and browser uploads; it never updates the user's last-seen. Issue, redemption
   and refusals are audited; a replayed or expired link gets a plain refusal page.

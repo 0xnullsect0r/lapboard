@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { APK_URL, PLAY_LISTING_URL, PLAY_OPT_IN_URL, TESTERS_GROUP_URL } from "@/components/landing/PublicFrame";
 import { ActionBox, Section } from "@/vendor/brand/components/parts";
 import { TesterForm } from "@/vendor/brand/components/tester-form";
-import { btnCls, btnGhost } from "@/components/styles";
+import { btnGhost } from "@/components/styles";
 import { Icon } from "@/components/ui";
 
 export const metadata: Metadata = {
@@ -92,8 +92,8 @@ export default function AppPage() {
         </ul>
         <h1 className="h1 mt-5 max-w-4xl text-balance">Get the Lapboard app</h1>
         <p className="reading mt-6 text-[17px] leading-relaxed text-paper">
-          The Lapboard Android app is in a closed test on Google Play. Anyone can join: it takes three steps and a couple of minutes, and you get the same app
-          and updates as everyone else.
+          The Lapboard Android app is in a closed test on Google Play. Anyone can join: sign up below, or take the three steps yourself. It takes a couple
+          of minutes, and you get the same app and updates as everyone else.
         </p>
       </section>
 
@@ -109,13 +109,13 @@ export default function AppPage() {
 
       <Section label="Or join in three steps" id="steps">
         <ol className="rows">
-          {STEPS.map((s, i) => (
+          {STEPS.map((s) => (
             <li key={s.n} className="row">
               <span className="row__num">{s.n}</span>
               <h3 className="row__name">{s.t}</h3>
               <div className="row__text grid gap-4">
                 <p>{s.d}</p>
-                <a href={s.href} className={`${i === 0 ? btnCls : btnGhost} justify-self-start`} rel="noopener">
+                <a href={s.href} className={`${btnGhost} justify-self-start`} rel="noopener">
                   {s.cta}
                   <Icon name="arrow-right" size={16} />
                 </a>

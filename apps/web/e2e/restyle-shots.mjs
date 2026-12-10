@@ -120,6 +120,8 @@ for (const [size, viewport] of sizes) {
     const { url } = await r.json();
     const u = new URL(url);
     await page.goto(B + u.pathname + u.search, { waitUntil: "networkidle" });
+    await page.click("button[type=submit]");
+    await page.waitForURL(B + "/");
     await page.waitForTimeout(900);
     await page.screenshot({ path: `${OUT}/app-view-as-${size}.png`, fullPage: true });
     await shoot(page, size, "app-view-as-refused", u.pathname + u.search);
