@@ -31,7 +31,7 @@ const OPEN_PREFIXES = ["/api/auth/", "/api/device/", "/api/worker/"];
  */
 const SHARE_PREFIXES = ["/s/", "/api/s/"];
 const OPEN_EXACT = new Set([
-  "/api/health", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
+  "/api/health", "/.well-known/webauthn", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
   "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png",
 ]);
 /**
@@ -87,12 +87,15 @@ export async function proxy(req: NextRequest) {
   const pass = () => {
     const headers = new Headers(req.headers);
     headers.set("x-nonce", nonce);
+    // The path (never the host) for the page's <link rel="canonical"> (app/layout.tsx).
+    headers.set("x-lb-path", pathname);
     headers.set("content-security-policy", policy);
     const res = NextResponse.next({ request: { headers } });
     res.headers.set("content-security-policy", policy);
     return res;
   };
-  const to = (path: string) => NextResponse.redirect(new URL(path, req.url));
+  // Redirects are relative: no address is ever built from the request's Host.
+  const to = (path: string, status = 307) => new NextResponse(null, { status, headers: { Location: path } });
   const isApi = pathname.startsWith("/api/");
 
   if (OPEN_EXACT.has(pathname)) return pass();
@@ -116,9 +119,7 @@ export async function proxy(req: NextRequest) {
   if (!session) {
     if (shareView(req)) return pass();
     if (isApi) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    const login = new URL("/login", req.url);
-    login.searchParams.set("next", pathname + search);
-    return NextResponse.redirect(login);
+    return to(`/login?${new URLSearchParams({ next: pathname + search })}`);
   }
   // Admin areas: the cookie's role claim here, and the role in the database again in each handler.
   if ((pathname === "/admin" || pathname.startsWith("/admin/") || pathname.startsWith("/api/admin/")) && !session.adm) {

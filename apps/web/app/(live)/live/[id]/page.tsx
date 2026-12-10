@@ -5,6 +5,7 @@ import { LiveView } from "@/components/live/LiveView";
 import { Empty, PageHead } from "@/components/ui";
 import { ShareFrame as BrandShareFrame } from "@/components/brand/ShareFrame";
 import { projects } from "@/lib/projects";
+import { publicBase } from "@/lib/mail";
 import { getSettings } from "@/lib/db";
 import { safeDecode } from "@/lib/ids";
 import { currentShare, liveAccess, liveOwner as liveOwnerOf, liveSnapshot } from "@/lib/live";
@@ -75,6 +76,7 @@ export default async function LivePage({ params, searchParams }: Props) {
       owner={owner}
       share={owner ? null : share}
       shareToken={token}
+      publicBase={publicBase()}
       units={set.units}
       tz={set.timezone}
       meta={{ trackName: snap.trackName, mode: snap.mode, startedAt: snap.startedAt }}

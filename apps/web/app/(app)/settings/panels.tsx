@@ -14,14 +14,15 @@ interface Device {
 }
 
 /** Pairing from a session older than 15 minutes asks for the password (and a code when `second`). */
-export function DevicesPanel({ initial, verified = true, second = false }: { initial: Device[]; verified?: boolean; second?: boolean }) {
+export function DevicesPanel({ initial, verified = true, second = false, server }: { initial: Device[]; verified?: boolean; second?: boolean; server?: string | null }) {
   const [reauth, setReauth] = useState(false);
   const [devices, setDevices] = useState(initial);
   const [code, setCode] = useState<{ code: string; expiresAt: number; name: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [name, setName] = useState("Pixel");
   const ago = (t: number | null) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never");
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  // The address to pair with: the site's public address (PUBLIC_URL), else the one in the address bar.
+  const origin = server ?? (typeof window !== "undefined" ? window.location.origin : "");
   return (
     <div className="grid gap-6">
       {devices.length ? (

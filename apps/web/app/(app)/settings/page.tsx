@@ -9,6 +9,7 @@ import { pageUser } from "@/lib/session";
 import { listDevices } from "@/lib/tokens";
 import { has2fa } from "@/lib/mfa";
 import { CarsPanel, DevicesPanel } from "./panels";
+import { publicBase } from "@/lib/mail";
 
 export default async function SettingsPage() {
   const me = await pageUser();
@@ -98,7 +99,7 @@ export default async function SettingsPage() {
         </Group>
 
         <Group id="devices" title="Devices" description="Phones running the Lapboard app. Each pairs once with a code and uploads with its own key, which you can revoke here.">
-          <DevicesPanel initial={listDevices(uid)} verified={me.email_verified_at != null} second={has2fa(uid)} />
+          <DevicesPanel server={publicBase()} initial={listDevices(uid)} verified={me.email_verified_at != null} second={has2fa(uid)} />
         </Group>
 
         <Group title="Data fields" description="Fields beyond a phone-only log: OBD-II, external GPS, sensors. How each is drawn in the overlay.">

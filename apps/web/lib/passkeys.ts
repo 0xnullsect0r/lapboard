@@ -14,10 +14,9 @@ import { subKey } from "@/lib/secret";
 
 /**
  * Passkeys (WebAuthn) with @simplewebauthn/server. Discoverable credentials,
- * user verification required, attestation none. The relying party comes from
- * PUBLIC_URL (its host is the RP ID, its origin the only allowed origin); in
- * dev without PUBLIC_URL, the request's own host. Changing PUBLIC_URL's host
- * makes every stored passkey unusable.
+ * user verification required, attestation none. The relying party is
+ * relyingParty() below: an RP ID and the origins allowed to use it, never taken
+ * from the request. Changing the RP ID makes every stored passkey unusable.
  *
  * Challenges travel in a signed, httpOnly cookie (5 minutes, own audience) and
  * work once: a spent challenge is remembered in memory until it expires.
@@ -29,9 +28,35 @@ const CHALLENGE_TTL = 300;
 const AUD = "lapboard-webauthn";
 const key = () => subKey("lapboard:webauthn");
 
-export function relyingParty(req?: Request): { rpID: string; origin: string; rpName: string } {
+/** The two addresses of the one Lapboard instance at aricummings.com (docs: README, "Two domains"). */
+export const LAPBOARD_HOSTS = ["lapboard.nullsect0r.dev", "lapboard.aricummings.com"] as const;
+
+const list = (v: string | undefined) =>
+  (v ?? "")
+    .split(",")
+    .map((s) => s.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+
+/**
+ * The relying party. Passkeys stay bound to the RP ID they were made on, so it is fixed
+ * separately from PUBLIC_URL:
+ * - WEBAUTHN_RP_ID: the RP ID (a host name);
+ * - WEBAUTHN_ORIGINS: every origin allowed to use it (comma-separated);
+ * - WEBAUTHN_RELATED_ORIGINS: the origins listed at /.well-known/webauthn on the RP ID's host
+ *   (WebAuthn Related Origin Requests), so the same passkeys work from another domain.
+ * Unset, and PUBLIC_URL on one of LAPBOARD_HOSTS: RP ID lapboard.nullsect0r.dev (where the
+ * existing passkeys were made), both origins allowed, lapboard.aricummings.com related.
+ * Unset otherwise (any other self-hosted install): PUBLIC_URL's host and origin, nothing related.
+ */
+export function relyingParty(req?: Request): { rpID: string; origin: string; origins: string[]; related: string[]; rpName: string } {
   const u = new URL(publicUrl(req));
-  return { rpID: u.hostname, origin: u.origin, rpName: "Lapboard" };
+  const ours = (LAPBOARD_HOSTS as readonly string[]).includes(u.hostname);
+  const rpID = process.env.WEBAUTHN_RP_ID?.trim() || (ours ? "lapboard.nullsect0r.dev" : u.hostname);
+  const envOrigins = list(process.env.WEBAUTHN_ORIGINS);
+  const origins = envOrigins.length ? envOrigins : ours ? LAPBOARD_HOSTS.map((h) => `https://${h}`) : [u.origin];
+  const related =
+    process.env.WEBAUTHN_RELATED_ORIGINS !== undefined ? list(process.env.WEBAUTHN_RELATED_ORIGINS) : ours ? ["https://lapboard.aricummings.com"] : [];
+  return { rpID, origin: origins[0], origins, related, rpName: "Lapboard" };
 }
 
 export interface PasskeyRow {
@@ -121,7 +146,7 @@ export async function finishRegistration(req: Request, uid: number, challenge: s
   const rp = relyingParty(req);
   let v;
   try {
-    v = await verifyRegistrationResponse({ response, expectedChallenge: challenge, expectedOrigin: rp.origin, expectedRPID: rp.rpID, requireUserVerification: true });
+    v = await verifyRegistrationResponse({ response, expectedChallenge: challenge, expectedOrigin: rp.origins, expectedRPID: rp.rpID, requireUserVerification: true });
   } catch {
     return { error: "The passkey couldn't be checked. Try again." };
   }
@@ -175,7 +200,7 @@ export async function finishAuthentication(req: Request, challenge: string, resp
     const v = await verifyAuthenticationResponse({
       response,
       expectedChallenge: challenge,
-      expectedOrigin: rp.origin,
+      expectedOrigin: rp.origins,
       expectedRPID: rp.rpID,
       requireUserVerification: true,
       credential: { id: row.id, publicKey: new Uint8Array(row.public_key), counter: row.counter, transports: row.transports ? row.transports.split(",") : undefined },

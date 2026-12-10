@@ -11,6 +11,7 @@ import { pageUser } from "@/lib/session";
 import { listDevices } from "@/lib/tokens";
 import { DevicesPanel } from "../settings/panels";
 import { DeletePanel, EmailForm, PasskeysPanel, PasswordForm, RecoveryPanel, SignOutEverywhere, TotpPanel } from "./panels";
+import { publicBase } from "@/lib/mail";
 
 export const metadata: Metadata = { title: "Account · Lapboard" };
 
@@ -66,7 +67,7 @@ export default async function AccountPage() {
         </Group>
 
         <Group id="phones" title="Paired phones" description="Phones running the Lapboard app. Each uploads with its own key, which you can revoke here.">
-          <DevicesPanel initial={listDevices(uid)} verified={me.email_verified_at != null} second={twoStep} />
+          <DevicesPanel server={publicBase()} initial={listDevices(uid)} verified={me.email_verified_at != null} second={twoStep} />
         </Group>
 
         <Group title="Storage" description="Videos and logs count toward your storage. Once it is full, logs still upload for another 1 GB; videos stop.">

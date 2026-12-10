@@ -162,6 +162,19 @@ export function publicUrl(_req?: Request): string {
   return `http://localhost:${process.env.PORT || 3000}`;
 }
 
+/**
+ * The public address for links shown on a page (pairing address, a share link built in the
+ * browser): PUBLIC_URL, the localhost fallback in development, or null in production without
+ * PUBLIC_URL (the page then shows the visitor's own address, which is only theirs to see).
+ */
+export function publicBase(): string | null {
+  try {
+    return publicUrl();
+  } catch {
+    return null;
+  }
+}
+
 /** Problems with the site's configuration for admin health ("" when fine). */
 export function configProblems(): string[] {
   const out: string[] = [];

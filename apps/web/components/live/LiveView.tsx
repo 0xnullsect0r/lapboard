@@ -37,6 +37,8 @@ export interface LiveViewProps {
   video?: boolean;
   /** The owner's share control (the share sheet). */
   shareSlot?: ReactNode;
+  /** The site's public address (PUBLIC_URL) for a share link shown here. */
+  publicBase?: string | null;
 }
 
 const WORD: Record<SectorColor, string> = { purple: "personal best", green: "usual", yellow: "slower", grey: "no reference" };
@@ -262,10 +264,11 @@ function LiveStatus({ v, now }: { v: View; now: number }) {
   );
 }
 
-function ShareControl({ liveId, token }: { liveId: string; token: string | null }) {
-  // relative until shown: the browser knows the public address
+function ShareControl({ liveId, token, base }: { liveId: string; token: string | null; base?: string | null }) {
+  // relative until shown: on the site's public address (PUBLIC_URL), else the one in the address bar
   const [url, setUrl] = useState(token ? `/live/${encodeURIComponent(liveId)}?share=${token}` : null);
-  const full = url && typeof window !== "undefined" ? new URL(url, window.location.origin).toString() : (url ?? "");
+  const origin = base ?? (typeof window !== "undefined" ? window.location.origin : null);
+  const full = url && origin ? new URL(url, origin).toString() : (url ?? "");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(false);
@@ -438,7 +441,7 @@ export function LiveView(p: LiveViewProps) {
           </span>
         </span>
       }
-      right={p.owner ? (p.shareSlot ?? <ShareControl liveId={p.liveId} token={p.shareToken} />) : undefined}
+      right={p.owner ? (p.shareSlot ?? <ShareControl liveId={p.liveId} token={p.shareToken} base={p.publicBase} />) : undefined}
     />
   );
 
