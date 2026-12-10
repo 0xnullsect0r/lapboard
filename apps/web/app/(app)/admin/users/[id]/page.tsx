@@ -70,25 +70,25 @@ export default async function AdminUser({ params }: { params: Promise<{ id: stri
                 </ActionButton>
               ))}
           </div>
-          <p className="mt-3 text-xs text-muted">Disabling signs the account out everywhere and unpairs its phones; enabling lets it sign in again.</p>
+          <p className="mt-3 text-xs text-paper">Disabling signs the account out everywhere and unpairs its phones; enabling lets it sign in again.</p>
         </Panel>
         <Panel title="Recent activity">
           <ul className="grid gap-1.5 text-[13px]">
-            {recent.length === 0 && <li className="text-muted">Nothing in the audit log.</li>}
+            {recent.length === 0 && <li className="text-paper">Nothing in the audit log.</li>}
             {recent.map((r) => (
-              <li key={r.id} className="text-muted">
-                <span className="text-fg">{r.action}</span> · {fmtDateTime(r.at, tz)}
+              <li key={r.id} className="text-paper">
+                <span className="text-bone">{r.action}</span> · {fmtDateTime(r.at, tz)}
                 {r.detail && ` · ${r.detail}`}
               </li>
             ))}
           </ul>
-          <a href={`/admin/audit?user=${id}`} className="mt-3 inline-block text-[13px] text-accent hover:underline">
+          <a href={`/admin/audit?user=${id}`} className="mt-3 inline-block text-[13px] text-accent-bright hover:underline">
             Full audit log
           </a>
         </Panel>
         {!self && (
           <Panel title="Delete account">
-            <p className="mb-3 text-[13px] text-muted">Deletes the account, its sessions, files, overlay videos, tracks and phones. It can&apos;t be undone.</p>
+            <p className="mb-3 text-[13px] text-paper">Deletes the account, its sessions, files, overlay videos, tracks and phones. It can&apos;t be undone.</p>
             <DeleteUserForm id={id} email={u.email} />
           </Panel>
         )}

@@ -54,30 +54,30 @@ export default async function Tracks() {
             const def = full?.definition;
             const shape = outline(uid, t.id);
             return (
-              <li key={t.id} className="group relative grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-5 gap-y-3 border-b border-line py-4 hover:bg-zebra sm:grid-cols-[128px_minmax(0,1fr)_auto] sm:px-2">
+              <li key={t.id} className="group relative grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-5 gap-y-3 border-b border-line py-4 hover:bg-ink-3 sm:grid-cols-[128px_minmax(0,1fr)_auto] sm:px-2">
                 <div className="panel aspect-[16/10] w-full p-1.5">
                   {shape ? (
                     <TrackMap trace={shape.trace} range={shape.range} w={200} h={125} animate={false} className="h-full w-full" />
                   ) : (
-                    <div className="grid h-full place-items-center text-center text-xs text-muted">No drive yet</div>
+                    <div className="grid h-full place-items-center text-center text-xs text-paper">No drive yet</div>
                   )}
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <h2 className="text-base font-semibold leading-snug">
-                      <a href={`/tracks/${t.id}`} className="after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-accent">
+                      <a href={`/tracks/${t.id}`} className="after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent-bright">
                         {t.name}
                       </a>
                     </h2>
-                    {t.id === s.defaultTrackId && <span className="rounded-sm border border-line-strong px-1.5 py-px text-xs font-medium text-muted">Default</span>}
+                    {t.id === s.defaultTrackId && <span className="border border-line-strong px-1.5 py-px text-xs font-medium text-paper">Default</span>}
                     {routes.has(t.id) && (
-                      <span title="Has a planned route" className="inline-flex items-center gap-1.5 rounded-sm border border-line-strong px-1.5 py-px text-xs font-medium text-muted">
-                        <span aria-hidden className="size-1.5 rounded-full bg-[#2E9BFF]" />
+                      <span title="Has a planned route" className="inline-flex items-center gap-1.5 border border-line-strong px-1.5 py-px text-xs font-medium text-paper">
+                        <span aria-hidden className="size-1.5 bg-accent-bright" />
                         Route
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 text-[13px] text-muted">
+                  <p className="mt-1 text-[13px] text-paper">
                     {def ? (
                       <>
                         Timed by Lapboard · {def.mode === "segment" ? "point to point · " : ""}
@@ -86,18 +86,18 @@ export default async function Tracks() {
                     ) : (
                       <>
                         Timed by TrackAddict&apos;s points ·{" "}
-                        <a href={`/tracks/${t.id}/edit`} className="relative z-10 font-medium text-accent hover:underline">
+                        <a href={`/tracks/${t.id}/edit`} className="relative z-10 font-medium text-accent-bright hover:underline">
                           Set your own
                         </a>
                       </>
                     )}
                   </p>
-                  {t.notes && <p className="mt-1 line-clamp-1 text-[13px] text-muted">{t.notes}</p>}
+                  {t.notes && <p className="mt-1 line-clamp-1 text-[13px] text-paper">{t.notes}</p>}
                 </div>
                 <dl className="col-span-2 grid grid-cols-3 gap-x-8 sm:col-span-1 sm:flex sm:gap-x-10 sm:text-right">
                   <div>
                     <dt className="label">Best lap</dt>
-                    <dd className="timing mt-0.5 text-[19px] text-pb">{fmtLap(t.best_lap_s)}</dd>
+                    <dd className="timing mt-0.5 text-[19px] text-bone">{fmtLap(t.best_lap_s)}</dd>
                   </div>
                   <div>
                     <dt className="label">Sessions</dt>

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Board } from "@/components/Board";
 import { Landing } from "@/components/landing/Landing";
+import { PublicFrame } from "@/components/landing/PublicFrame";
+import { projects } from "@/lib/projects";
 import { getUser } from "@/lib/session";
 import { needsSetup } from "@/lib/users";
 
@@ -26,7 +28,11 @@ export default async function Home() {
   const user = await getUser();
   if (!user) {
     if (needsSetup()) redirect("/setup");
-    return <Landing />;
+    return (
+      <PublicFrame projects={await projects()} banner>
+        <Landing />
+      </PublicFrame>
+    );
   }
   return (
     <AppShell user={user}>

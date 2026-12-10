@@ -84,10 +84,10 @@ export function useUploads(initial: UploadsBody, session?: string, onGone?: "ref
 
 /** A slim bar: accent while moving, grey while paused, green when done. */
 export function UploadBar({ pct, paused, done, label, className = "" }: { pct: number; paused?: boolean; done?: boolean; label: string; className?: string }) {
-  const fill = done ? "bg-ok" : paused ? "bg-dim" : "bg-accent";
+  const fill = done ? "bg-ok" : paused ? "bg-label" : "bg-accent";
   return (
-    <div className={`h-1 w-full overflow-hidden rounded-full bg-line ${className}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-      <div className={`h-full rounded-full ${fill} transition-[width] duration-700`} style={{ width: `${Math.max(pct, 1)}%` }} />
+    <div className={`h-1 w-full overflow-hidden bg-line ${className}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+      <div className={`h-full ${fill} transition-[width] duration-700`} style={{ width: `${Math.max(pct, 1)}%` }} />
     </div>
   );
 }
@@ -101,10 +101,10 @@ export function UploadsNote({ initial, className = "" }: { initial: UploadsBody;
   return (
     <a
       href={one ? `/sessions/${encodeURIComponent(one.id)}` : "/sessions"}
-      className={`inline-flex min-h-8 items-center gap-2 rounded-md border border-line bg-panel px-3 text-[13px] text-muted hover:border-line-strong hover:text-fg ${className}`}
+      className={`inline-flex min-h-8 items-center gap-2 border border-line bg-ink-2 px-3 text-[13px] text-paper hover:border-line-strong hover:text-bone ${className}`}
     >
-      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${paused ? "bg-dim" : "animate-pulse bg-accent"}`} />
-      <span className="text-fg">
+      <span aria-hidden className={`size-1.5 shrink-0 ${paused ? "bg-label" : "animate-pulse bg-accent"}`} />
+      <span className="text-bone">
         {uploads.length} {uploads.length === 1 ? "upload" : "uploads"} {paused ? "paused" : "in progress"}
       </span>
       {one && <span className="tnum">· {one.pct}%</span>}
@@ -120,7 +120,7 @@ export function UploadRow({ id, initial }: { id: string; initial: UploadsBody })
   return (
     <div className="mt-1.5 grid max-w-md gap-1">
       <UploadBar pct={u.pct} paused={u.paused} done={u.done} label={`Upload progress, ${u.pct}%`} />
-      <div className={`text-xs tnum ${u.paused ? "text-dim" : "text-muted"}`}>{progressLine(u)}</div>
+      <div className={`text-xs tnum ${u.paused ? "text-label" : "text-paper"}`}>{progressLine(u)}</div>
     </div>
   );
 }
@@ -128,7 +128,7 @@ export function UploadRow({ id, initial }: { id: string; initial: UploadsBody })
 const KIND_LABEL: Record<string, string> = { csv: "CSV", video: "Video", tad: "TAD", txt: "Notes" };
 
 function FileLine({ f }: { f: FileProgress }) {
-  const tone = f.done ? "text-ok" : f.paused ? "text-dim" : "text-muted";
+  const tone = f.done ? "text-ok" : f.paused ? "text-label" : "text-paper";
   let state: string;
   if (f.done) state = "Done";
   else if (f.paused) state = `Paused · last data ${fmtAgo(f.idle ?? 0)}`;
@@ -138,7 +138,7 @@ function FileLine({ f }: { f: FileProgress }) {
   return (
     <li className="grid gap-x-4 gap-y-1.5 border-b border-line py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,16rem)] sm:items-center">
       <span className="flex items-center gap-2 sm:block">
-        <span className="rounded-sm bg-panel-2 px-1.5 py-0.5 font-mono text-xs uppercase text-muted">{KIND_LABEL[f.kind] ?? f.kind}</span>
+        <span className="bg-ink-3 px-1.5 py-0.5 font-mono text-xs uppercase text-paper">{KIND_LABEL[f.kind] ?? f.kind}</span>
         <span className="truncate text-[13px] sm:hidden">{f.name}</span>
       </span>
       <div className="grid min-w-0 gap-1.5">
@@ -146,8 +146,8 @@ function FileLine({ f }: { f: FileProgress }) {
           <span className="hidden truncate sm:block" title={f.name}>
             {f.name}
           </span>
-          <span className="shrink-0 tnum text-muted">
-            <span className={f.done ? "text-ok" : "text-fg"}>{f.pct}%</span> · {fmtBytesOf(f.received, f.size)}
+          <span className="shrink-0 tnum text-paper">
+            <span className={f.done ? "text-ok" : "text-bone"}>{f.pct}%</span> · {fmtBytesOf(f.received, f.size)}
           </span>
         </div>
         <UploadBar pct={f.pct} paused={f.paused} done={f.done} label={`${KIND_LABEL[f.kind] ?? f.kind} upload, ${f.pct}%`} />
@@ -175,13 +175,13 @@ export function UploadPanel({ id, initial }: { id: string; initial: UploadsBody 
   const u = uploads.find((x) => x.id === id);
   if (!u) return null;
   return (
-    <section aria-label="Upload" className="mb-8 rounded-md border border-line bg-panel px-4 pb-1 pt-4 sm:px-5">
+    <section aria-label="Upload" className="mb-8 border border-line bg-ink-2 px-4 pb-1 pt-4 sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-[15px] font-semibold leading-6">{u.done ? "Upload finishing" : u.paused ? "Upload paused" : "Uploading"}</h2>
-        <span className={`text-xs tnum ${u.paused ? "text-dim" : "text-muted"}`}>{progressLine(u, "").replace(/^Paused · /, "")}</span>
+        <h2 className="h3">{u.done ? "Upload finishing" : u.paused ? "Upload paused" : "Uploading"}</h2>
+        <span className={`text-xs tnum ${u.paused ? "text-label" : "text-paper"}`}>{progressLine(u, "").replace(/^Paused · /, "")}</span>
       </div>
       <UploadBar pct={u.pct} paused={u.paused} done={u.done} label={`Upload progress, ${u.pct}%`} className="mt-2.5 h-1.5" />
-      <p className="mt-3 max-w-3xl text-[13px] leading-relaxed text-muted">{nextStep(u, autoRender)}</p>
+      <p className="mt-3 max-w-3xl text-[13px] leading-relaxed text-paper">{nextStep(u, autoRender)}</p>
       <ul className="mt-2 [&>li:last-child]:border-b-0">
         {u.files.map((f) => (
           <FileLine key={f.kind} f={f} />

@@ -4,7 +4,7 @@ import { asMode, MODE_LABEL } from "@/lib/modes";
 export function ModeTag({ mode, className = "" }: { mode: string; className?: string }) {
   const m = asMode(mode);
   return (
-    <span className={`inline-block rounded-[3px] border border-line-strong px-1.5 py-px align-[1px] text-xs font-medium leading-4 text-muted ${className}`} title={`Recording mode: ${MODE_LABEL[m]}`}>
+    <span className={`inline-block border border-line-strong px-1.5 py-px align-[1px] text-xs font-medium leading-4 text-paper ${className}`} title={`Recording mode: ${MODE_LABEL[m]}`}>
       {MODE_LABEL[m]}
     </span>
   );

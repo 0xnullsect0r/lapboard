@@ -73,22 +73,22 @@ export default async function AccountPage() {
           <div className="grid max-w-md gap-3">
             <div className="flex items-baseline justify-between text-sm">
               <span className="timing text-lg">{fmtBytes(st.used)}</span>
-              <span className="text-muted">of {fmtBytes(st.quota)}</span>
+              <span className="text-paper">of {fmtBytes(st.quota)}</span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-panel-2" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Storage used">
-              <div className={`h-full rounded-full ${pct >= 90 ? "bg-crit" : "bg-accent"}`} style={{ width: `${pct}%` }} />
+            <div className="h-2 overflow-hidden bg-ink-3" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Storage used">
+              <div className={`h-full ${pct >= 90 ? "bg-danger" : "bg-bone"}`} style={{ width: `${pct}%` }} />
             </div>
             <dl className="grid grid-cols-3 gap-3 text-xs">
               <div>
-                <dt className="text-muted">Original videos</dt>
+                <dt className="text-paper">Original videos</dt>
                 <dd className="timing mt-0.5 text-sm">{fmtBytes(st.rawVideo)}</dd>
               </div>
               <div>
-                <dt className="text-muted">Overlay videos</dt>
+                <dt className="text-paper">Overlay videos</dt>
                 <dd className="timing mt-0.5 text-sm">{fmtBytes(st.overlays)}</dd>
               </div>
               <div>
-                <dt className="text-muted">Logs and other</dt>
+                <dt className="text-paper">Logs and other</dt>
                 <dd className="timing mt-0.5 text-sm">{fmtBytes(st.telemetry)}</dd>
               </div>
             </dl>

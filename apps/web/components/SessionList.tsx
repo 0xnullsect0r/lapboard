@@ -11,7 +11,7 @@ import { uploadsBody } from "@/lib/upload-status";
 /** The logbook as a table. On a phone the secondary columns fold into a line under the date. */
 export function SessionList({ uid, sessions, showTrack = false }: { uid: number; sessions: SessionRow[]; showTrack?: boolean }) {
   const s = getSettings(uid);
-  if (!sessions.length) return <p className="text-sm text-muted">No sessions yet.</p>;
+  if (!sessions.length) return <p className="text-sm text-paper">No sessions yet.</p>;
   const uploads = sessions.some((x) => x.status === "uploading") ? uploadsBody(uid) : null;
   return (
     <table className="dtable text-[13px]">
@@ -35,12 +35,12 @@ export function SessionList({ uid, sessions, showTrack = false }: { uid: number;
           return (
             <tr key={x.id} className="relative">
               <td className="py-2.5">
-                <a href={`/sessions/${encodeURIComponent(x.id)}`} className="font-medium text-fg after:absolute after:inset-0 hover:underline">
+                <a href={`/sessions/${encodeURIComponent(x.id)}`} className="font-medium text-bone after:absolute after:inset-0 hover:underline">
                   {fmtDate(when, s.timezone)}
-                  <span className="font-normal text-muted"> · {fmtDate(when, s.timezone, { hour: "numeric", minute: "2-digit" })}</span>
+                  <span className="font-normal text-paper"> · {fmtDate(when, s.timezone, { hour: "numeric", minute: "2-digit" })}</span>
                 </a>
                 {x.mode !== "circuit" && <ModeTag mode={x.mode} className="ml-2" />}
-                <div className="mt-0.5 text-xs text-muted md:hidden">
+                <div className="mt-0.5 text-xs text-paper md:hidden">
                   {showTrack && x.track ? `${x.track} · ` : ""}
                   {timed ? `${x.laps_done} ${x.laps_done === 1 ? lapWord : `${lapWord}s`} · ` : ""}
                   {fmtDuration(x.duration_s)}
@@ -48,10 +48,10 @@ export function SessionList({ uid, sessions, showTrack = false }: { uid: number;
                 </div>
                 {uploads && x.status === "uploading" && <UploadRow id={x.id} initial={uploads} />}
               </td>
-              {showTrack && <td className="hidden max-w-48 truncate text-muted md:table-cell">{x.track ?? "Unassigned"}</td>}
-              <td className={`hidden num timing text-[14px] sm:table-cell ${timed ? "" : "text-muted"}`}>{timed ? x.laps_done : "—"}</td>
-              <td className="hidden num timing text-[14px] text-muted md:table-cell">{fmtDuration(x.duration_s)}</td>
-              <td className="hidden max-w-48 truncate text-muted lg:table-cell">{x.car ?? "—"}</td>
+              {showTrack && <td className="hidden max-w-48 truncate text-paper md:table-cell">{x.track ?? "Unassigned"}</td>}
+              <td className={`hidden num timing text-[14px] sm:table-cell ${timed ? "" : "text-paper"}`}>{timed ? x.laps_done : "—"}</td>
+              <td className="hidden num timing text-[14px] text-paper md:table-cell">{fmtDuration(x.duration_s)}</td>
+              <td className="hidden max-w-48 truncate text-paper lg:table-cell">{x.car ?? "—"}</td>
               <td className="num timing text-[17px]">{fmtLap(x.best_lap_s)}</td>
               <td className="hidden md:table-cell">
                 {failed ? (

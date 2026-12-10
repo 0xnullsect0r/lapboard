@@ -1,97 +1,20 @@
 @import "tailwindcss";
+@import "../vendor/brand/tailwind.css";
 
 /*
- * Lapboard: a timing logbook. Neutral graphite, one signal colour (the overlay
- * video's cyan) for what you can act on, and the sector colours as data only:
- * purple = personal best, green = usual, yellow = slower, red = errors / losing time.
- * See docs/spec/design.md.
+ * Lapboard on the shared design system (aricummings.com packages/brand, vendored in
+ * vendor/brand; rules in its design-system/shared/MASTER.md, summary in docs/spec/design.md).
+ * Every colour, font and radius comes from vendor/brand/tokens.css; this file only arranges
+ * them. The accent is Lapboard's royal blue (data-project="lapboard" on <html>). The timing
+ * colours (--data-best purple, --data-usual green, --data-slow yellow) are data: only inside
+ * charts, timing strips and maps, never on the interface chrome.
  */
-:root {
-  --bg: #0c0e11;
-  --panel: #13161b;
-  --panel-2: #1a1e24;
-  --fg: #e8ebef;
-  --muted: #9aa3ae;
-  --dim: #7a838f;
-  --line: #22272e;
-  --line-strong: #313842;
-  --zebra: rgba(255, 255, 255, 0.025);
-  --accent: #2cc9de;
-  --accent-ink: #03161a;
-  --accent-soft: rgba(44, 201, 222, 0.12);
-  --crit: #f2555a;
-  --pb: #b57bff;
-  --ok: #3dd68c;
-  --slow: #f2c94c;
-  color-scheme: dark;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f5f6f8;
-    --panel: #ffffff;
-    --panel-2: #eceef1;
-    --fg: #121519;
-    --muted: #535c67;
-    --dim: #67707b;
-    --line: #e0e3e7;
-    --line-strong: #c6ccd3;
-    --zebra: rgba(0, 0, 0, 0.025);
-    --accent: #007a8c;
-    --accent-ink: #ffffff;
-    --accent-soft: rgba(0, 122, 140, 0.1);
-    --crit: #c42a3a;
-    --pb: #7634c4;
-    --ok: #11794a;
-    --slow: #8a6700;
-    color-scheme: light;
-  }
-}
-
-@theme inline {
-  --color-bg: var(--bg);
-  --color-panel: var(--panel);
-  --color-panel-2: var(--panel-2);
-  --color-fg: var(--fg);
-  --color-muted: var(--muted);
-  --color-dim: var(--dim);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-zebra: var(--zebra);
-  --color-accent: var(--accent);
-  --color-accent-ink: var(--accent-ink);
-  --color-accent-soft: var(--accent-soft);
-  --color-crit: var(--crit);
-  --color-pb: var(--pb);
-  --color-ok: var(--ok);
-  --color-slow: var(--slow);
-  --font-sans: var(--font-fira-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-fira-condensed), "Fira Sans Condensed", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-fira-mono), ui-monospace, "SFMono-Regular", monospace;
-}
-
-html,
-body {
-  background: var(--bg);
-  color: var(--fg);
-}
 
 body {
-  font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 0.9375rem;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-}
-
-::selection {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 a,
@@ -108,51 +31,47 @@ select,
 [role="radio"] {
   cursor: pointer;
 }
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--accent);
+}
 
-/* Timing numerals: condensed, upright, tabular. The one voice for every time, delta and readout. */
+/* Timing numerals: mono, tabular. The one voice for every time, delta and readout. */
 .timing {
-  font-family: var(--font-display);
+  font-family: var(--mono);
   font-weight: 600;
   font-variant-numeric: tabular-nums lining-nums;
-  letter-spacing: 0;
-}
-.tnum {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Small field / column label. Sentence case, quiet. */
-.label {
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.4;
-  color: var(--muted);
+  letter-spacing: -0.02em;
 }
 
 /* A framed surface: only for things that are a surface (map, video, dialogs, the inspector). */
 .panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  background: var(--ink-2);
+  border: var(--border) solid var(--line-strong);
 }
 
-/* Data tables: hairline rows, tabular numerals, right-aligned numbers. */
+/* Data tables: a mono head on an edge rule, hairline rows, tabular numerals, right-aligned numbers. */
 .dtable {
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 .dtable th {
-  font-size: 12px;
+  font-family: var(--mono);
+  font-size: var(--text-label);
   font-weight: 500;
-  color: var(--muted);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--label);
   text-align: left;
   padding: 0 12px 8px;
-  border-bottom: 1px solid var(--line-strong);
+  border-bottom: var(--border) solid var(--edge);
   white-space: nowrap;
 }
 .dtable td {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border) solid var(--line);
   vertical-align: middle;
 }
 .dtable th:first-child,
@@ -167,16 +86,24 @@ select,
   text-align: right;
 }
 .dtable tbody tr:hover {
-  background: var(--zebra);
+  background: var(--ink-3);
 }
 
-/* Live tick. */
-@keyframes pulse-dot {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
-  70% { box-shadow: 0 0 0 6px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
+/* A row number in the shared catalog style: 01, 02, … */
+.rownum {
+  font-family: var(--mono);
+  font-size: var(--text-label);
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
 }
-.tick-live { border-radius: 999px; animation: pulse-dot 1.8s ease-out infinite; }
+
+/* Live tick: a square that blinks (no glow). */
+@keyframes tick-blink {
+  0%, 60% { opacity: 1; }
+  80% { opacity: 0.25; }
+  100% { opacity: 1; }
+}
+.tick-live { animation: tick-blink 1.6s steps(5, end) infinite; }
 
 /* Map trace drawing in on first paint. */
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
@@ -184,43 +111,47 @@ select,
 
 @media (prefers-reduced-motion: reduce) {
   .tick-live, .trace-draw { animation: none; }
-  *, *::before, *::after { transition-duration: 0ms !important; }
 }
 
-/* ---------------------------------------------------------------- track editor map (Leaflet)
- * Leaflet's own sheet loads later, so everything here is scoped under .lb-map
- * to win. Controls get the panel look; markers are plain HTML (divIcon). */
+/* Dialogs: a flat scrim of the ground behind, an edge around. */
+dialog::backdrop { background: var(--scrim); }
+
+/* ---------------------------------------------------------------- maps (Leaflet)
+ * Leaflet's own sheet loads later, so everything here is scoped under .lb-map to win.
+ * Controls are flat cells with an edge; markers are plain HTML (divIcon). Markers sit on
+ * satellite imagery, so they use the ground and bone with an edge, never a soft shadow. */
+.lb-map.leaflet-container,
+.lb-map * {
+  border-radius: 0;
+  box-shadow: none;
+}
 .lb-map.leaflet-container {
-  background: var(--panel-2);
-  font-family: var(--font-sans);
-  border-radius: 8px;
+  background: var(--ink-3);
+  font-family: var(--sans);
 }
 .lb-map.lb-placing.leaflet-container,
 .lb-map.lb-placing .leaflet-interactive { cursor: crosshair; }
 .lb-map .leaflet-bar {
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  border: var(--border) solid var(--edge);
   overflow: hidden;
 }
 .lb-map .leaflet-bar a {
   width: 36px;
   height: 36px;
   line-height: 36px;
+  font-family: var(--mono);
   font-size: 18px;
-  background: var(--panel);
-  color: var(--fg);
-  border-bottom: 1px solid var(--line);
+  background: var(--ink);
+  color: var(--bone);
+  border-bottom: var(--border) solid var(--line-strong);
 }
 .lb-map .leaflet-bar a:hover,
-.lb-map .leaflet-bar a:focus-visible { background: var(--panel-2); color: var(--fg); }
-.lb-map .leaflet-bar a.leaflet-disabled { background: var(--panel); color: var(--dim); }
+.lb-map .leaflet-bar a:focus-visible { background: var(--ink-3); color: var(--accent-bright); }
+.lb-map .leaflet-bar a.leaflet-disabled { background: var(--ink); color: var(--label); }
 .lb-map .leaflet-control-layers {
-  background: var(--panel);
-  color: var(--fg);
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  background: var(--ink);
+  color: var(--bone);
+  border: var(--border) solid var(--edge);
   padding: 2px 4px;
 }
 .lb-map .leaflet-control-layers-base label {
@@ -228,31 +159,34 @@ select,
   align-items: center;
   min-height: 32px;
   padding: 0 6px;
-  font-size: 13px;
+  font-family: var(--mono);
+  font-size: var(--text-label);
   font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   cursor: pointer;
 }
 .lb-map .leaflet-control-layers-base label span { display: flex; align-items: center; gap: 6px; }
 .lb-map .leaflet-control-layers-selector { accent-color: var(--accent); margin: 0; }
 .lb-map.leaflet-container .leaflet-control-attribution {
-  background: color-mix(in srgb, var(--panel) 85%, transparent);
-  color: var(--muted);
+  background: var(--scrim);
+  color: var(--paper);
   font-size: 11px;
-  border-top-left-radius: 6px;
   /* wraps in its own corner instead of covering the scale bar */
   max-width: calc(100% - 140px);
   line-height: 1.35;
   padding: 2px 6px;
 }
-.lb-map.leaflet-container .leaflet-control-attribution a { color: var(--fg); }
+.lb-map.leaflet-container .leaflet-control-attribution a { color: var(--bone); }
 .lb-map .leaflet-control-scale-line {
-  background: color-mix(in srgb, var(--panel) 80%, transparent);
-  color: var(--fg);
-  border-color: var(--fg);
+  background: var(--scrim);
+  color: var(--bone);
+  border-color: var(--bone);
+  font-family: var(--mono);
   font-size: 11px;
 }
-.lb-map .leaflet-ref { stroke: var(--accent); }
-.lb-map .leaflet-radius { stroke: var(--accent); fill: var(--accent); }
+.lb-map .leaflet-ref { stroke: var(--accent-bright); }
+.lb-map .leaflet-radius { stroke: var(--accent-bright); fill: var(--accent-bright); }
 .lb-map .leaflet-radius.is-selected { stroke-width: 2.5; }
 
 /* timing point markers */
@@ -263,75 +197,69 @@ select,
   place-items: center;
   width: 100%;
   height: 100%;
-  font-family: var(--font-display);
+  font-family: var(--mono);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
-  transition: box-shadow 150ms;
+  outline: 2px solid var(--ink);
 }
 .lb-pt.is-selected > span,
-.lb-pt:focus-visible > span { box-shadow: 0 0 0 2px #0c0e11, 0 0 0 5px var(--accent), 0 2px 8px rgba(0, 0, 0, 0.5); }
-.lb-pt-split > span { border-radius: 999px; background: #13161b; color: #e8ebef; border: 2px solid #2cc9de; }
+.lb-pt:focus-visible > span { outline: 3px solid var(--accent-bright); outline-offset: 2px; }
+.lb-pt-split > span { background: var(--ink); color: var(--bone); border: 2px solid var(--accent-bright); }
 .lb-pt-finish > span {
-  border-radius: 3px;
-  background-color: #fff;
-  background-image: conic-gradient(#121519 25%, #fff 0 50%, #121519 0 75%, #fff 0);
+  background-color: var(--bone);
+  background-image: conic-gradient(var(--ink) 25%, var(--bone) 0 50%, var(--ink) 0 75%, var(--bone) 0);
   background-size: 10px 10px;
   color: transparent;
 }
-.lb-pt-start > span { border-radius: 4px; background: #3dd68c; color: #04160b; }
-.lb-pt-end > span { border-radius: 4px; background: #e8ebef; color: #0c0e11; }
+.lb-pt-start > span { background: var(--ok); color: var(--ink); }
+.lb-pt-end > span { background: var(--bone); color: var(--ink); }
 .lb-arrow { pointer-events: none; }
 .lb-arrow svg { width: 100%; height: 100%; overflow: visible; }
-.lb-pin > span { display: block; width: 100%; height: 100%; border: 2px solid #fff; border-radius: 999px; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6); }
+.lb-pin > span { display: block; width: 100%; height: 100%; border: 2px solid var(--bone); outline: 2px solid var(--ink); }
 
 /* live map: the car */
 .lb-car { background: none; border: 0; pointer-events: none; }
-.lb-car svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
+.lb-car svg { width: 100%; height: 100%; overflow: visible; }
 
 /* speed map replay: the position marker (dot + heading chevron) */
 .lb-pos { background: none; border: 0; pointer-events: none; }
-.lb-pos-rot { display: block; width: 100%; height: 100%; transform-origin: 50% 50%; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65)); }
+.lb-pos-rot { display: block; width: 100%; height: 100%; transform-origin: 50% 50%; }
 .lb-pos svg { display: block; }
 
-/* re-time confirm */
-dialog.lb-dialog::backdrop { background: rgba(5, 7, 10, 0.72); }
-
-/* session speed map: corner numbers, corner markers, hover readout (fixed colours: they sit on imagery) */
+/* session speed map: corner numbers, corner markers, hover readout */
 .lb-cn { background: none; border: 0; }
 .lb-cn > span {
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
-  border-radius: 4px;
-  background: #13161b;
-  color: #e8ebef;
-  border: 1.5px solid rgba(232, 235, 239, 0.85);
-  font-family: var(--font-display);
+  background: var(--ink);
+  color: var(--bone);
+  border: 1.5px solid var(--bone);
+  outline: 1.5px solid var(--ink);
+  font-family: var(--mono);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
   cursor: pointer;
 }
-.lb-cn:hover > span { border-color: #2cc9de; }
-.lb-cn.is-selected > span { background: #2cc9de; color: #03161a; border-color: #2cc9de; }
+.lb-cn:hover > span { border-color: var(--accent-bright); }
+.lb-cn.is-selected > span { background: var(--accent); color: var(--ink); border-color: var(--accent-bright); }
 .lb-cn:focus-visible { outline: none; }
-/* route map: corner numbers on the planned route (blue edge, not clickable) */
-.lb-cn-route > span { cursor: default; border-color: #2e9bff; font-size: 12px; }
-.lb-cn-route:hover > span { border-color: #2e9bff; }
-.lb-cn:focus-visible > span { box-shadow: 0 0 0 2px #0c0e11, 0 0 0 4px #2cc9de; }
+/* route map: corner numbers on the planned route (accent edge, not clickable) */
+.lb-cn-route > span { cursor: default; border-color: var(--accent-bright); font-size: 11px; }
+.lb-cn-route:hover > span { border-color: var(--accent-bright); }
+.lb-cn:focus-visible > span { outline: 3px solid var(--accent-bright); outline-offset: 2px; }
 .lb-mk { background: none; border: 0; pointer-events: none; }
-.lb-mk > i { display: block; width: 100%; height: 100%; border-radius: 999px; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.7); }
-.lb-mk-brake > i { background: #e2382d; }
-.lb-mk-min > i { background: #fff; border-color: #13161b; }
+.lb-mk > i { display: block; width: 100%; height: 100%; border: 2.5px solid var(--bone); outline: 1.5px solid var(--ink); }
+.lb-mk-brake > i { background: var(--danger); }
+.lb-mk-min > i { background: var(--bone); border-color: var(--ink); }
 .lb-mk-exit > i,
-.lb-mk-entry > i { background: #3dd68c; }
-.lb-mk.is-other > i { background: transparent; border: 2px dashed #fff; }
+.lb-mk-entry > i { background: var(--data-usual); }
+.lb-mk.is-other > i { background: transparent; border: 2px dashed var(--bone); }
 .lb-mk > b {
   position: absolute;
   left: 18px;
@@ -339,12 +267,11 @@ dialog.lb-dialog::backdrop { background: rgba(5, 7, 10, 0.72); }
   transform: translateY(-50%);
   white-space: nowrap;
   padding: 2px 6px;
-  border-radius: 3px;
-  background: rgba(12, 14, 17, 0.88);
-  color: #e8ebef;
-  font-family: var(--font-display);
+  background: var(--scrim);
+  color: var(--bone);
+  font-family: var(--mono);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
@@ -352,18 +279,16 @@ dialog.lb-dialog::backdrop { background: rgba(5, 7, 10, 0.72); }
 .lb-mk-brake > b,
 .lb-mk-entry > b { left: auto; right: 18px; }
 .lb-map .lb-tip {
-  background: #13161b;
-  color: #e8ebef;
-  border: 1px solid #313842;
-  border-radius: 6px;
+  background: var(--ink);
+  color: var(--bone);
+  border: var(--border) solid var(--edge);
   padding: 6px 8px;
-  font-family: var(--font-sans);
+  font-family: var(--sans);
   font-size: 12px;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
-.lb-map .lb-tip b { font-family: var(--font-display); font-weight: 600; font-size: 15px; }
-.lb-map .lb-tip .is-ok { color: #3dd68c; }
-.lb-map .lb-tip .is-crit { color: #f2555a; }
-.lb-map .lb-tip::before { border-top-color: #313842; }
+.lb-map .lb-tip b { font-family: var(--mono); font-weight: 600; font-size: 14px; }
+.lb-map .lb-tip .is-ok { color: var(--data-usual); }
+.lb-map .lb-tip .is-crit { color: var(--danger); }
+.lb-map .lb-tip::before { border-top-color: var(--edge); }

@@ -4,6 +4,10 @@ const config: NextConfig = {
   output: "standalone",
   serverExternalPackages: ["@node-rs/argon2"],
   poweredByHeader: false,
+  // The share preview image reads IBM Plex Mono from node_modules at run time.
+  outputFileTracingIncludes: {
+    "/s/[token]/og.png": ["./node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff", "./node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-700-normal.woff"],
+  },
   async headers() {
     return [
       {

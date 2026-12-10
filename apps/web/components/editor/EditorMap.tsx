@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import type { RefLine } from "@/lib/trackdef";
+import { cssToken, token } from "@/lib/brand-colors";
 
 export interface MapPoint {
   key: string;
@@ -50,7 +51,7 @@ function arrow(heading: number) {
   // A short arrow pointing the way the car must be travelling.
   return L.divIcon({
     className: "lb-arrow",
-    html: `<svg viewBox="-40 -40 80 80" style="transform: rotate(${heading}deg)" aria-hidden="true"><path d="M0 -14 L0 -34" stroke="#03161a" stroke-width="6" stroke-linecap="round"/><path d="M0 -14 L0 -34" stroke="#2cc9de" stroke-width="3" stroke-linecap="round"/><path d="M-7 -28 L0 -38 L7 -28 Z" fill="#2cc9de" stroke="#03161a" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+    html: `<svg viewBox="-40 -40 80 80" style="transform: rotate(${heading}deg)" aria-hidden="true"><path d="M0 -14 L0 -34" style="stroke:var(--ink)" stroke-width="6" stroke-linecap="square"/><path d="M0 -14 L0 -34" style="stroke:var(--accent-bright)" stroke-width="3" stroke-linecap="square"/><path d="M-7 -28 L0 -38 L7 -28 Z" style="fill:var(--accent-bright);stroke:var(--ink)" stroke-width="1.5" stroke-linejoin="miter"/></svg>`,
     iconSize: [80, 80],
     iconAnchor: [40, 40],
   });
@@ -120,8 +121,8 @@ export default function EditorMap(props: MapProps) {
     if (!g) return;
     g.clearLayers();
     if (!props.route || props.route.length < 2) return;
-    L.polyline(props.route, { color: "#05080a", weight: 7, opacity: 0.45, interactive: false, lineJoin: "round" }).addTo(g);
-    L.polyline(props.route, { color: "#2E9BFF", weight: 3.5, opacity: 0.9, interactive: false, lineJoin: "round" }).addTo(g);
+    L.polyline(props.route, { color: token("ink"), weight: 7, opacity: 0.45, interactive: false, lineJoin: "round" }).addTo(g);
+    L.polyline(props.route, { color: cssToken("accent-bright"), weight: 3.5, opacity: 0.9, interactive: false, lineJoin: "round" }).addTo(g);
   }, [props.route]);
 
   useEffect(() => {

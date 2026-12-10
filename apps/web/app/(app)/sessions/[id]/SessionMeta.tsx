@@ -77,12 +77,12 @@ export function SessionMeta({
           ))}
         </select>
         {moving && (
-          <span id="session-track-note" className="text-xs leading-relaxed text-slow">
+          <span id="session-track-note" className="text-xs leading-relaxed text-bone">
             {target ? `Saving moves this session to ${target} and re-times it with that track's points.` : "Saving takes this session off its track; it is analysed again without one."} Lap times and sector colours change.
           </span>
         )}
       </div>
-      <Field label="Car" hint={cars.length ? undefined : <>Add cars in <a className="text-accent" href="/settings#cars">Settings</a>.</>}>
+      <Field label="Car" hint={cars.length ? undefined : <>Add cars in <a className="text-accent-bright" href="/settings#cars">Settings</a>.</>}>
         <select name="car_id" defaultValue={carId ?? ""} className={inputCls}>
           <option value="">—</option>
           {cars.map((c) => (
@@ -99,7 +99,7 @@ export function SessionMeta({
         <button type="submit" disabled={busy} className={btnCls}>
           {busy ? "Saving…" : moving ? "Save and re-time" : "Save"}
         </button>
-        {msg && <span role="status" className={`text-[13px] ${msg.err ? "text-crit" : "text-ok"}`}>{msg.text}</span>}
+        {msg && <span role="status" className={`text-[13px] ${msg.err ? "text-danger" : "text-ok"}`}>{msg.text}</span>}
       </div>
     </form>
   );

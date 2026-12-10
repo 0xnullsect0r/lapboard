@@ -26,7 +26,7 @@ export function QuotaForm({ id, gb }: { id: number; gb: number }) {
         Save quota
       </button>
       {msg && (
-        <span role="status" className={`text-[13px] ${msg.err ? "text-crit" : "text-ok"}`}>
+        <span role="status" className={`text-[13px] ${msg.err ? "text-danger" : "text-ok"}`}>
           {msg.text}
         </span>
       )}
@@ -63,7 +63,7 @@ export function DeleteUserForm({ id, email }: { id: number; email: string }) {
         {busy ? "Deleting…" : "Delete account and all its data"}
       </button>
       {err && (
-        <span role="alert" className="text-xs text-crit">
+        <span role="alert" className="text-xs text-danger">
           {err}
         </span>
       )}

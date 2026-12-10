@@ -26,7 +26,7 @@ function series(c: Corner, l: ChartLap, pad: number) {
 }
 
 /**
- * Speed against distance through one corner: the selected lap in cyan, the comparison muted,
+ * Speed against distance through one corner: the selected lap in bone, the comparison dashed,
  * the braking zone shaded and the slowest point marked. Arrow keys move the readout.
  */
 export function CornerChart({ corner, a, b, u }: { corner: Corner; a: ChartLap; b: ChartLap | null; u: Units }) {
@@ -53,10 +53,10 @@ export function CornerChart({ corner, a, b, u }: { corner: Corner; a: ChartLap; 
 
   return (
     <div className="grid gap-1.5">
-      <div className="min-h-5 text-xs text-muted tnum" aria-hidden>
+      <div className="min-h-5 text-xs text-paper tnum" aria-hidden>
         {hx != null ? (
           <>
-            <span className="text-fg">{u.fmtShort(hx)}</span> into the corner · <span className="text-accent">{a.label} {u.fmtSpeed(readAt(A, hx))}</span>
+            <span className="text-bone">{u.fmtShort(hx)}</span> into the corner · <span className="text-accent-bright">{a.label} {u.fmtSpeed(readAt(A, hx))}</span>
             {B && b && (
               <>
                 {" "}
@@ -94,30 +94,30 @@ export function CornerChart({ corner, a, b, u }: { corner: Corner; a: ChartLap; 
           }}
         >
           {brakeA && (
-            <rect x={X(A.at(brakeA.start))} width={Math.max(1, X(A.at(brakeA.end)) - X(A.at(brakeA.start)))} y={P.t} height={H - P.t - P.b} fill="var(--crit)" fillOpacity={0.1} />
+            <rect x={X(A.at(brakeA.start))} width={Math.max(1, X(A.at(brakeA.end)) - X(A.at(brakeA.start)))} y={P.t} height={H - P.t - P.b} fill="var(--danger)" fillOpacity={0.1} />
           )}
           <rect x={X(0)} width={X(span) - X(0)} y={H - P.b} height={3} fill="var(--line-strong)" />
           {yTicks.map((v) => (
             <g key={v}>
               <line x1={P.l} x2={w - P.r} y1={yOf(v)} y2={yOf(v)} stroke="var(--line)" />
-              <text x={P.l - 6} y={yOf(v) + 4} fontSize={11} textAnchor="end" fill="var(--muted)">
+              <text x={P.l - 6} y={yOf(v) + 4} fontSize={11} textAnchor="end" fill="var(--paper)">
                 {v}
               </text>
             </g>
           ))}
           {xTicks.map((d) => (
-            <text key={d} x={X(d)} y={H - 8} fontSize={11} textAnchor="middle" fill="var(--muted)">
+            <text key={d} x={X(d)} y={H - 8} fontSize={11} textAnchor="middle" fill="var(--paper)">
               {u.fmtShortNum(d)}
             </text>
           ))}
-          <text x={w - P.r} y={H - 8} fontSize={11} textAnchor="end" fill="var(--muted)">
+          <text x={w - P.r} y={H - 8} fontSize={11} textAnchor="end" fill="var(--paper)">
             {u.shortUnit}
           </text>
-          {B && <path d={path(B)} fill="none" stroke="var(--muted)" strokeWidth={1.4} strokeDasharray="5 4" />}
-          <path d={path(A)} fill="none" stroke="var(--accent)" strokeWidth={2} />
-          {b && B && <circle cx={X(B.at(b.run.minAt))} cy={Y(b.run.min)} r={3.5} fill="var(--bg)" stroke="var(--muted)" strokeWidth={1.5} />}
-          <circle cx={X(A.at(a.run.minAt))} cy={Y(a.run.min)} r={4} fill="var(--accent)" stroke="var(--bg)" strokeWidth={1.5} />
-          {hx != null && <line x1={X(hx)} x2={X(hx)} y1={P.t} y2={H - P.b} stroke="var(--fg)" strokeOpacity={0.45} />}
+          {B && <path d={path(B)} fill="none" stroke="var(--paper)" strokeWidth={1.4} strokeDasharray="5 4" />}
+          <path d={path(A)} fill="none" stroke="var(--bone)" strokeWidth={2} />
+          {b && B && <circle cx={X(B.at(b.run.minAt))} cy={Y(b.run.min)} r={3.5} fill="var(--ink)" stroke="var(--paper)" strokeWidth={1.5} />}
+          <circle cx={X(A.at(a.run.minAt))} cy={Y(a.run.min)} r={4} fill="var(--bone)" stroke="var(--ink)" strokeWidth={1.5} />
+          {hx != null && <line x1={X(hx)} x2={X(hx)} y1={P.t} y2={H - P.b} stroke="var(--bone)" strokeOpacity={0.45} />}
         </svg>
       </div>
     </div>

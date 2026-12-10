@@ -6,6 +6,7 @@ import { all, hashToken, now, one, run, tx } from "@/lib/db";
 import { subKey } from "@/lib/secret";
 import { seal, unseal } from "@/lib/seal";
 import { matchStep, newSecret, otpauthUri } from "@/lib/totp";
+import { token } from "@/lib/brand-colors";
 
 /**
  * Second factors (docs/spec/accounts.md): TOTP (secret sealed with context
@@ -40,7 +41,7 @@ export async function beginTotp(uid: number, account: string): Promise<{ secret:
   const secret = newSecret();
   run("UPDATE users SET totp_secret = ?, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = ? AND totp_enabled_at IS NULL", seal(secret, ctx(uid)), uid);
   const uri = otpauthUri(secret, account);
-  const svg = await QRCode.toString(uri, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#ffffff" } });
+  const svg = await QRCode.toString(uri, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: token("ink"), light: token("qr-paper") } });
   return { secret, uri, svg };
 }
 

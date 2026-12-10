@@ -27,7 +27,7 @@ export default async function Sessions({ searchParams }: { searchParams: Promise
   };
   const tab = (active: boolean) =>
     `relative inline-flex min-h-10 items-center whitespace-nowrap px-1 text-sm transition-colors ${
-      active ? "font-medium text-fg after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-accent" : "text-muted hover:text-fg"
+      active ? "font-medium text-bone after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-accent" : "text-paper hover:text-bone"
     }`;
   return (
     <>
@@ -68,7 +68,7 @@ export default async function Sessions({ searchParams }: { searchParams: Promise
           Apply
         </button>
         {q && (
-          <a href={href({ q: undefined })} className="inline-flex min-h-9 items-center text-sm text-muted hover:text-fg">
+          <a href={href({ q: undefined })} className="inline-flex min-h-9 items-center text-sm text-paper hover:text-bone">
             Clear search
           </a>
         )}
@@ -76,7 +76,7 @@ export default async function Sessions({ searchParams }: { searchParams: Promise
       {rows.length ? (
         <>
           {q && (
-            <p className="mb-3 text-[13px] text-muted">
+            <p className="mb-3 text-[13px] text-paper">
               {total} {total === 1 ? "match" : "matches"} for “{q}”
             </p>
           )}
@@ -86,7 +86,7 @@ export default async function Sessions({ searchParams }: { searchParams: Promise
               <a href={href({ n: limit + PAGE })} className={btnGhost}>
                 Show {Math.min(PAGE, total - rows.length)} more
               </a>
-              <span className="text-[13px] text-muted">
+              <span className="text-[13px] text-paper">
                 {rows.length} of {total} shown
               </span>
             </div>

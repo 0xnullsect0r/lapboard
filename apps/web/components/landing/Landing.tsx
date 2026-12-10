@@ -1,6 +1,7 @@
 import { btnCls, btnGhost } from "@/components/styles";
 import { Icon } from "@/components/ui";
-import { PublicFrame, REPO_URL } from "./PublicFrame";
+import { ActionBox, NumberedRows, Section, SpecTable } from "@/vendor/brand/components/parts";
+import { REPO_URL } from "./PublicFrame";
 
 const STEPS = [
   {
@@ -29,151 +30,178 @@ const FEATURES: { t: string; d: string }[] = [
   { t: "Share links", d: "A lap, a session, a track or everything, read-only. Hide the first and last 500 m so home stays off the map. Revoke any time." },
 ];
 
+const PLATFORMS: [string, string, string][] = [
+  ["Android", "The Lapboard app: records, times laps live, uploads", "Closed test on Google Play (anyone can join) or the APK from GitHub"],
+  ["Web", "Board, sessions, speed maps, compare, uploads, live view", "Any current browser"],
+  ["iPhone", "No app. Upload TrackAddict recordings on the website", "Any current browser"],
+];
+
+const FAQ: { q: string; a: React.ReactNode }[] = [
+  {
+    q: "How much storage do I get?",
+    a: (
+      <>
+        50 GB per account for video. Lap data is kept until you delete it. The original phone video is deleted 4 days after its overlay video is ready; the
+        overlay is kept, and your phone keeps its own copy.
+      </>
+    ),
+  },
+  { q: "Who can see my tracks?", a: <>Nobody but you. There are no public leaderboards; nobody sees your drives unless you send them a link.</> },
+  {
+    q: "Are there ads or trackers?",
+    a: (
+      <>
+        No. GPS traces are personal data and are treated that way: see the{" "}
+        <a href="/privacy" className="link">
+          privacy notice
+        </a>
+        .
+      </>
+    ),
+  },
+  {
+    q: "Can I run my own?",
+    a: (
+      <>
+        Yes. The server and the app are open source (AGPL-3.0); you can host Lapboard yourself from the{" "}
+        <a href={REPO_URL} className="link" rel="noopener">
+          GitHub repository
+        </a>
+        .
+      </>
+    ),
+  },
+];
+
+/** The timing language, explained: the one graphic on the page, a lap drawn as a timing strip. */
+function StripArt() {
+  const cells: [string, string, string, string][] = [
+    ["S1", "25.2", "bg-data-usual", "1.1fr"],
+    ["S2", "22.5", "bg-data-best", "0.8fr"],
+    ["S3", "26.9", "bg-data-slow", "1.3fr"],
+    ["S4", "18.4", "bg-data-usual", "0.9fr"],
+  ];
+  return (
+    <figure className="cell bg-ink-2 p-5 sm:p-6">
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="label">Lap 3</span>
+        <span className="timing text-[28px] leading-none sm:text-[34px]">1:33.0</span>
+      </div>
+      <div className="mt-5 grid gap-1" style={{ gridTemplateColumns: cells.map((c) => c[3]).join(" ") }} aria-hidden>
+        {cells.map(([n, t, bg]) => (
+          <span key={n} className={`flex h-12 items-end justify-between px-2 pb-1.5 font-mono text-[11px] font-semibold text-ink ${bg}`}>
+            <span>{n}</span>
+            <span className="tnum">{t}</span>
+          </span>
+        ))}
+      </div>
+      <figcaption className="mt-5 grid gap-2 text-[14px]">
+        <p className="flex items-baseline gap-3">
+          <span aria-hidden className="size-2.5 shrink-0 bg-data-best" />
+          <span>
+            <strong>Purple</strong> <span className="text-paper">your best ever through that sector</span>
+          </span>
+        </p>
+        <p className="flex items-baseline gap-3">
+          <span aria-hidden className="size-2.5 shrink-0 bg-data-usual" />
+          <span>
+            <strong>Green</strong> <span className="text-paper">within 3% of your usual time</span>
+          </span>
+        </p>
+        <p className="flex items-baseline gap-3">
+          <span aria-hidden className="size-2.5 shrink-0 bg-data-slow" />
+          <span>
+            <strong>Yellow</strong> <span className="text-paper">slower than usual</span>
+          </span>
+        </p>
+      </figcaption>
+    </figure>
+  );
+}
+
 /** "/" for signed-out visitors: what Lapboard is, plainly, and the two ways in. */
 export function Landing() {
   return (
-    <PublicFrame banner>
-      <section className="border-b border-line">
-        <div className="mx-auto grid max-w-[1180px] gap-x-16 gap-y-10 px-5 pb-16 pt-14 sm:px-8 sm:pt-20 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:pb-24">
-          <div className="min-w-0">
-            <p className="label">Free · Android app · Web</p>
-            <h1 className="mt-4 font-display text-[44px] font-semibold uppercase leading-[0.95] tracking-[-0.01em] text-balance sm:text-[68px] lg:text-[80px]">
-              Lap times, telemetry and overlay video from your phone.
-            </h1>
-            <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-muted">
-              Lapboard is a logbook for track days, autocross, hill climbs, drag strips and trail drives. Record with your phone, upload, and get your laps,
-              sectors, speed traces and a rendered overlay video. It&apos;s free, with every feature, for anyone.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a href="/signup" className={`${btnCls} min-h-11 px-5 text-[15px]`}>
-                Create a free account
-              </a>
-              <a href="/app" className={`${btnGhost} min-h-11 px-5 text-[15px]`}>
-                <Icon name="download" size={17} />
-                Get the Android app
-              </a>
-            </div>
-            <p className="mt-4 text-[13px] text-muted">The Android app is in a test on Google Play that anyone can join, or you can install the APK from GitHub. There is no iPhone app.</p>
-          </div>
-
-          {/* the timing language, explained: the one graphic on the page */}
-          <figure className="self-end">
-            <div className="grid grid-cols-[1.1fr_0.8fr_1.3fr_0.9fr] gap-1" aria-hidden>
-              <span className="h-14 rounded-[3px] bg-ok" />
-              <span className="h-14 rounded-[3px] bg-pb" />
-              <span className="h-14 rounded-[3px] bg-slow" />
-              <span className="h-14 rounded-[3px] bg-ok" />
-            </div>
-            <figcaption className="mt-5 grid gap-3 text-[14px]">
-              <p className="flex items-baseline gap-3">
-                <span aria-hidden className="size-2.5 shrink-0 rounded-[2px] bg-pb" />
-                <span>
-                  <strong className="font-semibold text-fg">Purple</strong> <span className="text-muted">your best ever through that sector</span>
-                </span>
-              </p>
-              <p className="flex items-baseline gap-3">
-                <span aria-hidden className="size-2.5 shrink-0 rounded-[2px] bg-ok" />
-                <span>
-                  <strong className="font-semibold text-fg">Green</strong> <span className="text-muted">within 3% of your usual time</span>
-                </span>
-              </p>
-              <p className="flex items-baseline gap-3">
-                <span aria-hidden className="size-2.5 shrink-0 rounded-[2px] bg-slow" />
-                <span>
-                  <strong className="font-semibold text-fg">Yellow</strong> <span className="text-muted">slower than usual</span>
-                </span>
-              </p>
-              <p className="text-[13px] leading-relaxed text-muted">Every lap is drawn as a strip like this, on the website and in the overlay video, so you see where the time went at a glance.</p>
-            </figcaption>
-          </figure>
-        </div>
-      </section>
-
-      <section className="border-b border-line" aria-labelledby="how">
-        <div className="mx-auto max-w-[1180px] px-5 py-16 sm:px-8 lg:py-20">
-          <h2 id="how" className="label">
-            How it works
-          </h2>
-          <ol className="mt-6 grid border-t border-line-strong md:grid-cols-3">
-            {STEPS.map((s, i) => (
-              <li key={s.n} className={`grid content-start gap-3 border-b border-line py-6 md:border-b-0 md:py-8 ${i > 0 ? "md:border-l md:pl-8" : ""} ${i < 2 ? "md:pr-8" : ""}`}>
-                <span className="timing text-[15px] text-accent">{s.n}</span>
-                <h3 className="text-[19px] font-semibold">{s.t}</h3>
-                <p className="text-[14px] leading-relaxed text-muted">{s.d}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      <section className="border-b border-line" aria-labelledby="what">
-        <div className="mx-auto grid max-w-[1180px] gap-x-16 gap-y-8 px-5 py-16 sm:px-8 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:py-20">
-          <div>
-            <h2 id="what" className="text-[26px] font-semibold leading-tight">
-              What you get
-            </h2>
-            <p className="mt-3 text-[14px] leading-relaxed text-muted">The same for every account. No paid tier.</p>
-          </div>
-          <dl className="grid gap-x-12 sm:grid-cols-2">
-            {FEATURES.map((f) => (
-              <div key={f.t} className="border-t border-line py-5">
-                <dt className="text-[15px] font-semibold">{f.t}</dt>
-                <dd className="mt-1.5 text-[14px] leading-relaxed text-muted">{f.d}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </section>
-
-      <section className="border-b border-line" aria-labelledby="fine">
-        <div className="mx-auto grid max-w-[1180px] gap-x-16 gap-y-8 px-5 py-16 sm:px-8 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:py-20">
-          <h2 id="fine" className="text-[26px] font-semibold leading-tight">
-            The fine print, up front
-          </h2>
-          <ul className="grid gap-4 text-[14px] leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-fg">
-            <li>
-              <strong>Storage.</strong> 50 GB per account for video. Lap data is kept until you delete it. The original phone video is deleted 4 days after its
-              overlay video is ready; the overlay is kept, and your phone keeps its own copy.
-            </li>
-            <li>
-              <strong>Your tracks are private.</strong> There are no public leaderboards. Nobody sees your drives unless you send them a link.
-            </li>
-            <li>
-              <strong>No ads, no trackers.</strong> GPS traces are personal data and are treated that way: see the <a href="/privacy" className="font-medium text-accent hover:underline">privacy notice</a>.
-            </li>
-            <li>
-              <strong>Run your own.</strong> The server and the app are open source; you can host Lapboard yourself from the{" "}
-              <a href={REPO_URL} className="font-medium text-accent hover:underline" rel="noopener">
-                GitHub repository
-              </a>
-              .
-            </li>
+    <>
+      <section className="wrap grid gap-x-16 gap-y-10 pb-4 pt-12 sm:pt-20 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-end">
+        <div className="min-w-0">
+          <ul className="facts">
+            <li>Free</li>
+            <li>Android app</li>
+            <li>Web</li>
+            <li>AGPL-3.0</li>
           </ul>
-        </div>
-      </section>
-
-      <section aria-labelledby="start">
-        <div className="mx-auto flex max-w-[1180px] flex-wrap items-end justify-between gap-6 px-5 py-16 sm:px-8 lg:py-20">
-          <h2 id="start" className="font-display text-[34px] font-semibold uppercase leading-none sm:text-[44px]">
-            Next session, keep the data.
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            <a href="/signup" className={`${btnCls} min-h-11 px-5 text-[15px]`}>
+          <h1 className="h1 mt-5">Lapboard</h1>
+          <p className="mt-5 max-w-xl font-mono text-[19px] font-medium leading-snug text-bone sm:text-[22px]">
+            Lap times, telemetry and overlay video from your phone.
+          </p>
+          <div className="actions mt-8">
+            <a href="/signup" className={btnCls}>
               Create a free account
             </a>
-            <a href="/app" className={`${btnGhost} min-h-11 px-5 text-[15px]`}>
+            <a href="/app" className={btnGhost}>
+              <Icon name="download" size={17} />
               Get the Android app
             </a>
           </div>
+          <p className="mt-4 text-sm text-label">The Android app is in a test on Google Play that anyone can join, or you can install the APK from GitHub.</p>
         </div>
+        <StripArt />
       </section>
 
+      <Section label="What it is" id="what">
+        <div className="reading grid gap-4 text-[17px] leading-relaxed text-paper">
+          <p>
+            Lapboard is a logbook for track days, autocross, hill climbs, drag strips and trail drives. Record with your phone, upload, and get your laps,
+            sectors, speed traces and a rendered overlay video.
+          </p>
+          <p>
+            It&apos;s free, with every feature, for anyone. Every lap is drawn as a timing strip, on the website and in the overlay video, so you see where
+            the time went at a glance.
+          </p>
+        </div>
+      </Section>
+
+      <Section label="How it works" id="how">
+        <NumberedRows items={STEPS.map((s) => ({ name: s.t, text: s.d }))} />
+      </Section>
+
+      <Section label="What you get" id="features">
+        <NumberedRows items={FEATURES.map((f) => ({ name: f.t, text: f.d }))} />
+      </Section>
+
+      <section className="wrap section">
+        <ActionBox title="Next session, keep the data." text="The same for every account. No paid tier.">
+          <a href="/signup" className={btnCls}>
+            Create a free account
+          </a>
+          <a href="/app" className={btnGhost}>
+            Get the Android app
+          </a>
+        </ActionBox>
+      </section>
+
+      <Section label="Platforms" id="platforms">
+        <SpecTable caption="Where Lapboard runs" head={["Platform", "What you get", "How"]} rows={PLATFORMS} />
+      </Section>
+
+      <Section label="Questions" id="faq">
+        <dl className="reading grid">
+          {FAQ.map((f) => (
+            <div key={f.q} className="border-t border-line py-5">
+              <dt className="h3">{f.q}</dt>
+              <dd className="mt-2 text-[16px] leading-relaxed text-paper">{f.a}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+
       {/* phones: the one main action stays in reach */}
-      <div className="sticky bottom-0 z-20 border-t border-line bg-bg/95 px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
-        <a href="/signup" className={`${btnCls} min-h-11 w-full text-[15px]`}>
+      <div className="sticky bottom-0 z-20 mt-16 border-t border-edge bg-ink px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden">
+        <a href="/signup" className={`${btnCls} w-full`}>
           Create a free account
         </a>
       </div>
-    </PublicFrame>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import type { LivePoint, LiveTrack } from "@/lib/live-shared";
 import type { SectorColor } from "@/lib/sectors";
+import { cssToken, token } from "@/lib/brand-colors";
 
 /** A stretch of the current lap: a finished sector (coloured) or the one being driven (grey). */
 export interface LiveSpan {
@@ -27,8 +28,8 @@ export interface LiveMapProps {
 const SAT = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const OSM = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 
-// Fixed colours: the line sits on imagery, not on the theme.
-const SPAN_COLOR: Record<SectorColor, string> = { purple: "#b57bff", green: "#3dd68c", yellow: "#f2c94c", grey: "#e8ebef" };
+// Sector colours are data: the shared data tokens, on imagery.
+const SPAN_COLOR: Record<SectorColor, string> = { purple: token("data-best"), green: token("data-usual"), yellow: token("data-slow"), grey: token("bone") };
 
 const ll = (p: LivePoint): L.LatLngTuple => [p[1], p[2]];
 
@@ -54,7 +55,7 @@ function bearing(a: LivePoint, b: LivePoint): number {
 function carIcon(heading: number) {
   return L.divIcon({
     className: "lb-car",
-    html: `<svg viewBox="-16 -16 32 32" style="transform: rotate(${heading.toFixed(0)}deg)" aria-hidden="true"><path d="M0 -12 L9 10 L0 5 L-9 10 Z" fill="#2cc9de" stroke="#03161a" stroke-width="2.5" stroke-linejoin="round"/></svg>`,
+    html: `<svg viewBox="-16 -16 32 32" style="transform: rotate(${heading.toFixed(0)}deg)" aria-hidden="true"><path d="M0 -12 L9 10 L0 5 L-9 10 Z" style="fill:var(--accent-bright);stroke:var(--ink)" stroke-width="2.5" stroke-linejoin="miter"/></svg>`,
     iconSize: [32, 32],
     iconAnchor: [16, 16],
   });
@@ -106,7 +107,7 @@ export default function LiveMap(props: LiveMapProps) {
     L.control.layers({ Satellite: sat, Street: osm }, undefined, { position: "topright", collapsed: false }).addTo(m);
     L.control.scale({ metric: true, imperial: true, position: "bottomleft" }).addTo(m);
     gatesLayer.current = L.layerGroup().addTo(m);
-    line.current = L.polyline([], { color: "#2cc9de", weight: 3, opacity: 0.55, interactive: false }).addTo(m);
+    line.current = L.polyline([], { color: cssToken("accent-bright"), weight: 3, opacity: 0.55, interactive: false }).addTo(m);
     spansLayer.current = L.layerGroup().addTo(m);
     m.setView([39.5, -98.35], 4);
     // Dragging or zooming by hand stops following the car.
@@ -135,7 +136,7 @@ export default function LiveMap(props: LiveMapProps) {
     const t = props.track;
     if (!t) return;
     const add = (p: { lat: number; lon: number; radius: number }, kind: "finish" | "start" | "split", label: string, name: string) => {
-      L.circle([p.lat, p.lon], { radius: p.radius, color: "#2cc9de", weight: 1.5, opacity: 0.8, fillOpacity: 0.08, interactive: false }).addTo(g);
+      L.circle([p.lat, p.lon], { radius: p.radius, color: cssToken("accent-bright"), weight: 1.5, opacity: 0.8, fillOpacity: 0.08, interactive: false }).addTo(g);
       L.marker([p.lat, p.lon], { icon: gateIcon(kind, label), interactive: false, keyboard: false, title: name, alt: name }).addTo(g);
     };
     if (t.start) add(t.start, "start", "A", "Start");
@@ -195,7 +196,7 @@ export default function LiveMap(props: LiveMapProps) {
       const b = Math.min(pts.length, lowerBound(pts, s.t1 + 1));
       const seg = pts.slice(a, b).map(ll);
       if (seg.length < 2) continue;
-      L.polyline(seg, { color: "#05080a", weight: 8, opacity: 0.45, interactive: false }).addTo(g);
+      L.polyline(seg, { color: token("ink"), weight: 8, opacity: 0.45, interactive: false }).addTo(g);
       L.polyline(seg, {
         color: SPAN_COLOR[s.color],
         weight: 5,

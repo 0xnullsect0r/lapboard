@@ -23,7 +23,7 @@ function useActive() {
 }
 
 /** Polls the job queue so a render in progress shows up on every page. */
-function QueueTick() {
+function QueueTick({ compact = false }: { compact?: boolean }) {
   const [jobs, setJobs] = useState<{ kind: string; status: string; progress: number; title: string }[] | null>(null);
   useEffect(() => {
     let stop = false;
@@ -44,17 +44,17 @@ function QueueTick() {
   const queued = jobs?.filter((j) => j.status === "queued").length ?? 0;
   if (!jobs || (!running && !queued))
     return (
-      <span className="flex items-center gap-2 text-xs text-muted">
-        <span aria-hidden className="size-1.5 rounded-full bg-dim" />
-        Worker idle
+      <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-label">
+        <span aria-hidden className="size-1.5 border border-label" />
+        <span className={compact ? "sr-only" : undefined}>Worker idle</span>
       </span>
     );
   return (
-    <span className="flex min-w-0 items-center gap-2 text-xs text-fg" title={running ? `${running.kind} · ${running.title}` : undefined}>
-      <span aria-hidden className="tick-live size-1.5 shrink-0 bg-accent" />
-      <span className="truncate">
+    <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-bone" title={running ? `${running.kind} · ${running.title}` : undefined}>
+      <span aria-hidden className="tick-live size-1.5 shrink-0 bg-accent-bright" />
+      <span className={compact ? "sr-only" : "truncate"}>
         {running ? `${running.kind === "render" ? "Rendering" : "Analysing"} ${Math.round(running.progress * 100)}%` : `${queued} queued`}
-        {queued > 0 && running ? <span className="text-muted"> · {queued} queued</span> : null}
+        {queued > 0 && running ? <span className="text-paper"> · {queued} queued</span> : null}
       </span>
     </span>
   );
@@ -63,12 +63,12 @@ function QueueTick() {
 function TrackSwitch({ tracks, current }: { tracks: { id: number; name: string }[]; current: number | null }) {
   if (tracks.length < 2) return null;
   return (
-    <label className="grid gap-1.5">
+    <label className="flex items-center gap-3">
       <span className="label">Jump to track</span>
       <select
         defaultValue={current ?? ""}
         onChange={(e) => (window.location.href = `/tracks/${e.target.value}`)}
-        className="min-h-9 w-full rounded-md border border-line-strong bg-bg px-2.5 text-sm text-fg hover:border-dim"
+        className="field-input min-h-9 w-56 py-1 text-sm"
       >
         {tracks.map((t) => (
           <option key={t.id} value={t.id}>
@@ -86,9 +86,9 @@ function LogOut({ compact = false }: { compact?: boolean }) {
       <button
         type="submit"
         aria-label={compact ? "Log out" : undefined}
-        className={`flex min-h-9 items-center gap-2.5 rounded-md text-sm text-muted transition-colors hover:bg-panel-2 hover:text-fg ${compact ? "min-w-9 justify-center" : "w-full px-2.5"}`}
+        className={`nav-link gap-2 ${compact ? "min-w-11 justify-center" : ""}`}
       >
-        <Icon name="logout" size={17} />
+        <Icon name="logout" size={15} />
         {!compact && "Log out"}
       </button>
     </form>
@@ -103,112 +103,85 @@ function useLiveNow(initial: boolean): boolean {
 
 /** The "something is live" dot next to the Live nav item. */
 const LiveDot = ({ className = "" }: { className?: string }) => (
-  <span className={`tick-live size-1.5 shrink-0 bg-accent ${className}`}>
+  <span className={`tick-live size-1.5 shrink-0 bg-accent-bright ${className}`}>
     <span className="sr-only">(a session is live)</span>
   </span>
 );
 
 /**
- * Navigation. Desktop: a left rail (sections, track switch, worker status, log out).
- * Phone: a slim top bar and a five-item tab bar at the bottom, in thumb reach.
+ * Navigation, under the CrossNav. Desktop: the site header in two rows (the name, worker status,
+ * account and log out; then the sections and the track switch). Phone: a slim top bar and a
+ * five-item tab bar at the bottom, in thumb reach.
  */
 export function TopBar({ tracks, current, liveActive = false, admin = false }: { tracks: { id: number; name: string }[]; current: number | null; liveActive?: boolean; admin?: boolean }) {
   const active = useActive();
   const liveNow = useLiveNow(liveActive);
   return (
     <>
-      {/* desktop rail */}
-      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-line bg-bg px-3 py-5 lg:flex">
-        <a href="/" className="mb-7 flex min-h-9 items-center rounded-md px-2.5" aria-label="Lapboard home">
-          <Wordmark />
-        </a>
-        <nav aria-label="Main" className="grid gap-0.5">
-          {NAV.map((n) => {
-            const on = active(n.href);
-            return (
-              <a
-                key={n.href}
-                href={n.href}
-                aria-current={on ? "page" : undefined}
-                className={`relative flex min-h-9 items-center gap-3 rounded-md px-2.5 text-sm transition-colors ${
-                  on ? "bg-panel-2 font-medium text-fg" : "text-muted hover:bg-panel-2/60 hover:text-fg"
-                }`}
-              >
-                {on && <span aria-hidden className="absolute inset-y-2 -left-3 w-[3px] rounded-r bg-accent" />}
-                <Icon name={n.icon} size={17} className={on ? "text-accent" : ""} />
-                {n.label}
-                {n.href === "/live" && liveNow && <LiveDot className="ml-auto mr-1" />}
-              </a>
-            );
-          })}
-        </nav>
-        {admin && (
-          <nav aria-label="Admin" className="mt-4 grid border-t border-line pt-3">
-            <a
-              href="/admin"
-              aria-current={active("/admin") ? "page" : undefined}
-              className={`flex min-h-9 items-center gap-3 rounded-md px-2.5 text-sm transition-colors ${active("/admin") ? "bg-panel-2 font-medium text-fg" : "text-muted hover:bg-panel-2/60 hover:text-fg"}`}
-            >
-              <Icon name="settings" size={17} />
-              Admin
+      {/* desktop header */}
+      <header className="site-header hidden lg:block">
+        <div className="wrap">
+          <div className="flex min-h-14 items-center gap-6 border-b border-line">
+            <a href="/" className="site-header__name" aria-label="Lapboard home">
+              <Wordmark />
             </a>
-          </nav>
-        )}
-        <div className="mt-6 px-2.5">
-          <TrackSwitch tracks={tracks} current={current} />
-        </div>
-        <div className="mt-auto grid gap-3 border-t border-line pt-4">
-          <div className="px-2.5">
-            <QueueTick />
+            <div className="ml-auto flex min-w-0 items-center gap-6">
+              <QueueTick />
+              {admin && (
+                <a href="/admin" className="nav-link" aria-current={active("/admin") ? "page" : undefined}>
+                  Admin
+                </a>
+              )}
+              <a href="/account" className="nav-link gap-2" aria-current={active("/account") ? "page" : undefined}>
+                <Icon name="user" size={15} />
+                Account
+              </a>
+              <LogOut />
+            </div>
           </div>
-          <a
-            href="/account"
-            aria-current={active("/account") ? "page" : undefined}
-            className={`flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors hover:bg-panel-2 hover:text-fg ${active("/account") ? "text-fg" : "text-muted"}`}
-          >
-            <Icon name="user" size={17} />
-            Account
-          </a>
-          <LogOut />
+          <div className="flex items-center gap-6">
+            <nav aria-label="Main" className="flex flex-wrap gap-x-6">
+              {NAV.map((n) => (
+                <a key={n.href} href={n.href} aria-current={active(n.href) ? "page" : undefined} className="nav-link gap-2">
+                  {n.label}
+                  {n.href === "/live" && liveNow && <LiveDot />}
+                </a>
+              ))}
+            </nav>
+            <div className="ml-auto">
+              <TrackSwitch tracks={tracks} current={current} />
+            </div>
+          </div>
         </div>
-      </aside>
+      </header>
 
       {/* phone top bar */}
-      <header className="sticky top-0 z-30 flex h-13 items-center gap-3 border-b border-line bg-bg/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
-        <a href="/" aria-label="Lapboard home" className="flex min-h-9 items-center">
-          <Wordmark />
-        </a>
-        <div className="ml-auto flex min-w-0 items-center gap-2">
-          <QueueTick />
-          {/* the tab bar keeps five sections; Live sits up here on phones */}
-          <a
-            href="/live"
-            aria-current={active("/live") ? "page" : undefined}
-            className={`flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium transition-colors hover:bg-panel-2 ${
-              liveNow || active("/live") ? "text-fg" : "text-muted"
-            }`}
-          >
-            <Icon name="live" size={18} className={liveNow ? "text-accent" : ""} />
-            Live
-            {liveNow && <LiveDot />}
+      <header className="site-header lg:hidden">
+        <div className="flex min-h-13 items-center gap-2 px-4 pt-[env(safe-area-inset-top)]">
+          <a href="/" aria-label="Lapboard home" className="flex min-h-11 items-center">
+            <Wordmark />
           </a>
-          <a
-            href="/shares"
-            aria-label="Shared links"
-            aria-current={active("/shares") ? "page" : undefined}
-            className={`grid min-h-9 min-w-9 place-items-center rounded-md transition-colors hover:bg-panel-2 ${active("/shares") ? "text-fg" : "text-muted"}`}
-          >
-            <Icon name="share" size={17} />
-          </a>
-          <LogOut compact />
+          <div className="ml-auto flex min-w-0 items-center gap-1">
+            <QueueTick compact />
+            {/* the tab bar keeps five sections; Live sits up here on phones */}
+            <a
+              href="/live"
+              aria-current={active("/live") ? "page" : undefined}
+              className="nav-link shrink-0 gap-1.5 px-2"
+            >
+              Live
+              {liveNow && <LiveDot />}
+            </a>
+            <a href="/shares" aria-label="Shared links" aria-current={active("/shares") ? "page" : undefined} className="nav-link min-w-11 justify-center">
+              <Icon name="share" size={17} />
+            </a>
+            <LogOut compact />
+          </div>
         </div>
       </header>
 
       {/* phone tab bar */}
-      <nav
-        aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
-      >
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-edge bg-ink pb-[env(safe-area-inset-bottom)] lg:hidden">
         {NAV.filter((n) => !PHONE_HIDDEN.has(n.href)).map((n) => {
           const on = active(n.href);
           return (
@@ -216,10 +189,10 @@ export function TopBar({ tracks, current, liveActive = false, admin = false }: {
               key={n.href}
               href={n.href}
               aria-current={on ? "page" : undefined}
-              className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium ${on ? "text-fg" : "text-muted"}`}
+              className={`relative flex min-h-14 flex-col items-center justify-center gap-1 font-mono text-[10px] font-medium uppercase tracking-[0.08em] transition-colors ${on ? "text-bone" : "text-paper hover:text-bone"}`}
             >
-              {on && <span aria-hidden className="absolute inset-x-5 top-0 h-[2px] rounded-b bg-accent" />}
-              <Icon name={n.icon} size={20} className={on ? "text-accent" : ""} />
+              {on && <span aria-hidden className="absolute inset-x-3 top-0 h-[2px] bg-accent-bright" />}
+              <Icon name={n.icon} size={19} className={on ? "text-accent-bright" : ""} />
               {n.label}
             </a>
           );

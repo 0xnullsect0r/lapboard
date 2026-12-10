@@ -7,10 +7,10 @@ export default async function UploadPage() {
   const uid = (await pageUser()).id;
   const step = (n: number, body: React.ReactNode) => (
     <li className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-3">
-      <span aria-hidden className="timing grid size-7 place-items-center rounded-full border border-line-strong text-[13px] text-muted">
+      <span aria-hidden className="timing grid size-7 place-items-center border border-line-strong text-[13px] text-paper">
         {n}
       </span>
-      <div className="pt-0.5 text-sm leading-relaxed text-muted [&_a]:font-medium [&_a]:text-accent [&_b]:font-medium [&_b]:text-fg">{body}</div>
+      <div className="pt-0.5 text-sm leading-relaxed text-paper [&_a]:font-medium [&_a]:text-accent-bright [&_b]:font-medium [&_b]:text-bone">{body}</div>
     </li>
   );
   return (
@@ -42,8 +42,8 @@ export default async function UploadPage() {
               </>,
             )}
           </ol>
-          <p className="mt-6 border-t border-line pt-4 text-[13px] leading-relaxed text-muted">
-            From the laptop: <code className="rounded-sm bg-panel-2 px-1.5 py-0.5 font-mono text-[12px] text-fg">racerender.py push &lt;session&gt;</code> sends a
+          <p className="mt-6 border-t border-line pt-4 text-[13px] leading-relaxed text-paper">
+            From the laptop: <code className="bg-ink-3 px-1.5 py-0.5 font-mono text-[12px] text-bone">racerender.py push &lt;session&gt;</code> sends a
             session pulled over USB.
           </p>
         </Panel>

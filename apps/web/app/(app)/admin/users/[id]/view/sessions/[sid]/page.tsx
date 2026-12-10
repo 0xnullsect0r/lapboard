@@ -41,10 +41,10 @@ export default async function ViewAsSession({ params }: { params: Promise<{ id: 
           </span>
         }
       />
-      {raw?.note && <p className="mb-6 max-w-3xl rounded-md border border-line bg-panel px-4 py-3 text-sm text-muted">{raw.note}</p>}
+      {raw?.note && <p className="mb-6 max-w-3xl border border-line bg-ink-2 px-4 py-3 text-sm text-paper">{raw.note}</p>}
       <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         {x.video_status === "ready" ? (
-          <video src={video} controls preload="metadata" playsInline className="aspect-video w-full rounded-lg bg-black" />
+          <video src={video} controls preload="metadata" playsInline className="aspect-video w-full bg-ink" />
         ) : (
           <Empty>No overlay video ({VIDEO_LABEL[x.video_status] ?? x.video_status}).</Empty>
         )}
@@ -71,15 +71,15 @@ export default async function ViewAsSession({ params }: { params: Promise<{ id: 
       {timedMode && (
         <Panel title={segment ? "Runs" : "Laps"} right={<SectorLegend />} className="mt-12">
           {laps.length ? (
-            <ol className="border-t border-line-strong">
+            <ol>
               {laps.map((l) => {
                 const sx = sectors.filter((q) => q.lap === l.num);
                 return (
                   <li key={l.num} className="grid grid-cols-[3.5rem_6.25rem_minmax(0,1fr)_4.5rem] items-center gap-x-4 border-b border-line py-2.5">
-                    <span className="text-[13px] text-muted">{l.num === 0 ? "Out" : `${lapWord} ${l.num}`}</span>
+                    <span className="text-[13px] text-paper">{l.num === 0 ? "Out" : `${lapWord} ${l.num}`}</span>
                     <span className="timing text-[19px] leading-none">{l.time_s != null ? fmtLap(l.time_s) : l.num === 0 ? "—" : "In"}</span>
                     <div>{l.num >= 1 ? <SectorStrip sectors={sx} total={l.time_s ?? sx.reduce((a, b) => a + b.time_s, 0) ?? 1} /> : null}</div>
-                    <span className="text-right text-[13px] text-muted tnum">{fmtSpeed(l.vmax, x.unit, s.units)}</span>
+                    <span className="text-right text-[13px] text-paper tnum">{fmtSpeed(l.vmax, x.unit, s.units)}</span>
                   </li>
                 );
               })}
@@ -113,20 +113,20 @@ export default async function ViewAsSession({ params }: { params: Promise<{ id: 
               {files.map((f) => (
                 <tr key={f.kind}>
                   <td>
-                    <span className="mr-2 rounded-sm bg-panel-2 px-1.5 py-0.5 font-mono text-xs uppercase text-muted">{f.kind}</span>
+                    <span className="mr-2 bg-ink-3 px-1.5 py-0.5 font-mono text-xs uppercase text-paper">{f.kind}</span>
                     {f.name}
                   </td>
-                  <td className="num text-muted">{f.deleted_at != null ? `Removed (${f.drop_reason ?? "dropped"})` : f.received < f.size ? `${Math.round((f.received / Math.max(1, f.size)) * 100)}% uploaded` : fmtBytes(f.size)}</td>
+                  <td className="num text-paper">{f.deleted_at != null ? `Removed (${f.drop_reason ?? "dropped"})` : f.received < f.size ? `${Math.round((f.received / Math.max(1, f.size)) * 100)}% uploaded` : fmtBytes(f.size)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {jobs.length > 0 && (
-            <ul className="mt-6 grid gap-1.5 font-mono text-xs text-muted">
+            <ul className="mt-6 grid gap-1.5 font-mono text-xs text-paper">
               {jobs.map((j) => (
                 <li key={j.id}>
                   #{j.id} {j.kind} · {j.status} · try {j.attempts} · {fmtDateTime(j.updated_at, s.timezone)}
-                  {j.error && <pre className="mt-1 whitespace-pre-wrap text-crit">{j.error.slice(-800)}</pre>}
+                  {j.error && <pre className="mt-1 whitespace-pre-wrap text-danger">{j.error.slice(-800)}</pre>}
                 </li>
               ))}
             </ul>

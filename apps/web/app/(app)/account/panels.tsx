@@ -12,7 +12,7 @@ type Msg = { t: string; err: boolean } | null;
 function Note({ msg }: { msg: Msg }) {
   if (!msg) return null;
   return (
-    <span role={msg.err ? "alert" : "status"} className={`text-[13px] ${msg.err ? "text-crit" : "text-ok"}`}>
+    <span role={msg.err ? "alert" : "status"} className={`text-[13px] ${msg.err ? "text-danger" : "text-ok"}`}>
       {msg.t}
     </span>
   );
@@ -60,7 +60,7 @@ export function EmailForm({ email }: { email: string }) {
       }}
     >
       <Field label="Current email">
-        <input value={email} readOnly className={`${inputCls} text-muted`} />
+        <input value={email} readOnly className={`${inputCls} text-paper`} />
       </Field>
       <Field label="New email">
         <input name="newEmail" type="email" autoComplete="email" className={inputCls} />
@@ -104,10 +104,10 @@ function CodesBox({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const [copied, setCopied] = useState(false);
   const text = codes.join("\n");
   return (
-    <div className="grid gap-4 rounded-md border border-accent/50 bg-accent-soft p-4" role="status">
+    <div className="grid gap-4 border border-accent-bright/50 bg-ink-3 p-4" role="status">
       <div>
         <div className="text-[13px] font-medium">Your recovery codes</div>
-        <p className="mt-1 text-[13px] leading-relaxed text-muted">
+        <p className="mt-1 text-[13px] leading-relaxed text-paper">
           Save these somewhere safe now: they are shown only once. Each one signs you in once if you lose your phone or passkey.
         </p>
       </div>
@@ -148,7 +148,7 @@ export function RecoveryPanel({ active, left }: { active: boolean; left: number 
   return (
     <div className="grid gap-3">
       <h3 className="text-sm font-medium">Recovery codes</h3>
-      <p className="text-[13px] text-muted">
+      <p className="text-[13px] text-paper">
         {left} of 10 unused.{left <= 3 && " Make new ones soon."}
       </p>
       {open ? (
@@ -223,9 +223,9 @@ export function TotpPanel({ enabled, second, verified }: { enabled: boolean; sec
           <h3 className="text-sm font-medium">Authenticator app</h3>
           <Status tone="muted">Off</Status>
         </div>
-        <p className="text-[13px] leading-relaxed text-muted">Works with any authenticator app: Google Authenticator, 1Password, Authy, Aegis, Bitwarden…</p>
+        <p className="text-[13px] leading-relaxed text-paper">Works with any authenticator app: Google Authenticator, 1Password, Authy, Aegis, Bitwarden…</p>
         {!verified ? (
-          <p className="text-[13px] text-muted">Confirm your email address first: two-step sign-in needs it.</p>
+          <p className="text-[13px] text-paper">Confirm your email address first: two-step sign-in needs it.</p>
         ) : starting ? (
           <MiniForm
             submit="Continue"
@@ -257,11 +257,11 @@ export function TotpPanel({ enabled, second, verified }: { enabled: boolean; sec
             alt="QR code for your authenticator app"
             width={176}
             height={176}
-            className="rounded-md bg-white p-2"
+            className="bg-[var(--qr-paper)] p-2"
           />
-          <span className="text-[13px] text-muted">
+          <span className="text-[13px] text-paper">
             Can't scan? Enter this key instead:{" "}
-            <code className="select-all break-all font-mono text-fg">{setup.secret}</code>
+            <code className="select-all break-all font-mono text-bone">{setup.secret}</code>
           </span>
         </li>
         <li>
@@ -339,7 +339,7 @@ export function PasskeysPanel({ initial, tz, second, verified }: { initial: Pass
                 <>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{p.name || "Passkey"}</span>
-                    <span className="block truncate text-xs text-muted">
+                    <span className="block truncate text-xs text-paper">
                       Added {when(p.created_at)} · last used {when(p.last_used)}
                     </span>
                   </span>
@@ -372,10 +372,10 @@ export function PasskeysPanel({ initial, tz, second, verified }: { initial: Pass
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">No passkeys yet.</p>
+        <p className="text-sm text-paper">No passkeys yet.</p>
       )}
       {!verified ? (
-        <p className="text-[13px] text-muted">Confirm your email address first: passkeys need it.</p>
+        <p className="text-[13px] text-paper">Confirm your email address first: passkeys need it.</p>
       ) : supported ? (
         <form
           className="grid max-w-md gap-5"
@@ -401,7 +401,7 @@ export function PasskeysPanel({ initial, tz, second, verified }: { initial: Pass
           </button>
         </form>
       ) : (
-        <p className="text-[13px] text-muted">This browser can't make passkeys.</p>
+        <p className="text-[13px] text-paper">This browser can't make passkeys.</p>
       )}
       <Note msg={msg} />
     </div>
@@ -458,7 +458,7 @@ export function DeletePanel({ email, totp, passkeys }: { email: string; totp: bo
   return (
     <form
       noValidate
-      className="grid max-w-md gap-5 rounded-md border border-crit/50 p-4"
+      className="grid max-w-md gap-5 border border-danger/50 p-4"
       onSubmit={(e) => {
         e.preventDefault();
         void go(e.currentTarget, false);

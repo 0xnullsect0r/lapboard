@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { allowAttempt, clientKey } from "@/lib/ratelimit";
 import { createShare, EXPIRY_DAYS, publicShare, resolveShare, SHARE_KINDS, type CreateInput, type Share, type ShareKind } from "@/lib/shares";
 import { z } from "zod";
+import { token } from "@/lib/brand-colors";
 
 /** Requests per minute per client address on the public share pages and their APIs (video seeking makes many). */
 export const SHARE_RATE = 600;
@@ -52,7 +53,7 @@ export const PatchBody = z.object({ options: Options, label: z.string().max(120)
 
 /** A QR code of `url` as an SVG data URL (CSP allows data: images). */
 export async function qrDataUrl(url: string): Promise<string> {
-  const svg = await QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0c0e11", light: "#ffffff" } });
+  const svg = await QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: token("ink"), light: token("qr-paper") } });
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }
 

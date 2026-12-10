@@ -23,7 +23,7 @@ export function LiveList({ initial, tz }: { initial: LiveSummary[]; tz: string }
     return (
       <div className="max-w-2xl">
         <Empty>
-          Nothing live right now. Turn on <strong className="font-medium text-fg">Settings → Live telemetry</strong> in the phone app and start recording: the drive shows up here within a second, and stays listed for 24 hours after it ends.
+          Nothing live right now. Turn on <strong className="font-medium text-bone">Settings → Live telemetry</strong> in the phone app and start recording: the drive shows up here within a second, and stays listed for 24 hours after it ends.
         </Empty>
       </div>
     );
@@ -52,19 +52,19 @@ export function LiveList({ initial, tz }: { initial: LiveSummary[]; tz: string }
           {list.map((l) => (
             <tr key={l.liveId} className="relative">
               <td className="min-w-0">
-                <a href={href(l)} className="font-medium text-fg after:absolute after:inset-0 hover:text-accent">
+                <a href={href(l)} className="font-medium text-bone after:absolute after:inset-0 hover:text-accent-bright">
                   {l.trackName || "Untitled drive"}
                 </a>
-                <div className="text-xs text-muted">
+                <div className="text-xs text-paper">
                   {MODE_LABEL[asMode(l.mode)]}
                   <span className="sm:hidden"> · {time(l.startedAt, tz)}</span>
                 </div>
               </td>
               <td className="whitespace-nowrap">{state(l)}</td>
-              <td className="hidden whitespace-nowrap text-muted tnum sm:table-cell">{time(l.startedAt, tz)}</td>
+              <td className="hidden whitespace-nowrap text-paper tnum sm:table-cell">{time(l.startedAt, tz)}</td>
               <td className="num timing text-[15px]">{l.lap ?? "—"}</td>
-              <td className={`num timing text-[17px] ${l.bestLapS != null ? "text-pb" : "text-muted"}`}>{fmtLap(l.bestLapS)}</td>
-              <td className="text-muted">
+              <td className={`num timing text-[17px] ${l.bestLapS != null ? "text-bone" : "text-paper"}`}>{fmtLap(l.bestLapS)}</td>
+              <td className="text-paper">
                 <Icon name="arrow-right" size={15} />
               </td>
             </tr>
@@ -85,23 +85,23 @@ export function LiveNow({ initial }: { initial: LiveSummary[] }) {
         <a
           key={l.liveId}
           href={href(l)}
-          className="group flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-line-strong bg-panel px-4 py-3 transition-colors hover:border-accent"
+          className="group flex flex-wrap items-center gap-x-4 gap-y-1 border border-line-strong bg-ink-2 px-4 py-3 transition-colors hover:border-accent-bright"
         >
-          <span className="inline-flex items-center gap-2 text-sm font-medium text-accent">
+          <span className="inline-flex items-center gap-2 text-sm font-medium text-accent-bright">
             <span aria-hidden className="tick-live size-2 bg-accent" />
             Live now
           </span>
-          <span className="min-w-0 truncate text-sm font-medium text-fg">{l.trackName || "Untitled drive"}</span>
-          <span className="text-[13px] text-muted">
+          <span className="min-w-0 truncate text-sm font-medium text-bone">{l.trackName || "Untitled drive"}</span>
+          <span className="text-[13px] text-paper">
             {MODE_LABEL[asMode(l.mode)]}
             {l.lap != null && ` · lap ${l.lap}`}
           </span>
           {l.bestLapS != null && (
-            <span className="text-[13px] text-muted">
-              best <span className="timing text-[15px] text-pb">{fmtLap(l.bestLapS)}</span>
+            <span className="text-[13px] text-paper">
+              best <span className="timing text-[15px] text-bone">{fmtLap(l.bestLapS)}</span>
             </span>
           )}
-          <span className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-accent">
+          <span className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-accent-bright">
             Watch <Icon name="arrow-right" size={14} className="transition-transform group-hover:translate-x-0.5" />
           </span>
         </a>

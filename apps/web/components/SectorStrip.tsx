@@ -2,16 +2,24 @@ import type { SectorColor } from "@/lib/sectors";
 import { fmtLap } from "@/lib/sectors";
 
 export const SECTOR_CLASS: Record<SectorColor, string> = {
-  purple: "bg-pb text-bg",
-  green: "bg-ok text-bg",
-  yellow: "bg-slow text-bg",
-  grey: "bg-panel-2 text-muted ring-1 ring-inset ring-line-strong",
+  purple: "bg-data-best text-ink",
+  green: "bg-data-usual text-ink",
+  yellow: "bg-data-slow text-ink",
+  grey: "bg-ink-3 text-paper ring-1 ring-inset ring-line-strong",
 };
+/** Sector times as text: neutral (the data colours stay in the strip and its marks). */
 export const SECTOR_TEXT: Record<SectorColor, string> = {
-  purple: "text-pb",
-  green: "text-ok",
-  yellow: "text-slow",
-  grey: "text-muted",
+  purple: "text-bone font-bold",
+  green: "text-bone",
+  yellow: "text-bone",
+  grey: "text-paper",
+};
+/** The small square mark next to a sector time: the strip's colour, as data. */
+export const SECTOR_MARK: Record<SectorColor, string> = {
+  purple: "bg-data-best",
+  green: "bg-data-usual",
+  yellow: "bg-data-slow",
+  grey: "border border-label",
 };
 const SECTOR_WORD: Record<SectorColor, string> = {
   purple: "personal best",
@@ -27,14 +35,14 @@ const SECTOR_WORD: Record<SectorColor, string> = {
  * and always carries them for screen readers and on hover.
  */
 export function SectorStrip({ sectors, total }: { sectors: { sector: number; time_s: number; color: SectorColor; complete: number }[]; total: number }) {
-  if (!sectors.length) return <div className="h-6 rounded-[3px] border border-dashed border-line-strong" aria-label="No sector times" />;
+  if (!sectors.length) return <div className="h-6 border border-dashed border-line-strong" aria-label="No sector times" />;
   return (
     <ul className="flex h-6 w-full gap-[3px]">
       {sectors.map((s) => (
         <li
           key={s.sector}
           title={`S${s.sector} ${fmtLap(s.time_s)} · ${SECTOR_WORD[s.color]}${s.complete ? "" : " (missed split)"}`}
-          className={`@container flex min-w-0 items-center rounded-[3px] ${SECTOR_CLASS[s.color]} ${s.complete ? "" : "opacity-60 [background-image:repeating-linear-gradient(135deg,transparent_0_4px,rgba(0,0,0,.22)_4px_8px)]"}`}
+          className={`@container flex min-w-0 items-center ${SECTOR_CLASS[s.color]} ${s.complete ? "" : "opacity-60 [background-image:repeating-linear-gradient(135deg,transparent_0_4px,rgba(0,0,0,.22)_4px_8px)]"}`}
           style={{ flexGrow: Math.max(s.time_s / total, 0.02), flexBasis: 0 }}
         >
           <span className="sr-only">
@@ -54,16 +62,16 @@ export function SectorStrip({ sectors, total }: { sectors: { sector: number; tim
 export function SectorLegend() {
   const item = (cls: string, label: string) => (
     <span className="flex items-center gap-1.5">
-      <i aria-hidden className={`inline-block size-2.5 rounded-[2px] ${cls}`} />
+      <i aria-hidden className={`inline-block size-2.5 ${cls}`} />
       {label}
     </span>
   );
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-      {item("bg-pb", "Personal best")}
-      {item("bg-ok", "Usual")}
-      {item("bg-slow", "Slower")}
-      {item("bg-panel-2 ring-1 ring-inset ring-line-strong", "No reference")}
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-paper">
+      {item("bg-data-best", "Personal best")}
+      {item("bg-data-usual", "Usual")}
+      {item("bg-data-slow", "Slower")}
+      {item("bg-ink-3 ring-1 ring-inset ring-line-strong", "No reference")}
     </div>
   );
 }

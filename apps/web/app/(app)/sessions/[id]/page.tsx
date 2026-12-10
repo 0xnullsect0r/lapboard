@@ -73,8 +73,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       {uploads && uploads.uploads.length > 0 && <UploadPanel id={id} initial={uploads} />}
 
       {x.status === "failed" && (
-        <div role="alert" className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-crit/50 bg-panel px-4 py-3 text-sm">
-          <span className="text-crit">
+        <div role="alert" className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 border border-danger/50 bg-ink-2 px-4 py-3 text-sm">
+          <span className="text-danger">
             <Icon name="alert" size={18} />
           </span>
           <span className="min-w-0 flex-1">Analysis failed: {x.status_note || "see the job log under Files"}.</span>
@@ -88,7 +88,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         <p
           role={raw.tone === "warn" ? "alert" : undefined}
           data-testid="raw-video-note"
-          className={`mb-6 max-w-3xl rounded-md border bg-panel px-4 py-3 text-sm ${raw.tone === "warn" ? "border-crit/50 text-fg" : "border-line text-muted"}`}
+          className={`mb-6 max-w-3xl border bg-ink-2 px-4 py-3 text-sm ${raw.tone === "warn" ? "border-danger/50 text-bone" : "border-line text-paper"}`}
         >
           {raw.note}
         </p>
@@ -155,7 +155,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
       {pending.length > 0 && (
         <Panel title="New data fields" right="Asked once per field" className="mt-12">
-          <p className="mb-4 max-w-2xl text-sm leading-relaxed text-muted">
+          <p className="mb-4 max-w-2xl text-sm leading-relaxed text-paper">
             This log has fields a phone-only TrackAddict log doesn&apos;t, probably from an OBD-II adapter or external sensor. Pick how each should appear in the
             overlay. The choice is saved for every future session.
           </p>
@@ -197,8 +197,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       {timedMode && (
       <Panel title={segment ? "Runs" : "Laps"} right={<SectorLegend />} className="mt-12">
         {laps.length ? (
-          <ol className="border-t border-line-strong">
-            <li aria-hidden className="hidden grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem_2rem] gap-x-4 border-b border-line py-2 text-xs font-medium text-muted sm:grid">
+          <ol>
+            <li aria-hidden className="hidden grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem_2rem] gap-x-4 border-b border-edge py-2 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-label sm:grid">
               <span>{segment ? "Run" : "Lap"}</span>
               <span>Time</span>
               <span>Gap</span>
@@ -209,22 +209,22 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             {laps.map((l) => {
               const sx = sectors.filter((q) => q.lap === l.num);
               const isBest = l.time_s != null && l.time_s === x.best_lap_s;
-              const tone = isBest ? (pb?.session_id === id ? "text-pb" : "text-fg font-bold") : l.time_s == null ? "text-muted" : "text-fg";
+              const tone = isBest ? "text-bone font-bold" : l.time_s == null ? "text-paper" : "text-bone";
               return (
                 <li
                   id={`lap-${l.num}`}
                   key={l.num}
-                  className="grid scroll-mt-20 grid-cols-[3.5rem_auto_minmax(0,1fr)_2rem] items-center gap-x-4 gap-y-2 border-b border-line py-3 target:bg-accent-soft sm:grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem_2rem] sm:py-2.5"
+                  className="grid scroll-mt-20 grid-cols-[3.5rem_auto_minmax(0,1fr)_2rem] items-center gap-x-4 gap-y-2 border-b border-line py-3 target:bg-ink-3 sm:grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem_2rem] sm:py-2.5"
                 >
                   {speedMap && l.num >= 1 && l.time_s != null ? (
-                    <a href={`#replay-${l.num}`} className="text-[13px] text-muted underline-offset-4 hover:text-accent hover:underline" title="Replay this lap on the speed map">
+                    <a href={`#replay-${l.num}`} className="text-[13px] text-paper underline-offset-4 hover:text-accent-bright hover:underline" title="Replay this lap on the speed map">
                       {`${lapWord} ${l.num}`}
                     </a>
                   ) : (
-                    <span className="text-[13px] text-muted">{l.num === 0 ? "Out" : `${lapWord} ${l.num}`}</span>
+                    <span className="text-[13px] text-paper">{l.num === 0 ? "Out" : `${lapWord} ${l.num}`}</span>
                   )}
                   <span className={`timing text-[19px] leading-none ${tone}`}>{l.time_s != null ? fmtLap(l.time_s) : l.num === 0 ? "—" : "In"}</span>
-                  <span className="timing text-right text-sm text-muted sm:text-left">
+                  <span className="timing text-right text-sm text-paper sm:text-left">
                     {l.time_s != null && x.best_lap_s != null && !isBest ? `+${fmtLap(l.time_s - x.best_lap_s)}` : isBest ? <span className="font-sans text-xs">Best</span> : ""}
                   </span>
                   <span className="text-right sm:order-last">
@@ -234,10 +234,10 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                     {l.num >= 1 ? (
                       <SectorStrip sectors={sx} total={l.time_s ?? sx.reduce((a, b) => a + b.time_s, 0) ?? 1} />
                     ) : (
-                      <span className="text-xs text-muted">Pit lane to the start line</span>
+                      <span className="text-xs text-paper">Pit lane to the start line</span>
                     )}
                   </div>
-                  <span className="hidden text-right text-[13px] text-muted tnum sm:block">{fmtSpeed(l.vmax, x.unit, s.units)}</span>
+                  <span className="hidden text-right text-[13px] text-paper tnum sm:block">{fmtSpeed(l.vmax, x.unit, s.units)}</span>
                 </li>
               );
             })}
@@ -279,16 +279,16 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
               {files.map((f) => (
                 <tr key={f.kind}>
                   <td className="[overflow-wrap:anywhere]">
-                    <span className="mr-2 rounded-sm bg-panel-2 px-1.5 py-0.5 font-mono text-xs uppercase text-muted">{f.kind}</span>
+                    <span className="mr-2 bg-ink-3 px-1.5 py-0.5 font-mono text-xs uppercase text-paper">{f.kind}</span>
                     <span>{f.name}</span>
                   </td>
-                  <td className="num whitespace-nowrap text-muted">
+                  <td className="num whitespace-nowrap text-paper">
                     {f.deleted_at != null ? "Removed" : f.received < f.size ? (f.received === 0 && f.kind === "video" ? "Removed" : `${Math.round((f.received / f.size) * 100)}% uploaded`) : fmtBytes(f.size)}
                   </td>
                   <td className="num">
                     {f.received === f.size && f.size > 0 && (
                       <a
-                        className="inline-grid size-8 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg"
+                        className="inline-grid size-8 place-items-center text-paper hover:bg-ink-3 hover:text-bone"
                         href={`/api/sessions/${encodeURIComponent(id)}/file/${f.kind}?download`}
                         aria-label={`Download ${f.name}`}
                         title="Download"
@@ -313,21 +313,21 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </div>
           {jobs.length > 0 && (
             <details className="mt-6 text-[13px]">
-              <summary className="min-h-6 font-medium text-muted hover:text-fg">Job log ({jobs.length})</summary>
-              <ul className="mt-2 grid gap-1.5 font-mono text-xs text-muted">
+              <summary className="min-h-6 font-medium text-paper hover:text-bone">Job log ({jobs.length})</summary>
+              <ul className="mt-2 grid gap-1.5 font-mono text-xs text-paper">
                 {jobs.map((j) => (
                   <li key={j.id}>
                     #{j.id} {j.kind} · {j.status} · try {j.attempts}
                     {j.worker ? ` · ${j.worker}` : ""} · {fmtDateTime(j.updated_at, s.timezone)}
-                    {j.error && <pre className="mt-1 whitespace-pre-wrap text-crit">{j.error.slice(-800)}</pre>}
+                    {j.error && <pre className="mt-1 whitespace-pre-wrap text-danger">{j.error.slice(-800)}</pre>}
                   </li>
                 ))}
               </ul>
             </details>
           )}
-          <div className="mt-10 rounded-md border border-line p-4">
-            <h3 className="text-sm font-semibold">Delete session</h3>
-            <p className="mb-3 mt-1 text-[13px] text-muted">Removes its laps, files and overlay video from this server.</p>
+          <div className="mt-10 border border-line p-4">
+            <h3 className="h3">Delete session</h3>
+            <p className="mb-3 mt-1 text-[13px] text-paper">Removes its laps, files and overlay video from this server.</p>
             <ActionButton url={`/api/sessions/${encodeURIComponent(id)}`} body={{ action: "delete" }} confirm="Click again to delete" className={btnDanger}>
               Delete session
             </ActionButton>

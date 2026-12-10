@@ -5,7 +5,7 @@ import { fmtLap } from "@/lib/sectors";
 
 /** A user's sessions for the read-only "view as" pages: links stay inside /admin/users/:id/view. */
 export function ViewSessionTable({ rows, base, tz }: { rows: SessionRow[]; base: string; tz: string }) {
-  if (!rows.length) return <p className="text-sm text-muted">No sessions.</p>;
+  if (!rows.length) return <p className="text-sm text-paper">No sessions.</p>;
   return (
     <table className="dtable text-[13px]">
       <thead>
@@ -23,7 +23,7 @@ export function ViewSessionTable({ rows, base, tz }: { rows: SessionRow[]; base:
         {rows.map((x) => (
           <tr key={x.id}>
             <td className="whitespace-nowrap">
-              <a href={`${base}/sessions/${encodeURIComponent(x.id)}`} className="font-medium text-fg hover:underline">
+              <a href={`${base}/sessions/${encodeURIComponent(x.id)}`} className="font-medium text-bone hover:underline">
                 {fmtDate(x.started_at ?? x.created_at, tz)}
               </a>
             </td>

@@ -36,16 +36,16 @@ export function InstallBanner({ className = "" }: { className?: string }) {
 
   if (!show || installBannerHidden(pathname)) return null;
   return (
-    <div role="region" aria-label="Android app" className={`flex items-center gap-3 rounded-md border border-line-strong bg-panel py-1.5 pl-3.5 pr-1.5 text-sm ${className}`}>
-      <Icon name="phone" size={16} className="shrink-0 text-accent" />
+    <div role="region" aria-label="Android app" className={`flex items-center gap-3 border border-line-strong bg-ink-2 py-1.5 pl-3.5 pr-1.5 text-sm ${className}`}>
+      <Icon name="phone" size={16} className="shrink-0 text-accent-bright" />
       <a href="/app" className="min-w-0 flex-1 py-1.5 hover:underline underline-offset-4">
-        <span className="font-medium text-fg">Get the Android app</span>
-        <span className="text-muted"> — join the beta on Google Play</span>
+        <span className="font-medium text-bone">Get the Android app</span>
+        <span className="text-paper"> — join the beta on Google Play</span>
       </a>
       <button
         type="button"
         aria-label="Close"
-        className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg"
+        className="grid size-9 shrink-0 place-items-center text-paper hover:bg-ink-3 hover:text-bone"
         onClick={() => {
           try {
             window.localStorage.setItem(INSTALL_BANNER_KEY, "1");

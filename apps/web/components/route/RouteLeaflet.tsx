@@ -4,11 +4,10 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import { GRADE_WORD, type Route } from "@/lib/routes";
+import { cssToken, token } from "@/lib/brand-colors";
 
 const SAT = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const OSM = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-/** The route's blue, as on the phone's nav view. */
-export const ROUTE_BLUE = "#2E9BFF";
 
 export interface RouteLeafletProps {
   route: Pick<Route, "points" | "corners" | "sideRoads">;
@@ -59,7 +58,7 @@ export default function RouteLeaflet({ route, showCorners = true, showSideRoads 
     if (showSideRoads) {
       for (const s of route.sideRoads) {
         L.polyline(s.points as L.LatLngTuple[], {
-          color: "#dfe6ee",
+          color: token("bone"),
           weight: s.paved ? 2 : 1.5,
           opacity: s.paved ? 0.55 : 0.45,
           dashArray: s.paved ? undefined : "4 5",
@@ -67,10 +66,10 @@ export default function RouteLeaflet({ route, showCorners = true, showSideRoads 
         }).addTo(g);
       }
     }
-    L.polyline(pts, { color: "#05080a", weight: 8, opacity: 0.55, interactive: false, lineJoin: "round" }).addTo(g);
-    L.polyline(pts, { color: ROUTE_BLUE, weight: 4.5, opacity: 1, interactive: false, lineJoin: "round" }).addTo(g);
-    L.circleMarker(pts[0], { radius: 6, color: "#04160b", weight: 2, fillColor: "#3dd68c", fillOpacity: 1, interactive: false }).addTo(g);
-    L.circleMarker(pts[pts.length - 1], { radius: 6, color: "#0c0e11", weight: 2, fillColor: "#e8ebef", fillOpacity: 1, interactive: false }).addTo(g);
+    L.polyline(pts, { color: token("ink"), weight: 8, opacity: 0.55, interactive: false, lineJoin: "round" }).addTo(g);
+    L.polyline(pts, { color: cssToken("accent-bright"), weight: 4.5, opacity: 1, interactive: false, lineJoin: "round" }).addTo(g);
+    L.circleMarker(pts[0], { radius: 6, color: token("ink"), weight: 2, fillColor: token("ok"), fillOpacity: 1, interactive: false }).addTo(g);
+    L.circleMarker(pts[pts.length - 1], { radius: 6, color: token("ink"), weight: 2, fillColor: token("bone"), fillOpacity: 1, interactive: false }).addTo(g);
     const tags: L.Marker[] = [];
     if (showCorners) {
       for (const c of route.corners) {

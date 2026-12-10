@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { type RefObject, useEffect, useRef } from "react";
 import type { LapLine } from "@/lib/corners";
+import { token } from "@/lib/brand-colors";
 
 const SAT = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const OSM = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -106,7 +107,7 @@ export default function SpeedLeaflet(props: SpeedLeafletProps) {
     // The replay marker: a dot with a heading chevron, moved by setLatLng and a CSS rotation.
     const icon = L.divIcon({
       className: "lb-pos",
-      html: '<span class="lb-pos-rot"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M14 1.5 L19.5 10 L8.5 10 Z" fill="#fff" stroke="#05080a" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="14" r="6.5" fill="#2cc9de" stroke="#fff" stroke-width="2.5"/></svg></span>',
+      html: '<span class="lb-pos-rot"><svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M14 1.5 L19.5 10 L8.5 10 Z" style="fill:var(--bone);stroke:var(--ink)" stroke-width="1.5" stroke-linejoin="miter"/><circle cx="14" cy="14" r="6.5" style="fill:var(--accent-bright);stroke:var(--bone)" stroke-width="2.5"/></svg></span>',
       iconSize: [28, 28],
       iconAnchor: [14, 14],
     });
@@ -157,7 +158,7 @@ export default function SpeedLeaflet(props: SpeedLeafletProps) {
     g.clearLayers();
     const { line, colors } = props;
     const all = line.lat.map((_, i) => ll(line, i));
-    L.polyline(all, { color: "#05080a", weight: 9, opacity: 0.55, interactive: false, lineJoin: "round" }).addTo(g);
+    L.polyline(all, { color: token("ink"), weight: 9, opacity: 0.55, interactive: false, lineJoin: "round" }).addTo(g);
     let start = 0;
     for (let i = 1; i <= colors.length; i++) {
       if (i === colors.length || colors[i] !== colors[start]) {
@@ -175,8 +176,8 @@ export default function SpeedLeaflet(props: SpeedLeafletProps) {
     const { cmp, focus } = props;
     if (!cmp || !focus) return;
     const pts = cmp.lat.map((_, i) => ll(cmp, i));
-    L.polyline(pts, { color: "#05080a", weight: 4, opacity: 0.5, interactive: false}).addTo(g);
-    L.polyline(pts, { color: "#ffffff", weight: 2, opacity: 0.9, dashArray: "5 6", interactive: false}).addTo(g);
+    L.polyline(pts, { color: token("ink"), weight: 4, opacity: 0.5, interactive: false}).addTo(g);
+    L.polyline(pts, { color: token("bone"), weight: 2, opacity: 0.9, dashArray: "5 6", interactive: false}).addTo(g);
   }, [props.cmp, props.focus]);
 
   // corner numbers

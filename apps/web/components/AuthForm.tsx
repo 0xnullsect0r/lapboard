@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { btnCls, inputCls } from "@/components/styles";
-import { Icon, Wordmark } from "@/components/ui";
+import { Icon } from "@/components/ui";
 
 export interface Field {
   name: string;
@@ -35,6 +35,11 @@ export function AuthForm({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const summary = useRef<HTMLDivElement>(null);
+  // A failed form moves focus to its summary at the top (the shared form rules).
+  useEffect(() => {
+    if (error) summary.current?.focus();
+  }, [error]);
 
   async function handle(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -47,49 +52,44 @@ export function AuthForm({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="px-5 py-5 sm:px-8">
-        <Wordmark />
-      </header>
-      <main className="flex flex-1 items-start justify-center px-5 pb-16 pt-[8vh] sm:items-center sm:pt-0">
-        <div className="w-full max-w-sm">
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
-          {intro && <div className="mt-2 text-sm leading-relaxed text-muted">{intro}</div>}
-          {done ? (
-            <div role="status" className="mt-8 text-sm leading-relaxed [&_a]:font-medium [&_a]:text-accent">
-              {done}
-            </div>
-          ) : (
-          <form onSubmit={handle} className="mt-8 grid gap-5" noValidate>
-            {fields.map((f) => (
-              <label key={f.name} className="grid gap-1.5">
-                <span className="text-[13px] font-medium">{f.label}</span>
-                <input
-                  name={f.name}
-                  type={f.type}
-                  autoComplete={f.autoComplete}
-                  defaultValue={f.defaultValue}
-                  required
-                  aria-invalid={error ? true : undefined}
-                  className={`${inputCls} min-h-11`}
-                />
-                {f.hint && <span className="text-xs text-muted">{f.hint}</span>}
-              </label>
-            ))}
-            {error && (
-              <p role="alert" className="flex items-start gap-2 text-sm text-crit">
-                <Icon name="alert" size={17} className="mt-px" />
-                {error}
-              </p>
-            )}
-            <button type="submit" disabled={busy} className={`${btnCls} mt-1 min-h-11 w-full`}>
-              {busy ? "Working…" : submit}
-            </button>
-          </form>
-          )}
-          {footer && <div className="mt-6 text-sm text-muted [&_a]:font-medium [&_a]:text-accent">{footer}</div>}
+    <div>
+      <p className="label">Lapboard account</p>
+      <h1 className="mt-2 font-mono text-[28px] font-bold leading-[1.1] tracking-[-0.01em]">{title}</h1>
+      {intro && <div className="mt-3 text-[15px] leading-relaxed text-paper">{intro}</div>}
+      {done ? (
+        <div role="status" className="form-done mt-8 text-[15px] leading-relaxed [&_a]:text-accent-bright [&_a]:underline">
+          {done}
         </div>
-      </main>
+      ) : (
+        <form onSubmit={handle} className="form mt-8" noValidate aria-describedby={error ? "auth-error" : undefined}>
+          {error && (
+            <div ref={summary} tabIndex={-1} id="auth-error" role="alert" className="form-summary flex items-start gap-2 text-sm">
+              <Icon name="alert" size={17} className="mt-px shrink-0 text-danger" />
+              {error}
+            </div>
+          )}
+          {fields.map((f) => (
+            <label key={f.name} className="field">
+              <span className="field__label">{f.label}</span>
+              <input
+                name={f.name}
+                type={f.type}
+                autoComplete={f.autoComplete}
+                defaultValue={f.defaultValue}
+                required
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "auth-error" : undefined}
+                className={inputCls}
+              />
+              {f.hint && <span className="field__hint">{f.hint}</span>}
+            </label>
+          ))}
+          <button type="submit" disabled={busy} className={`${btnCls} w-full`}>
+            {busy ? "Working…" : submit}
+          </button>
+        </form>
+      )}
+      {footer && <div className="mt-8 border-t border-line pt-6 text-sm leading-relaxed text-paper [&_a]:text-accent-bright [&_a]:underline [&_a]:underline-offset-2">{footer}</div>}
     </div>
   );
 }

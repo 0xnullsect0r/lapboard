@@ -5,7 +5,7 @@ import { niceTicks, useWidth } from "@/components/chart";
 /** Altitude along the drive (trace altitude is in feet), with distance below. */
 export function ElevationChart({ d, altFt, units, h = 200 }: { d: number[]; altFt: number[]; units: "imperial" | "metric"; h?: number }) {
   const [ref, w] = useWidth<HTMLDivElement>();
-  if (d.length < 2) return <p className="text-sm text-muted">No altitude in this recording.</p>;
+  if (d.length < 2) return <p className="text-sm text-paper">No altitude in this recording.</p>;
   const metric = units === "metric";
   const alt = altFt.map((a) => (metric ? a * 0.3048 : a));
   const aUnit = metric ? "m" : "ft";
@@ -34,21 +34,21 @@ export function ElevationChart({ d, altFt, units, h = 200 }: { d: number[]; altF
         {aTicks.map((a) => (
           <g key={a}>
             <line x1={pad.l} x2={w - pad.r} y1={Y(a)} y2={Y(a)} stroke="var(--line)" />
-            <text x={pad.l - 6} y={Y(a) + 4} fontSize={11} textAnchor="end" fill="var(--muted)" className="tnum">
+            <text x={pad.l - 6} y={Y(a) + 4} fontSize={11} textAnchor="end" fill="var(--paper)" className="tnum">
               {a}
             </text>
           </g>
         ))}
-        <text x={pad.l} y={pad.t - 8} fontSize={11} fill="var(--muted)" dx={4}>
+        <text x={pad.l} y={pad.t - 8} fontSize={11} fill="var(--paper)" dx={4}>
           Altitude, {aUnit}
         </text>
-        <path d={area} fill="var(--accent)" fillOpacity={0.1} />
-        <path d={line} fill="none" stroke="var(--accent)" strokeWidth={1.6} />
+        <path d={area} fill="var(--bone)" fillOpacity={0.1} />
+        <path d={line} fill="none" stroke="var(--bone)" strokeWidth={1.6} />
         <line x1={pad.l} x2={w - pad.r} y1={h - pad.b} y2={h - pad.b} stroke="var(--line-strong)" />
         {dTicks.map((x) => (
           <g key={x}>
             <line x1={X(x * dist.k)} x2={X(x * dist.k)} y1={h - pad.b} y2={h - pad.b + 4} stroke="var(--line-strong)" />
-            <text x={X(x * dist.k)} y={h - pad.b + 17} fontSize={11} textAnchor={x === 0 ? "start" : "middle"} fill="var(--muted)">
+            <text x={X(x * dist.k)} y={h - pad.b + 17} fontSize={11} textAnchor={x === 0 ? "start" : "middle"} fill="var(--paper)">
               {x === 0 ? `0 ${dist.u}` : x}
             </text>
           </g>

@@ -33,7 +33,7 @@ export class ReplayStore {
 export const useReplayT = (store: ReplayStore) => useSyncExternalStore(store.subscribe, store.get, store.get);
 
 const segBtn = (on: boolean) =>
-  `min-h-8 whitespace-nowrap rounded-[5px] px-2.5 text-[13px] transition-colors ${on ? "bg-panel-2 font-medium text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]" : "text-muted hover:text-fg"}`;
+  `min-h-8 whitespace-nowrap px-2.5 text-[13px] transition-colors ${on ? "bg-ink-3 font-medium text-bone " : "text-paper hover:text-bone"}`;
 
 /** Drag to a fraction of an element's width, with the pointer captured (mouse and touch alike). */
 function useDrag(onFrac: (f: number) => void) {
@@ -124,7 +124,7 @@ export function Replay({ store, tl, range, frameAt, u, follow, setFollow, scope 
         <button
           type="button"
           onClick={() => setPlaying((p) => !p)}
-          className="grid size-10 shrink-0 place-items-center rounded-md bg-accent text-accent-ink hover:bg-[color-mix(in_srgb,var(--accent)_86%,var(--fg))]"
+          className="grid size-10 shrink-0 place-items-center bg-accent text-ink hover:bg-accent-bright"
           aria-label={playing ? "Pause" : "Play"}
           title={playing ? "Pause (space)" : "Play (space)"}
         >
@@ -137,18 +137,18 @@ export function Replay({ store, tl, range, frameAt, u, follow, setFollow, scope 
       </div>
       <Readouts store={store} frameAt={frameAt} u={u} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div role="radiogroup" aria-label="Replay speed" className="inline-grid grid-flow-col gap-0.5 rounded-md border border-line-strong bg-bg p-[3px]">
+        <div role="radiogroup" aria-label="Replay speed" className="inline-grid grid-flow-col gap-0.5 border border-line-strong bg-ink p-[3px]">
           {REPLAY_SPEEDS.map((x) => (
             <button key={x} type="button" role="radio" aria-checked={speed === x} onClick={() => setSpeed(x)} className={segBtn(speed === x)}>
               {x}×
             </button>
           ))}
         </div>
-        <label className="flex min-h-8 items-center gap-2 text-[13px] text-muted">
+        <label className="flex min-h-8 items-center gap-2 text-[13px] text-paper">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="accent-[var(--accent)]" />
           Follow on the map
         </label>
-        <span className="text-xs text-muted sm:ml-auto">Drag the bar or the chart, or click the line on the map.</span>
+        <span className="text-xs text-paper sm:ml-auto">Drag the bar or the chart, or click the line on the map.</span>
       </div>
     </div>
   );
@@ -179,19 +179,19 @@ function Scrubber({ store, tl, r0, r1, drag, scope }: { store: ReplayStore; tl: 
         e.preventDefault();
         e.stopPropagation();
       }}
-      className="relative h-10 min-w-0 flex-1 cursor-pointer touch-none select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="relative h-10 min-w-0 flex-1 cursor-pointer touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
     >
-      <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-line-strong" />
-      <div className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent" style={{ width: `${f * 100}%` }} />
+      <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 bg-line-strong" />
+      <div className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 bg-accent" style={{ width: `${f * 100}%` }} />
       {ticks.map((k) => (
-        <div key={k.key} className="absolute top-1/2 h-4 w-[2px] -translate-x-1/2 -translate-y-1/2 bg-muted" style={{ left: `${((k.t - r0) / span) * 100}%` }} title={k.label} />
+        <div key={k.key} className="absolute top-1/2 h-4 w-[2px] -translate-x-1/2 -translate-y-1/2 bg-paper" style={{ left: `${((k.t - r0) / span) * 100}%` }} title={k.label} />
       ))}
       {ticks.map((k) => (
-        <span key={`l${k.key}`} className="pointer-events-none absolute top-0 -translate-x-1/2 text-[10px] leading-none text-muted" style={{ left: `${((k.t - r0) / span) * 100}%` }}>
+        <span key={`l${k.key}`} className="pointer-events-none absolute top-0 -translate-x-1/2 text-[10px] leading-none text-paper" style={{ left: `${((k.t - r0) / span) * 100}%` }}>
           {k.label.replace(/^(Lap|Run) /, "L")}
         </span>
       ))}
-      <div className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-bg bg-accent shadow-[0_0_0_1px_var(--accent)]" style={{ left: `${f * 100}%` }} />
+      <div className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 border-2 border-ink bg-accent " style={{ left: `${f * 100}%` }} />
     </div>
   );
 }
@@ -201,7 +201,7 @@ function Clock({ store, r0, r1 }: { store: ReplayStore; r0: number; r1: number }
   return (
     <span className="timing w-[7.5rem] shrink-0 text-right text-[15px] leading-none">
       {fmtClock(Math.max(0, t - r0))}
-      <span className="text-muted"> / {fmtClock(r1 - r0)}</span>
+      <span className="text-paper"> / {fmtClock(r1 - r0)}</span>
     </span>
   );
 }
@@ -216,13 +216,13 @@ function Readouts({ store, frameAt, u }: { store: ReplayStore; frameAt: (t: numb
       <dd className={`timing mt-1 text-xl leading-none ${cls}`}>{value}</dd>
     </div>
   );
-  const tone = f.delta == null || Math.abs(f.delta) < 0.05 ? "" : f.delta < 0 ? "text-ok" : "text-crit";
+  const tone = f.delta == null || Math.abs(f.delta) < 0.05 ? "" : f.delta < 0 ? "text-ok" : "text-danger";
   return (
     <dl className="grid grid-cols-3 gap-x-4 gap-y-3 border-y border-line py-3 sm:grid-cols-4 lg:grid-cols-7" aria-live="off">
       {cell("Speed", u.fmtSpeed(f.v))}
       {cell(`${f.label} time`, fmtClock(f.lapT))}
       {cell("Distance", u.fmtLong(f.d))}
-      {cell("Gap to best", f.delta == null ? "Best lap" : fmtGap(f.delta), f.delta == null ? "text-muted !font-sans !text-sm" : tone)}
+      {cell("Gap to best", f.delta == null ? "Best lap" : fmtGap(f.delta), f.delta == null ? "text-paper !font-sans !text-sm" : tone)}
       {f.g != null && cell(f.g <= -0.1 ? "Braking" : f.g >= 0.1 ? "Accelerating" : "Coasting", `${Math.abs(f.g).toFixed(2)} g`)}
       {f.roll != null && cell("Lean", `${Math.abs(f.roll).toFixed(0)}° ${f.roll < -0.5 ? "L" : f.roll > 0.5 ? "R" : ""}`)}
       {f.alt != null && cell("Altitude", `${Math.round(u.short(f.alt * 0.3048))} ${u.shortUnit}`)}
@@ -316,9 +316,9 @@ export function ReplayChart({ store, tl, range, u, onUserMove }: { store: Replay
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs text-muted">{m === "speed" ? `Speed, ${u.speedUnit}` : `Elevation, ${u.shortUnit}`} · drag to move the marker</span>
+        <span className="text-xs text-paper">{m === "speed" ? `Speed, ${u.speedUnit}` : `Elevation, ${u.shortUnit}`} · drag to move the marker</span>
         {hasAlt && (
-          <div role="radiogroup" aria-label="Chart" className="inline-grid grid-flow-col gap-0.5 rounded-md border border-line-strong bg-bg p-[3px]">
+          <div role="radiogroup" aria-label="Chart" className="inline-grid grid-flow-col gap-0.5 border border-line-strong bg-ink p-[3px]">
             <button type="button" role="radio" aria-checked={m === "speed"} onClick={() => setMode("speed")} className={segBtn(m === "speed")}>
               Speed
             </button>
@@ -333,13 +333,13 @@ export function ReplayChart({ store, tl, range, u, onUserMove }: { store: Replay
           {yTicks.map((v) => (
             <g key={v}>
               <line x1={P.l} x2={w - P.r} y1={Y(v)} y2={Y(v)} stroke="var(--line)" />
-              <text x={P.l - 6} y={Y(v) + 4} textAnchor="end" fontSize="11" fill="var(--muted)" className="tnum">
+              <text x={P.l - 6} y={Y(v) + 4} textAnchor="end" fontSize="11" fill="var(--paper)" className="tnum">
                 {v}
               </text>
             </g>
           ))}
           {xTicks.map((s) => (
-            <text key={s} x={X(r0 + s)} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--muted)" className="tnum">
+            <text key={s} x={X(r0 + s)} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--paper)" className="tnum">
               {fmtClock(s).replace(/\.0$/, "")}
             </text>
           ))}
@@ -348,10 +348,10 @@ export function ReplayChart({ store, tl, range, u, onUserMove }: { store: Replay
             .map((k) => (
               <line key={k.key} x1={X(k.t)} x2={X(k.t)} y1={P.t} y2={H - P.b} stroke="var(--line-strong)" strokeDasharray="3 4" />
             ))}
-          {area && <path d={area} fill="var(--accent-soft)" />}
-          <path d={d} fill="none" stroke="var(--accent)" strokeWidth="1.75" strokeLinejoin="round" />
-          <line ref={cursor} y1={P.t} y2={H - P.b} stroke="var(--fg)" strokeWidth="1.5" />
-          <circle ref={dot} r="4" fill="var(--accent)" stroke="var(--bg)" strokeWidth="2" />
+          {area && <path d={area} fill="var(--ink-3)" />}
+          <path d={d} fill="none" stroke="var(--bone)" strokeWidth="1.75" strokeLinejoin="round" />
+          <line ref={cursor} y1={P.t} y2={H - P.b} stroke="var(--bone)" strokeWidth="1.5" />
+          <circle ref={dot} r="4" fill="var(--bone)" stroke="var(--ink)" strokeWidth="2" />
         </svg>
       </div>
     </div>

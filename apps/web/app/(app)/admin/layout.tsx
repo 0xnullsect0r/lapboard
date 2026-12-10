@@ -7,15 +7,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   await pageAdmin();
   return (
     <>
-      <nav aria-label="Admin" className="-mx-4 mb-6 flex gap-5 overflow-x-auto border-b border-line px-4 text-sm sm:mx-0 sm:px-0">
-        <span className="inline-flex min-h-10 items-center font-semibold text-muted">Admin</span>
-        <a href="/admin" className="inline-flex min-h-10 items-center text-muted hover:text-fg">
+      <nav aria-label="Admin" className="mb-8 flex gap-6 overflow-x-auto border-b border-line">
+        <span className="label inline-flex min-h-11 items-center">Admin</span>
+        <a href="/admin" className="nav-link">
           Users
         </a>
-        <a href="/admin/health" className="inline-flex min-h-10 items-center text-muted hover:text-fg">
+        <a href="/admin/health" className="nav-link">
           Health
         </a>
-        <a href="/admin/audit" className="inline-flex min-h-10 items-center text-muted hover:text-fg">
+        <a href="/admin/audit" className="nav-link">
           Audit log
         </a>
       </nav>

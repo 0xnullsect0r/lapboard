@@ -14,7 +14,7 @@ import { fmtClock, fmtGap, type Units, units as unitsOf } from "./units";
 
 const SpeedLeaflet = dynamic(() => import("./SpeedLeaflet"), {
   ssr: false,
-  loading: () => <div className="grid h-full place-items-center text-sm text-muted">Loading map…</div>,
+  loading: () => <div className="grid h-full place-items-center text-sm text-paper">Loading map…</div>,
 });
 
 type Mode = "speed" | "accel" | "lean";
@@ -22,11 +22,11 @@ type Mode = "speed" | "accel" | "lean";
 /** Within this many seconds a corner counts as even with the best lap (no colour). */
 const EVEN = 0.05;
 
-const selCls = "min-h-9 rounded-md border border-line-strong bg-bg px-2.5 text-sm text-fg hover:border-dim";
+const selCls = "min-h-9 border border-line-strong bg-ink px-2.5 text-sm text-bone hover:border-label";
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-grid auto-cols-auto grid-flow-col gap-1 rounded-md border border-line-strong bg-bg p-[3px]">
+    <div role="radiogroup" aria-label={label} className="inline-grid auto-cols-auto grid-flow-col gap-1 border border-line-strong bg-ink p-[3px]">
       {options.map((o) => (
         <button
           key={o.v}
@@ -34,8 +34,8 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
           role="radio"
           aria-checked={value === o.v}
           onClick={() => onChange(o.v)}
-          className={`min-h-8 whitespace-nowrap rounded-[5px] px-3 text-sm transition-colors ${
-            value === o.v ? "bg-panel-2 font-medium text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]" : "text-muted hover:text-fg"
+          className={`min-h-8 whitespace-nowrap px-3 text-sm transition-colors ${
+            value === o.v ? "bg-ink-3 font-medium text-bone " : "text-paper hover:text-bone"
           }`}
         >
           {o.label}
@@ -45,7 +45,7 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
   );
 }
 
-const gapTone = (g: number | null | undefined) => (g == null || Math.abs(g) < EVEN ? "text-muted" : g < 0 ? "text-ok" : "text-crit");
+const gapTone = (g: number | null | undefined) => (g == null || Math.abs(g) < EVEN ? "text-paper" : g < 0 ? "text-ok" : "text-danger");
 
 /**
  * Colour of each segment of the line for the chosen measure, and what the legend needs. Speed
@@ -277,13 +277,13 @@ export function SpeedMap({
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <label className="flex items-center gap-2 text-[13px] font-medium text-fg">
+        <label className="flex items-center gap-2 text-[13px] font-medium text-bone">
           Lap
           <select value={lapKey} onChange={(e) => chooseLap(e.target.value)} className={selCls}>
             {lapOptions}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[13px] font-medium text-fg">
+        <label className="flex items-center gap-2 text-[13px] font-medium text-bone">
           Compare
           <select value={cmp ? cmpKey : ""} onChange={(e) => setCmpKey(e.target.value)} className={selCls}>
             <option value="">None</option>
@@ -357,11 +357,11 @@ export function SpeedMap({
           ) : (
             <div className="grid gap-5">
               <div>
-                <h3 className="text-[15px] font-semibold">
+                <h3 className="h3">
                   {line.label}
-                  {isBest && <span className="font-normal text-muted">, the best lap</span>}
+                  {isBest && <span className="font-normal text-paper">, the best lap</span>}
                 </h3>
-                <p className="mt-1 text-[13px] text-muted">
+                <p className="mt-1 text-[13px] text-paper">
                   {analysis.source === "route"
                     ? `${corners.length} corners from the track's route, matched by position on every lap, so a corner has the same number here and on the phone.`
                     : `${corners.length} corners, found on ${isBest ? "this lap" : best.label} and matched by position on every lap, so a corner keeps its number.`}
@@ -400,15 +400,15 @@ export function SpeedMap({
                   <CornerList title="Gained" items={gained} onPick={pick} />
                 </div>
               )}
-              <p className="text-[13px] leading-relaxed text-muted">
+              <p className="text-[13px] leading-relaxed text-paper">
                 Pick a corner number on the map, or a row below, to zoom in on it.{" "}
                 <span className="hidden [@media(hover:hover)]:inline">
-                  Then <kbd className="font-sans text-fg">←</kbd> <kbd className="font-sans text-fg">→</kbd> step through the corners and{" "}
-                  <kbd className="font-sans text-fg">Esc</kbd> goes back to the whole lap.
+                  Then <kbd className="font-sans text-bone">←</kbd> <kbd className="font-sans text-bone">→</kbd> step through the corners and{" "}
+                  <kbd className="font-sans text-bone">Esc</kbd> goes back to the whole lap.
                 </span>
               </p>
               {coarse && (
-                <p className="text-[13px] leading-relaxed text-slow">
+                <p className="border-l-2 border-danger pl-3 text-[13px] leading-relaxed text-bone">
                   This lap&apos;s trace has a point every {Math.round(analysis.spacing)} m, so braking points and corner speeds are approximate. Re-analyse the session to refresh it.
                 </p>
               )}
@@ -418,9 +418,10 @@ export function SpeedMap({
       </div>
 
       <div className="mt-6">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h3 className="text-[15px] font-semibold leading-6">Corners</h3>
-          <span className="text-xs text-muted">
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <h3 className="label-rule__text">&mdash; Corners &mdash;</h3>
+          <div className="label-rule__line min-w-6" aria-hidden />
+          <span className="text-xs text-paper">
             {line.label}
             {isBest ? ", the best lap" : `, gap to ${best.label} through each corner`}
           </span>
@@ -460,7 +461,7 @@ function CornerList({ title, items, onPick }: { title: string; items: { g: numbe
       <ul className="grid gap-0.5">
         {items.map((x) => (
           <li key={x.n}>
-            <button type="button" onClick={() => onPick(x.n)} className="flex min-h-7 w-full items-baseline justify-between gap-3 rounded-sm text-left text-[13px] hover:text-accent">
+            <button type="button" onClick={() => onPick(x.n)} className="flex min-h-7 w-full items-baseline justify-between gap-3 text-left text-[13px] hover:text-accent-bright">
               <span>Corner {x.n}</span>
               <span className={`timing text-[15px] ${gapTone(x.g)}`}>{fmtGap(x.g)}</span>
             </button>
@@ -473,27 +474,27 @@ function CornerList({ title, items, onPick }: { title: string; items: { g: numbe
 
 function Legend({ mode, painted, u, zoomed, cmp }: { mode: Mode; painted: ReturnType<typeof paint>; u: Units; zoomed: boolean; cmp: LapLine | null }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-paper">
       {mode === "speed" && painted.lo != null && painted.hi != null && (
         <div className="flex items-center gap-2">
-          <span className="timing text-[13px] text-fg">{Math.round(u.speed(painted.lo))}</span>
-          <span aria-hidden className="h-2.5 w-36 rounded-[2px] sm:w-48" style={{ background: `linear-gradient(90deg, ${SPEED_STOPS.join(", ")})` }} />
-          <span className="timing text-[13px] text-fg">{Math.round(u.speed(painted.hi))}</span>
+          <span className="timing text-[13px] text-bone">{Math.round(u.speed(painted.lo))}</span>
+          <span aria-hidden className="h-2.5 w-36 sm:w-48" style={{ background: `linear-gradient(90deg, ${SPEED_STOPS.join(", ")})` }} />
+          <span className="timing text-[13px] text-bone">{Math.round(u.speed(painted.hi))}</span>
           <span>{u.speedUnit}, slow to fast {zoomed ? "in this corner" : "on this lap"}</span>
         </div>
       )}
       {mode === "accel" && (
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <li className="flex items-center gap-1.5">
-            <span aria-hidden className="h-2.5 w-10 rounded-[2px]" style={{ background: `linear-gradient(90deg, ${accelColor(-ACCEL_G)}, ${accelColor(-BRAKE_FULL)})` }} />
+            <span aria-hidden className="h-2.5 w-10 " style={{ background: `linear-gradient(90deg, ${accelColor(-ACCEL_G)}, ${accelColor(-BRAKE_FULL)})` }} />
             Braking, {ACCEL_G}–{BRAKE_FULL}+ g
           </li>
           <li className="flex items-center gap-1.5">
-            <span aria-hidden className="h-2.5 w-5 rounded-[2px]" style={{ background: COAST }} />
+            <span aria-hidden className="h-2.5 w-5 " style={{ background: COAST }} />
             Coasting, under {ACCEL_G} g
           </li>
           <li className="flex items-center gap-1.5">
-            <span aria-hidden className="h-2.5 w-10 rounded-[2px]" style={{ background: `linear-gradient(90deg, ${accelColor(ACCEL_G)}, ${accelColor(THROTTLE_FULL)})` }} />
+            <span aria-hidden className="h-2.5 w-10 " style={{ background: `linear-gradient(90deg, ${accelColor(ACCEL_G)}, ${accelColor(THROTTLE_FULL)})` }} />
             Accelerating, {ACCEL_G}–{THROTTLE_FULL}+ g
           </li>
         </ul>
@@ -501,14 +502,14 @@ function Legend({ mode, painted, u, zoomed, cmp }: { mode: Mode; painted: Return
       {mode === "lean" && painted.max != null && (
         <div className="flex items-center gap-2">
           <span>Left {Math.round(painted.max)}°</span>
-          <span aria-hidden className="h-2.5 w-40 rounded-[2px]" style={{ background: `linear-gradient(90deg, ${leanColor(-painted.max, painted.max)}, ${leanColor(0, painted.max)}, ${leanColor(painted.max, painted.max)})` }} />
+          <span aria-hidden className="h-2.5 w-40 " style={{ background: `linear-gradient(90deg, ${leanColor(-painted.max, painted.max)}, ${leanColor(0, painted.max)}, ${leanColor(painted.max, painted.max)})` }} />
           <span>Right {Math.round(painted.max)}°</span>
         </div>
       )}
       {zoomed && cmp && (
         <span className="flex items-center gap-1.5">
           <svg aria-hidden width="22" height="6">
-            <path d="M0 3H22" stroke="var(--fg)" strokeWidth="2" strokeDasharray="5 4" />
+            <path d="M0 3H22" stroke="var(--bone)" strokeWidth="2" strokeDasharray="5 4" />
           </svg>
           {cmp.label}
         </span>
@@ -589,10 +590,10 @@ function CornerDetail({
     <div className="grid gap-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 ref={head} tabIndex={-1} className="text-[15px] font-semibold outline-none">
-            Corner {n} <span className="font-normal text-muted">of {count}</span>
+          <h3 ref={head} tabIndex={-1} className="h3 outline-none">
+            Corner {n} <span className="font-normal text-paper">of {count}</span>
           </h3>
-          <p className="mt-0.5 text-[13px] text-muted">
+          <p className="mt-0.5 text-[13px] text-paper">
             {corner.dir === "left" ? "Left" : "Right"}, {corner.angle}° · {u.fmtLong(run?.turnIn ?? corner.turnIn)} into the lap
           </p>
         </div>
@@ -610,7 +611,7 @@ function CornerDetail({
       </div>
 
       {!run ? (
-        <p className="rounded-md border border-line bg-panel px-4 py-3 text-sm text-muted">
+        <p className="border border-line bg-ink-2 px-4 py-3 text-sm text-paper">
           {line.label} didn&apos;t drive this corner (a different route, or the lap ended first).
         </p>
       ) : (
@@ -619,15 +620,15 @@ function CornerDetail({
             <div>
               <dt className="label">Time through</dt>
               <dd className="timing mt-1 text-[30px] leading-none">{run.time.toFixed(2)}</dd>
-              <dd className="mt-1 text-xs text-muted">{u.fmtShort(run.to - run.from)} of road</dd>
+              <dd className="mt-1 text-xs text-paper">{u.fmtShort(run.to - run.from)} of road</dd>
             </div>
             {cmp ? (
               <div>
                 <dt className="label">vs {cmp.label}</dt>
                 <dd className={`timing mt-1 text-[30px] leading-none ${gapTone(gap)}`}>{gap != null ? fmtGap(gap) : "—"}</dd>
-                {gap == null && <dd className="mt-1 text-xs text-muted">Not driven on {cmp.label}</dd>}
+                {gap == null && <dd className="mt-1 text-xs text-paper">Not driven on {cmp.label}</dd>}
                 {bestGap != null && (
-                  <dd className="mt-1 text-xs text-muted">
+                  <dd className="mt-1 text-xs text-paper">
                     <span className={gapTone(bestGap)}>{fmtGap(bestGap)}</span> vs {bestLabel}
                   </dd>
                 )}
@@ -651,7 +652,7 @@ function CornerDetail({
                 <th scope="col">
                   <span className="sr-only">Measure</span>
                 </th>
-                <th scope="col" className="num text-accent">
+                <th scope="col" className="num text-accent-bright">
                   {line.label}
                 </th>
                 {cmp && (
@@ -669,12 +670,12 @@ function CornerDetail({
             <tbody>
               {rows.map((r) => (
                 <tr key={r.k}>
-                  <th scope="row" className="!border-b-line py-2 text-left font-normal leading-snug text-muted">
+                  <th scope="row" className="!border-b-line py-2 text-left font-normal leading-snug text-paper">
                     {r.k}
                   </th>
                   <td className="num timing text-[15px]">{r.a}</td>
-                  {cmp && <td className="num timing text-[15px] text-muted">{r.b}</td>}
-                  {cmp && <td className="num timing w-10 text-[13px] text-muted">{r.d}</td>}
+                  {cmp && <td className="num timing text-[15px] text-paper">{r.b}</td>}
+                  {cmp && <td className="num timing w-10 text-[13px] text-paper">{r.d}</td>}
                 </tr>
               ))}
             </tbody>
@@ -687,7 +688,7 @@ function CornerDetail({
             b={cmp && cmpRun && showCmp ? { line: cmp, run: cmpRun, label: cmp.label } : null}
           />
           {cmp && (
-            <label className="flex min-h-6 items-center gap-2 text-[13px] text-muted">
+            <label className="flex min-h-6 items-center gap-2 text-[13px] text-paper">
               <input type="checkbox" checked={showCmp} onChange={(e) => setShowCmp(e.target.checked)} className="accent-[var(--accent)]" />
               Show {cmp.label}&apos;s line and trace
             </label>
@@ -722,13 +723,13 @@ function CornerTable({
   cmpLabel: string | null;
 }) {
   if (!corners.length) {
-    return <p className="rounded-md border border-line bg-panel px-4 py-5 text-sm text-muted">No corners found: this lap never turns more than 25° in one go.</p>;
+    return <p className="border border-line bg-ink-2 px-4 py-5 text-sm text-paper">No corners found: this lap never turns more than 25° in one go.</p>;
   }
   return (
     <div className="max-w-4xl">
       <div className="max-h-[34rem] overflow-y-auto overscroll-contain">
         <table className="dtable text-[13px]">
-          <thead className="sticky top-0 z-10 bg-bg">
+          <thead className="sticky top-0 z-10 bg-ink">
             <tr>
               <th scope="col">Corner</th>
               <th scope="col" className="hidden sm:table-cell">
@@ -771,21 +772,21 @@ function CornerTable({
               <tr
                 key={c.n}
                 onClick={() => onPick(c.n)}
-                className={`cursor-pointer ${on ? "!bg-accent-soft" : ""}`}
+                className={`cursor-pointer ${on ? "!bg-ink-3" : ""}`}
                 aria-selected={on}
               >
                 <td className="whitespace-nowrap">
-                  <button type="button" onClick={(e) => (e.stopPropagation(), onPick(c.n))} className="timing text-[15px] text-fg hover:text-accent" aria-label={`Corner ${c.n}, zoom in`}>
+                  <button type="button" onClick={(e) => (e.stopPropagation(), onPick(c.n))} className="timing text-[15px] text-bone hover:text-accent-bright" aria-label={`Corner ${c.n}, zoom in`}>
                     C{c.n}
                   </button>
                 </td>
-                <td className="hidden whitespace-nowrap text-muted sm:table-cell">
+                <td className="hidden whitespace-nowrap text-paper sm:table-cell">
                   {c.dir === "left" ? "Left" : "Right"} {c.angle}°
                 </td>
                 {r ? (
                   <>
                     <td className="num timing text-[15px]">{Math.round(u.speed(r.entry))}</td>
-                    <td className="num hidden whitespace-nowrap text-muted md:table-cell">{r.brake ? u.fmtShort(r.brake.dist) : "—"}</td>
+                    <td className="num hidden whitespace-nowrap text-paper md:table-cell">{r.brake ? u.fmtShort(r.brake.dist) : "—"}</td>
                     <td className="num timing text-[15px]">{Math.round(u.speed(r.min))}</td>
                     <td className="num timing text-[15px]">{Math.round(u.speed(r.exit))}</td>
                     <td className="num timing text-[15px]">{r.time.toFixed(2)}</td>
@@ -793,7 +794,7 @@ function CornerTable({
                     {cmpDeltas && <td className={`num timing hidden text-[15px] sm:table-cell ${gapTone(cmpDeltas[i])}`}>{cmpDeltas[i] != null ? fmtGap(cmpDeltas[i]) : "—"}</td>}
                   </>
                 ) : (
-                  <td colSpan={8} className="text-muted">
+                  <td colSpan={8} className="text-paper">
                     Not driven on this lap
                   </td>
                 )}
@@ -803,7 +804,7 @@ function CornerTable({
         </tbody>
         </table>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-muted">
+      <p className="mt-2 text-xs leading-relaxed text-paper">
         Speeds in {u.speedUnit}, braking as distance. Time runs from just before the braking point to just past the exit, between the same two places on every lap. Gaps:
         minus is quicker.
       </p>

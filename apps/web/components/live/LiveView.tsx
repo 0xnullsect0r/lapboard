@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DragRuns, fmtMps } from "@/components/DragRuns";
-import { SECTOR_TEXT, SectorStrip } from "@/components/SectorStrip";
+import { SECTOR_MARK, SECTOR_TEXT, SectorStrip } from "@/components/SectorStrip";
 import { btnDanger, btnGhost, inputCls } from "@/components/styles";
 import { toast } from "@/components/Toasts";
 import { Back, Empty, Icon, PageHead, Panel, Readout } from "@/components/ui";
@@ -16,7 +16,7 @@ import { LivePlayer } from "./LivePlayer";
 
 const LiveMap = dynamic(() => import("./LiveMap"), {
   ssr: false,
-  loading: () => <div className="grid h-full place-items-center rounded-lg border border-line bg-panel-2 text-sm text-muted">Loading the map…</div>,
+  loading: () => <div className="grid h-full place-items-center border border-line bg-ink-3 text-sm text-paper">Loading the map…</div>,
 });
 
 type Units = "imperial" | "metric";
@@ -234,29 +234,29 @@ function useNow(ms: number) {
 function LiveStatus({ v, now }: { v: View; now: number }) {
   if (v.ended)
     return (
-      <span className="inline-flex items-center gap-2 text-sm font-medium text-muted">
-        <span aria-hidden className="size-2 rounded-full bg-dim" />
+      <span className="inline-flex items-center gap-2 text-sm font-medium text-paper">
+        <span aria-hidden className="size-2 bg-label" />
         Finished
       </span>
     );
   if (v.stateAt == null)
     return (
-      <span className="inline-flex items-center gap-2 text-sm font-medium text-muted">
-        <span aria-hidden className="size-2 rounded-full bg-dim" />
+      <span className="inline-flex items-center gap-2 text-sm font-medium text-paper">
+        <span aria-hidden className="size-2 bg-label" />
         {v.loaded ? "No signal since the server restarted" : "Connecting…"}
       </span>
     );
   const age = now - v.stateAt;
   if (age < ACTIVE_MS)
     return (
-      <span className="inline-flex items-center gap-2 text-sm font-medium text-accent">
+      <span className="inline-flex items-center gap-2 text-sm font-medium text-accent-bright">
         <span aria-hidden className="tick-live size-2 bg-accent" />
-        Live <span className="tnum font-normal text-muted">· {agoText(age)}</span>
+        Live <span className="tnum font-normal text-paper">· {agoText(age)}</span>
       </span>
     );
   return (
-    <span className="inline-flex items-center gap-2 text-sm font-medium text-slow">
-      <span aria-hidden className="size-2 rotate-45 rounded-[1px] bg-slow" />
+    <span className="inline-flex items-center gap-2 text-sm font-medium text-bone">
+      <span aria-hidden className="size-2 rotate-45 border border-danger" />
       Signal lost <span className="tnum font-normal">· {agoText(age)}</span>
     </span>
   );
@@ -315,12 +315,12 @@ function ShareControl({ liveId, token }: { liveId: string; token: string | null 
         {url ? "Share link" : "Share"}
       </button>
       {open && url && (
-        <div className="panel absolute right-0 top-full z-[1100] mt-2 grid w-[min(26rem,calc(100vw-2rem))] gap-3 p-4 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.55)]">
+        <div className="panel absolute right-0 top-full z-[1100] mt-2 grid w-[min(26rem,calc(100vw-2rem))] gap-3 p-4 ">
           <label className="grid gap-1.5">
             <span className="text-[13px] font-medium">Anyone with this link can watch this drive</span>
             <input readOnly value={full} onFocus={(e) => e.currentTarget.select()} className={`${inputCls} font-mono text-[12px] sm:text-[12px]`} />
           </label>
-          <p className="text-xs leading-relaxed text-muted">Read-only, this drive only, no other pages. It stops working 24 hours after the drive ends.</p>
+          <p className="text-xs leading-relaxed text-paper">Read-only, this drive only, no other pages. It stops working 24 hours after the drive ends.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btnGhost} onClick={copy}>
               <Icon name="copy" size={15} />
@@ -338,15 +338,15 @@ function ShareControl({ liveId, token }: { liveId: string; token: string | null 
 
 function Feed({ events, units, segment }: { events: LiveEvent[]; units: Units; segment: boolean }) {
   const list = events.slice(-40).reverse();
-  if (!list.length) return <p className="text-sm text-muted">Laps, sectors and runs show up here as they happen.</p>;
+  if (!list.length) return <p className="text-sm text-paper">Laps, sectors and runs show up here as they happen.</p>;
   return (
     <ol className="grid text-[13px]" aria-live="polite" aria-relevant="additions">
       {list.map((e, i) => {
         const { text, color } = eventText(e, units, segment);
         return (
           <li key={`${e.t}-${i}-${text}`} className="flex items-baseline gap-2 border-b border-line py-1.5 last:border-b-0">
-            <span className={`size-1.5 shrink-0 translate-y-[-1px] rounded-full ${color ? { purple: "bg-pb", green: "bg-ok", yellow: "bg-slow", grey: "bg-dim" }[color] : "bg-dim"}`} aria-hidden />
-            <span className={`min-w-0 flex-1 tnum ${color ? SECTOR_TEXT[color] : "text-fg"}`}>{text}</span>
+            <span className={`size-1.5 shrink-0 translate-y-[-1px] ${color ? SECTOR_MARK[color] : "bg-label"}`} aria-hidden />
+            <span className={`min-w-0 flex-1 tnum ${color ? SECTOR_TEXT[color] : "text-bone"}`}>{text}</span>
           </li>
         );
       })}
@@ -355,7 +355,7 @@ function Feed({ events, units, segment }: { events: LiveEvent[]; units: Units; s
 }
 
 function LapTable({ rows, segment, bestLapS }: { rows: LapRow[]; segment: boolean; bestLapS: number | null | undefined }) {
-  if (!rows.length) return <p className="text-sm text-muted">No {segment ? "runs" : "laps"} finished yet.</p>;
+  if (!rows.length) return <p className="text-sm text-paper">No {segment ? "runs" : "laps"} finished yet.</p>;
   // purple: the best lap of this drive (each lap was a best when it happened; only the current one stays purple)
   const best = Math.min(...rows.map((r) => r.timeS ?? Infinity));
   return (
@@ -379,18 +379,18 @@ function LapTable({ rows, segment, bestLapS }: { rows: LapRow[]; segment: boolea
           const total = r.timeS ?? Math.max(bestLapS ?? 0, done);
           return (
             <tr key={r.lap}>
-              <td className="whitespace-nowrap text-muted">{r.lap}</td>
+              <td className="whitespace-nowrap text-paper">{r.lap}</td>
               <td className="num whitespace-nowrap">
                 {r.timeS != null ? (
-                  <span className={`timing text-[17px] ${isBest ? "text-pb" : "text-fg"}`}>
+                  <span className={`timing text-[17px] ${isBest ? "font-bold text-bone" : "text-bone"}`}>
                     {fmtLap(r.timeS)}
                     {isBest && <span className="sr-only"> (best)</span>}
                   </span>
                 ) : (
-                  <span className="text-xs text-muted">running</span>
+                  <span className="text-xs text-paper">running</span>
                 )}
               </td>
-              <td>{r.sectors.length ? <SectorStrip sectors={r.sectors} total={total || 1} /> : <span className="text-xs text-muted">—</span>}</td>
+              <td>{r.sectors.length ? <SectorStrip sectors={r.sectors} total={total || 1} /> : <span className="text-xs text-paper">—</span>}</td>
             </tr>
           );
         })}
@@ -472,7 +472,7 @@ export function LiveView(p: LiveViewProps) {
     <div className="relative h-[52vh] min-h-[300px] lg:h-[calc(100dvh-19rem)] lg:min-h-[480px]">
       <LiveMap points={points} rev={rev} track={v.track} spans={spans} follow={follow} onUserMove={() => setFollow(false)} />
       {!follow && points.length > 0 && (
-        <button type="button" onClick={() => setFollow(true)} className={`${btnGhost} absolute bottom-9 right-3 z-[500] shadow-md`}>
+        <button type="button" onClick={() => setFollow(true)} className={`${btnGhost} absolute bottom-9 right-3 z-[500] `}>
           <Icon name="locate" size={15} />
           Follow the car
         </button>
@@ -484,10 +484,10 @@ export function LiveView(p: LiveViewProps) {
     <>
       {head}
       {v.sessionId && p.owner && (
-        <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-line bg-panel px-4 py-3 text-sm">
+        <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 border border-line bg-ink-2 px-4 py-3 text-sm">
           <Icon name="check" size={16} className="text-ok" />
           <span className="min-w-0 flex-1">Recording finished and uploaded.</span>
-          <a href={`/sessions/${encodeURIComponent(v.sessionId)}`} className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline">
+          <a href={`/sessions/${encodeURIComponent(v.sessionId)}`} className="inline-flex items-center gap-1.5 font-medium text-accent-bright hover:underline">
             Open the session <Icon name="arrow-right" size={14} />
           </a>
         </div>
@@ -516,7 +516,7 @@ export function LiveView(p: LiveViewProps) {
           {/* drag splits need the width: under the map */}
           {mode === "drag" && (
             <Panel title="Runs" className="mt-8" right={runs.length ? `${runs.length} ${runs.length === 1 ? "run" : "runs"}` : undefined}>
-              {runs.length ? <DragRuns runs={runs} units={p.units} /> : <p className="text-sm text-muted">Runs show up here as each split is reached.</p>}
+              {runs.length ? <DragRuns runs={runs} units={p.units} /> : <p className="text-sm text-paper">Runs show up here as each split is reached.</p>}
             </Panel>
           )}
         </div>

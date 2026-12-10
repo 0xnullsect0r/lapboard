@@ -49,9 +49,16 @@ describe("public pages render signed out", () => {
     expect(html).toContain("hash of your email");
   });
 
-  it("the footer links App, Privacy, Terms and Delete account", async () => {
-    const html = await render(import("@/app/(public)/terms/page"));
-    for (const href of ["/app", "/privacy", "/terms", "/delete-account"]) expect(html, href).toContain(`href="${href}"`);
+  it("the public frame: the CrossNav of Ari's sites, and the footer links App, Privacy, Terms and Delete account", async () => {
+    const { default: Layout } = await import("@/app/(public)/layout");
+    const { default: Page } = await import("@/app/(public)/terms/page");
+    const html = renderToStaticMarkup(await Layout({ children: Page() }));
+    for (const href of ["/app", "/test", "/privacy", "/terms", "/delete-account"]) expect(html, href).toContain(`href="${href}"`);
+    // the CrossNav and the shared footer (PROJECTS_URL=off in tests: the baked-in list)
+    expect(html).toContain('aria-label="Ari&#x27;s sites"');
+    expect(html).toContain('href="https://www.aricummings.com"');
+    expect(html).toMatch(/data-to="lapboard" aria-current="true"/);
+    expect(html).toContain("AGPL-3.0");
   });
 });
 

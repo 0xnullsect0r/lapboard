@@ -64,8 +64,8 @@ export default async function AdminAudit({ searchParams }: { searchParams: Promi
                 <td className="font-mono text-xs">{r.action}</td>
                 <td>{r.actor_id != null ? <a href={`/admin/users/${r.actor_id}`}>{r.actor_email ?? `#${r.actor_id}`}</a> : "—"}</td>
                 <td>{r.target_user_id != null ? <a href={`/admin/users/${r.target_user_id}`}>{r.target_email ?? `#${r.target_user_id} (deleted)`}</a> : "—"}</td>
-                <td className="[overflow-wrap:anywhere] text-muted">{r.detail}</td>
-                <td className="font-mono text-xs text-muted">{r.ip}</td>
+                <td className="[overflow-wrap:anywhere] text-paper">{r.detail}</td>
+                <td className="font-mono text-xs text-paper">{r.ip}</td>
               </tr>
             ))}
           </tbody>

@@ -94,7 +94,7 @@ for (const [size, viewport] of sizes) {
     inside.push(["app-session", `/sessions/${encodeURIComponent(sessions.at(-1))}`, 2200], ["app-session-queued", `/sessions/${encodeURIComponent(sessions[3])}`, 1500]);
     inside.push(["admin-view-session", `/admin/users/1/view/sessions/${encodeURIComponent(sessions.at(-1))}`, 1500]);
   }
-  const liveId = live[0]?.id;
+  const liveId = live[0]?.liveId;
   if (liveId) inside.push(["app-live-session", `/live/${encodeURIComponent(liveId)}`, 2000]);
   for (const [name, path, wait] of inside) await shoot(page, size, name, path, wait);
   await ctx.close();

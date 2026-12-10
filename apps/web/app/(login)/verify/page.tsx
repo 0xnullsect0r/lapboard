@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Wordmark } from "@/components/ui";
 import { getUser } from "@/lib/session";
 import { audit, consumeEmailToken, getUserById, markVerified } from "@/lib/users";
 
@@ -17,21 +16,15 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
   }
   const signedIn = !!(await getUser());
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="px-5 py-5 sm:px-8">
-        <Wordmark />
-      </header>
-      <main className="flex flex-1 items-start justify-center px-5 pb-16 pt-[8vh] sm:items-center sm:pt-0">
-        <div className="w-full max-w-sm text-sm leading-relaxed [&_a]:font-medium [&_a]:text-accent">
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em]">{r ? "Email confirmed" : "This link doesn't work"}</h1>
-          <p className="mt-3 text-muted">
+    <div className="text-[15px] leading-relaxed [&_a]:text-accent-bright [&_a]:underline [&_a]:underline-offset-2">
+      <p className="label">Lapboard account</p>
+      <h1 className="mt-2 font-mono text-[28px] font-bold leading-[1.1] tracking-[-0.01em]">{r ? "Email confirmed" : "This link doesn't work"}</h1>
+          <p className="mt-3 text-paper">
             {r
               ? "You can now pair the Lapboard app, upload recordings and go live."
               : "It may have been used already, or it is more than 48 hours old. Sign in and use Resend on the banner to get a new one."}
           </p>
-          <p className="mt-6">{signedIn ? <a href="/">Go to your board</a> : <a href="/login">Sign in</a>}</p>
-        </div>
-      </main>
+      <p className="mt-8 border-t border-line pt-6">{signedIn ? <a href="/">Go to your board</a> : <a href="/login">Sign in</a>}</p>
     </div>
   );
 }

@@ -25,7 +25,7 @@ import type { MapPoint } from "./EditorMap";
 
 const EditorMap = dynamic(() => import("./EditorMap"), {
   ssr: false,
-  loading: () => <div className="grid h-full place-items-center rounded-lg border border-line bg-panel-2 text-sm text-muted">Loading the map…</div>,
+  loading: () => <div className="grid h-full place-items-center border border-line bg-ink-3 text-sm text-paper">Loading the map…</div>,
 });
 
 /* ---------------------------------------------------------------- state */
@@ -73,7 +73,7 @@ const isEmpty = (s: State) => !s.finish && !s.splits.length && (s.mode === "circ
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-md border border-line-strong bg-bg p-[3px]">
+    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 border border-line-strong bg-ink p-[3px]">
       {options.map((o) => (
         <button
           key={o.v}
@@ -81,8 +81,8 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
           role="radio"
           aria-checked={value === o.v}
           onClick={() => onChange(o.v)}
-          className={`min-h-9 rounded-[5px] px-3 text-sm transition-colors ${
-            value === o.v ? "bg-panel-2 font-medium text-fg shadow-[inset_0_0_0_1px_var(--line-strong)]" : "text-muted hover:text-fg"
+          className={`min-h-9 px-3 text-sm transition-colors ${
+            value === o.v ? "bg-ink-3 font-medium text-bone " : "text-paper hover:text-bone"
           }`}
         >
           {o.label}
@@ -106,20 +106,20 @@ function Dial({ heading, onPick }: { heading: number | null; onPick: (deg: numbe
         onPick(Math.round(((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360) % 360);
       }}
     >
-      <circle r="27" fill="var(--bg)" stroke="var(--line-strong)" strokeWidth="1.5" />
+      <circle r="27" fill="var(--ink)" stroke="var(--line-strong)" strokeWidth="1.5" />
       {[0, 90, 180, 270].map((a) => (
-        <line key={a} x1="0" y1="-27" x2="0" y2="-22" stroke="var(--muted)" strokeWidth="1.5" transform={`rotate(${a})`} />
+        <line key={a} x1="0" y1="-27" x2="0" y2="-22" stroke="var(--paper)" strokeWidth="1.5" transform={`rotate(${a})`} />
       ))}
-      <text y="-13" textAnchor="middle" fontSize="8" fill="var(--muted)" fontWeight="700">
+      <text y="-13" textAnchor="middle" fontSize="8" fill="var(--paper)" fontWeight="700">
         N
       </text>
       {heading != null ? (
         <g transform={`rotate(${heading})`}>
-          <line x1="0" y1="10" x2="0" y2="-20" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" />
-          <path d="M-5 -15 L0 -24 L5 -15 Z" fill="var(--accent)" />
+          <line x1="0" y1="10" x2="0" y2="-20" stroke="var(--bone)" strokeWidth="3" strokeLinecap="round" />
+          <path d="M-5 -15 L0 -24 L5 -15 Z" fill="var(--bone)" />
         </g>
       ) : (
-        <circle r="3" fill="var(--dim)" />
+        <circle r="3" fill="var(--label)" />
       )}
     </svg>
   );
@@ -170,13 +170,13 @@ function NumField({
             setErr(null);
             onCommit(v);
           }}
-          className={`${inputCls} font-mono ${err ? "border-crit focus:border-crit" : ""}`}
+          className={`${inputCls} font-mono ${err ? "border-danger focus:border-danger" : ""}`}
           step={step}
         />
-        {suffix && <span className="text-[13px] text-muted">{suffix}</span>}
+        {suffix && <span className="text-[13px] text-paper">{suffix}</span>}
       </div>
       {err && (
-        <span id={`${id}-err`} className="text-xs text-crit">
+        <span id={`${id}-err`} className="text-xs text-danger">
           {err}
         </span>
       )}
@@ -491,7 +491,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
               </button>
             </div>
             {searchErr && (
-              <span id="goto-err" className="text-xs text-crit">
+              <span id="goto-err" className="text-xs text-danger">
                 {searchErr}
               </span>
             )}
@@ -503,12 +503,12 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
             </button>
           </span>
         </div>
-        <p aria-live="polite" className={`flex min-h-9 items-center gap-2.5 rounded-md border px-3 text-[13px] ${place ? "border-accent bg-accent-soft text-fg" : "border-line bg-panel text-muted"}`}>
-          <span aria-hidden className={`size-2 shrink-0 rounded-full ${place ? "tick-live bg-accent" : "bg-dim"}`} />
+        <p aria-live="polite" className={`flex min-h-9 items-center gap-2.5 border px-3 text-[13px] ${place ? "border-accent-bright bg-ink-3 text-bone" : "border-line bg-ink-2 text-paper"}`}>
+          <span aria-hidden className={`size-2 shrink-0 ${place ? "tick-live bg-accent" : "bg-label"}`} />
           {place ? (
             <span>
               {placeHint[place]}
-              <span className="text-muted"> · Esc to stop</span>
+              <span className="text-paper"> · Esc to stop</span>
             </span>
           ) : selName ? (
             <span>{selName} selected. Drag it, or choose Move selected.</span>
@@ -534,9 +534,9 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
             }}
           />
         </div>
-        <p className="text-xs leading-relaxed text-muted">
+        <p className="text-xs leading-relaxed text-paper">
           {route ? "Blue: the track's planned route. " : ""}
-          {lines.length ? `Cyan lines: your last ${lines.length} ${lines.length === 1 ? "drive" : "drives"} here, newest brightest. ` : isNew ? "Your driving shows here once the track has sessions. " : ""}
+          {lines.length ? `Blue lines: your last ${lines.length} ${lines.length === 1 ? "drive" : "drives"} here, newest brightest. ` : isNew ? "Your driving shows here once the track has sessions. " : ""}
           Drag a point to move it, or select it and use the inputs. Arrow keys pan the map, + and − zoom.
         </p>
       </div>
@@ -556,16 +556,16 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
               onBlur={() => name.trim() && setNameErr(null)}
               aria-invalid={!!nameErr}
               aria-describedby={nameErr ? "track-name-err" : undefined}
-              className={`${inputCls} ${nameErr ? "border-crit" : ""}`}
+              className={`${inputCls} ${nameErr ? "border-danger" : ""}`}
             />
             {nameErr && (
-              <span id="track-name-err" className="text-xs text-crit">
+              <span id="track-name-err" className="text-xs text-danger">
                 {nameErr}
               </span>
             )}
           </div>
           <details className="group" open={!!notes && isNew}>
-            <summary className="min-h-6 cursor-pointer select-none text-[13px] font-medium text-muted hover:text-fg">Notes</summary>
+            <summary className="min-h-6 cursor-pointer select-none text-[13px] font-medium text-paper hover:text-bone">Notes</summary>
             <label htmlFor="track-notes" className="sr-only">
               Notes
             </label>
@@ -627,15 +627,15 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
 
         <section className="panel overflow-hidden" aria-labelledby="pts-title">
           <div className="flex items-baseline justify-between border-b border-line px-4 py-3">
-            <h2 id="pts-title" className="text-[15px] font-semibold">
+            <h2 id="pts-title" className="h3">
               Timing points
             </h2>
-            <span className="text-xs text-muted tnum">
+            <span className="text-xs text-paper tnum">
               Sectors: {isEmpty(st) ? "—" : sectors}
             </span>
           </div>
           {list.length === 0 ? (
-            <p className="px-4 py-5 text-sm leading-relaxed text-muted">
+            <p className="px-4 py-5 text-sm leading-relaxed text-paper">
               {st.mode === "segment" ? "Place the start, then the finish." : "Place the start/finish line first, then add splits in driving order."}
               {!isNew && " With no points, sessions keep TrackAddict's timing."}
             </p>
@@ -667,7 +667,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
           {warnings.length > 0 && (
             <ul className="grid gap-2 border-t border-line px-4 py-3 text-[13px]" aria-live="polite">
               {warnings.map((w) => (
-                <li key={w.text} className={`flex gap-2 ${w.level === "error" ? "text-crit" : "text-slow"}`}>
+                <li key={w.text} className={`flex gap-2 ${w.level === "error" ? "text-danger" : "text-bone"}`}>
                   <span className="mt-px">
                     <Icon name="alert" size={15} />
                   </span>
@@ -682,28 +682,28 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
         </section>
 
         <section className="panel p-4" aria-labelledby="pv-title">
-          <h2 id="pv-title" className="text-[15px] font-semibold">
+          <h2 id="pv-title" className="h3">
             Preview
           </h2>
-          <p className="text-xs text-muted">Approximate, from your newest drive. Saving re-times exactly.</p>
+          <p className="text-xs text-paper">Approximate, from your newest drive. Saving re-times exactly.</p>
           <div className="mt-3 text-sm" aria-live="polite">
             {!newest ? (
-              <span className="text-muted">{isNew ? "The preview needs a session on this track." : "No driving on this track to preview with yet."}</span>
+              <span className="text-paper">{isNew ? "The preview needs a session on this track." : "No driving on this track to preview with yet."}</span>
             ) : !preview ? (
-              <span className="text-muted">Place the {st.mode === "segment" ? "start and finish" : "start/finish"} to see laps from your newest drive.</span>
+              <span className="text-paper">Place the {st.mode === "segment" ? "start and finish" : "start/finish"} to see laps from your newest drive.</span>
             ) : preview.laps.length === 0 ? (
-              <span className="text-slow">No {st.mode === "segment" ? "runs" : "laps"} in your newest drive with these points. Check the positions and directions.</span>
+              <span className="text-danger">No {st.mode === "segment" ? "runs" : "laps"} in your newest drive with these points. Check the positions and directions.</span>
             ) : (
               <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 {preview.laps.map((l) => (
                   <span key={l.num} className="whitespace-nowrap">
-                    <span className="mr-1.5 text-xs text-muted">
+                    <span className="mr-1.5 text-xs text-paper">
                       {st.mode === "segment" ? "Run" : "Lap"} {l.num}
                     </span>
                     <span className="timing text-xl">{fmtLap(l.time, 1)}</span>
                   </span>
                 ))}
-                <span className={`text-xs ${preview.completeMin === preview.sectors ? "text-ok" : "text-slow"}`}>
+                <span className={`text-xs ${preview.completeMin === preview.sectors ? "text-ok" : "text-danger"}`}>
                   {preview.completeMin}/{preview.sectors} sectors
                 </span>
               </span>
@@ -713,7 +713,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
 
         <div className="grid gap-2">
           {saveErr && (
-            <p role="alert" className="text-xs text-crit">
+            <p role="alert" className="text-xs text-danger">
               {saveErr}
             </p>
           )}
@@ -742,13 +742,13 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
                 dirtyRef.current = false;
                 window.location.href = backHref;
               }}
-              className="inline-flex min-h-9 items-center px-2 text-sm text-muted hover:text-fg"
+              className="inline-flex min-h-9 items-center px-2 text-sm text-paper hover:text-bone"
             >
               Cancel
             </button>
             {dirty && (
-              <span className="flex items-center gap-1.5 text-xs text-slow">
-                <span aria-hidden className="size-1.5 rounded-full bg-slow" />
+              <span className="flex items-center gap-1.5 text-xs text-bone">
+                <span aria-hidden className="size-1.5 border border-bone" />
                 Unsaved changes
               </span>
             )}
@@ -756,7 +756,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
         </div>
       </div>
 
-      <dialog ref={dialog} className="lb-dialog m-auto w-[min(30rem,calc(100vw-2rem))] rounded-lg border border-line-strong bg-panel p-0 text-fg shadow-[0_20px_60px_-20px_rgba(0,0,0,0.6)]" aria-labelledby="rt-title">
+      <dialog ref={dialog} className="lb-dialog m-auto w-[min(30rem,calc(100vw-2rem))] border border-line-strong bg-ink-2 p-0 text-bone " aria-labelledby="rt-title">
         <form
           method="dialog"
           className="grid gap-4 p-5 sm:p-6"
@@ -769,7 +769,7 @@ export function TrackEditor({ track, sessions, withVideo, videoMinutes, canSugge
           <h2 id="rt-title" className="text-lg font-semibold">
             Re-time {sessions} {sessions === 1 ? "session" : "sessions"}?
           </h2>
-          <p className="text-sm text-muted">Lap times and sector colours update. Sessions timed with older points keep their own laps until this finishes.</p>
+          <p className="text-sm text-paper">Lap times and sector colours update. Sessions timed with older points keep their own laps until this finishes.</p>
           {withVideo > 0 && (
             <label className="flex items-start gap-3 text-sm">
               <input type="checkbox" checked={render} onChange={(e) => setRender(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
@@ -823,15 +823,15 @@ function PointRow({
   const id = `pt-${key}`;
   const dir = p.heading == null ? "any direction" : `heading ${Math.round(p.heading)}°${p.src === "auto" ? " (from your driving)" : ""}`;
   return (
-    <li className={selected ? "bg-panel-2/60" : ""}>
-      <div className={`flex items-center gap-3 border-l-2 py-2.5 pl-3.5 pr-4 ${selected ? "border-accent" : "border-transparent"}`}>
+    <li className={selected ? "bg-ink-3/60" : ""}>
+      <div className={`flex items-center gap-3 border-l-2 py-2.5 pl-3.5 pr-4 ${selected ? "border-accent-bright" : "border-transparent"}`}>
         <Badge kind={item.kind} label={item.short} />
         <button type="button" onClick={onSelect} aria-expanded={selected} aria-controls={`${id}-body`} className="min-w-0 flex-1 text-left">
           <span className="block text-sm font-semibold">{name}</span>
-          <span className="block truncate font-mono text-xs text-muted">
+          <span className="block truncate font-mono text-xs text-paper">
             {p.lat.toFixed(6)}, {p.lon.toFixed(6)}
           </span>
-          <span className="block text-xs text-muted">
+          <span className="block text-xs text-paper">
             r {Math.round(p.radius)} m · {dir}
           </span>
         </button>
@@ -849,7 +849,7 @@ function PointRow({
         </div>
       </div>
       {selected && (
-        <div id={`${id}-body`} className="grid gap-4 border-l-2 border-accent pb-5 pl-3.5 pr-4 pt-1">
+        <div id={`${id}-body`} className="grid gap-4 border-l-2 border-accent-bright pb-5 pl-3.5 pr-4 pt-1">
           <div className="grid grid-cols-2 gap-3">
             <NumField id={`${id}-lat`} label="Latitude" value={+p.lat.toFixed(7)} min={-90} max={90} step={0.000001} onCommit={(v) => onChange((q) => ({ ...q, lat: v, heading: q.src === "auto" ? autoHeading(lines, v, q.lon) : q.heading }))} />
             <NumField id={`${id}-lon`} label="Longitude" value={+p.lon.toFixed(7)} min={-180} max={180} step={0.000001} onCommit={(v) => onChange((q) => ({ ...q, lon: v, heading: q.src === "auto" ? autoHeading(lines, q.lat, v) : q.heading }))} />
@@ -881,7 +881,7 @@ function PointRow({
                 }}
                 className={`${inputNarrow} w-20 font-mono`}
               />
-              <span className="text-[13px] text-muted">m</span>
+              <span className="text-[13px] text-paper">m</span>
             </div>
           </div>
           <fieldset className="grid gap-2">
@@ -919,7 +919,7 @@ function PointRow({
                     />
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-paper">
                   <button
                     type="button"
                     disabled={auto == null}
@@ -948,14 +948,14 @@ function PointRow({
 function Badge({ kind, label }: { kind: MapPoint["kind"]; label: string }) {
   if (kind === "finish")
     return (
-      <span aria-hidden className="grid size-7 shrink-0 grid-cols-2 grid-rows-2 overflow-hidden rounded-[4px] border border-line-strong">
-        <span className="bg-fg" />
-        <span className="bg-bg" />
-        <span className="bg-bg" />
-        <span className="bg-fg" />
+      <span aria-hidden className="grid size-7 shrink-0 grid-cols-2 grid-rows-2 overflow-hidden border border-line-strong">
+        <span className="bg-bone" />
+        <span className="bg-ink" />
+        <span className="bg-ink" />
+        <span className="bg-bone" />
       </span>
     );
-  const cls = kind === "split" ? "rounded-full border-2 border-accent bg-panel text-fg" : kind === "start" ? "rounded-[4px] bg-ok text-[#04160b]" : "rounded-[4px] bg-fg text-bg";
+  const cls = kind === "split" ? "border-2 border-accent-bright bg-ink-2 text-bone" : kind === "start" ? "bg-ok text-ink" : "bg-bone text-ink";
   return (
     <span aria-hidden className={`timing grid size-7 shrink-0 place-items-center text-sm ${cls}`}>
       {label}
@@ -965,7 +965,7 @@ function Badge({ kind, label }: { kind: MapPoint["kind"]; label: string }) {
 
 function IconBtn({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className="grid size-9 place-items-center rounded-md border border-line-strong text-muted transition-colors hover:border-dim hover:bg-panel-2 hover:text-fg disabled:cursor-not-allowed disabled:opacity-35">
+    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className="grid size-9 place-items-center border border-line-strong text-paper transition-colors hover:border-label hover:bg-ink-3 hover:text-bone disabled:cursor-not-allowed disabled:opacity-35">
       <svg width="18" height="18" viewBox="0 0 20 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         {children}
       </svg>

@@ -1,4 +1,8 @@
+import { existsSync, readdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { ImageResponse } from "next/og";
+import { FONT, siteAccent, token } from "@/lib/brand-colors";
 import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/db";
 import { getSessionRow, sessionLaps, sessionTrace } from "@/lib/data";
@@ -12,6 +16,36 @@ export const runtime = "nodejs";
 
 const W = 1200;
 const H = 630;
+
+/**
+ * IBM Plex Mono for the image (the only face loaded, so every line is set in it). From the
+ * @fontsource package: node_modules/@fontsource/… in development, the pnpm store path inside the
+ * standalone build (next.config.ts traces both files). Without them the image still renders, in
+ * the renderer's own face.
+ */
+function fontDir(): string | null {
+  const root = path.join(process.cwd(), "node_modules");
+  const direct = path.join(root, "@fontsource/ibm-plex-mono/files");
+  if (existsSync(direct)) return direct;
+  const store = path.join(root, ".pnpm");
+  const pkg = existsSync(store) ? readdirSync(store).find((d) => d.startsWith("@fontsource+ibm-plex-mono@")) : undefined;
+  const nested = pkg ? path.join(store, pkg, "node_modules/@fontsource/ibm-plex-mono/files") : null;
+  return nested && existsSync(nested) ? nested : null;
+}
+const FONTS = (async () => {
+  const dir = fontDir();
+  if (!dir) return undefined;
+  const file = (w: number) => readFile(path.join(dir, `ibm-plex-mono-latin-${w}-normal.woff`));
+  try {
+    const [semi, bold] = await Promise.all([file(600), file(700)]);
+    return [
+      { name: FONT.mono, data: semi, weight: 600 as const, style: "normal" as const },
+      { name: FONT.mono, data: bold, weight: 700 as const, style: "normal" as const },
+    ];
+  } catch {
+    return undefined;
+  }
+})();
 
 /** The lap's (or the session's best lap's) line as an SVG path in a box, or null. */
 function linePath(lat: number[], lon: number[], w: number, h: number): string | null {
@@ -51,34 +85,35 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   }
   const meta = [row.track ?? "Unassigned", fmtDate(row.started_at ?? row.created_at, s.timezone), sh.options.showCar ? row.car : null].filter(Boolean).join("  ·  ");
 
+  const accent = siteAccent();
   return new ImageResponse(
     (
-      <div style={{ width: W, height: H, display: "flex", background: "#0c0e11", color: "#e8ebef", padding: 64, fontFamily: "sans-serif" }}>
+      <div style={{ width: W, height: H, display: "flex", background: token("ink"), color: token("bone"), padding: 64, border: `2px solid ${token("edge")}` }}>
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
             <svg width="44" height="44" viewBox="0 0 32 32">
-              <rect width="32" height="32" rx="7" fill="#080b0f" />
-              <path d="M9 6h6l-4.5 20H4.5z" fill="#21d4ed" />
-              <path d="M18 6h6l-4.5 20h-6z" fill="#e6eef5" />
-              <path d="M27 17h2.5l-2 9H25z" fill="#b56cff" />
+              <rect width="31" height="31" x="0.5" y="0.5" fill={token("ink")} stroke={token("edge")} />
+              <path d="M9 6h6l-4.5 20H4.5z" fill={accent.bright} />
+              <path d="M18 6h6l-4.5 20h-6z" fill={token("bone")} />
+              <path d="M27 17h2.5l-2 9H25z" fill={token("bone")} />
             </svg>
-            <span style={{ fontSize: 28, letterSpacing: 6, fontWeight: 700 }}>LAPBOARD</span>
+            <span style={{ fontSize: 28, letterSpacing: 3, fontWeight: 700 }}>LAPBOARD</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <span style={{ fontSize: 34, color: "#9aa3ae" }}>{sub}</span>
-            <span style={{ fontSize: 148, fontWeight: 700, lineHeight: 1, color: isBest ? "#b57bff" : "#e8ebef", letterSpacing: -2 }}>{big}</span>
-            <span style={{ fontSize: 30, color: "#9aa3ae", marginTop: 18 }}>{meta}</span>
+            <span style={{ fontSize: 30, color: token("paper"), textTransform: "uppercase", letterSpacing: 2 }}>{isBest && sh.kind === "lap" ? `${sub} · best` : sub}</span>
+            <span style={{ fontSize: 132, fontWeight: 700, lineHeight: 1, color: token("bone"), letterSpacing: -4 }}>{big}</span>
+            <span style={{ fontSize: 26, color: token("paper"), marginTop: 18 }}>{meta}</span>
           </div>
         </div>
         {path && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 480 }}>
             <svg width="460" height="460" viewBox="0 0 460 460">
-              <path d={path} fill="none" stroke="#2cc9de" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" />
+              <path d={path} fill="none" stroke={accent.bright} strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" />
             </svg>
           </div>
         )}
       </div>
     ),
-    { width: W, height: H, headers: { "x-robots-tag": "noindex", "cache-control": "private, no-store" } },
+    { width: W, height: H, fonts: await FONTS, headers: { "x-robots-tag": "noindex", "cache-control": "private, no-store" } },
   );
 }

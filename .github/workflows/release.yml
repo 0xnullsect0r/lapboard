@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: scripts/sync-brand.sh --check && node apps/web/vendor/brand/scripts/check-style.mjs apps/web
       - uses: pnpm/action-setup@v4
         with: { version: 12 }
       - uses: actions/setup-node@v4

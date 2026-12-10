@@ -235,27 +235,27 @@ export function LivePlayer({ liveId, share, active, ended, url: override }: { li
   else if (stalled) overlay = "Video paused (signal)";
 
   return (
-    <figure className="relative overflow-hidden rounded-lg border border-line bg-black" aria-label="Live video">
+    <figure className="relative overflow-hidden border border-line bg-ink" aria-label="Live video">
       <div className="relative aspect-video w-full">
         {/* eslint-disable-next-line jsx-a11y/media-has-caption -- a live camera feed has no captions */}
         <video ref={video} className={`absolute inset-0 h-full w-full object-contain ${st.audioOnly ? "invisible" : ""}`} muted playsInline autoPlay disableRemotePlayback />
         {st.audioOnly && !overlay && (
-          <div className="absolute inset-0 grid place-items-center text-sm text-muted">
+          <div className="absolute inset-0 grid place-items-center text-sm text-paper">
             <span className="inline-flex items-center gap-2">
               <Icon name="volume-on" size={18} /> Live audio only
             </span>
           </div>
         )}
         {overlay && (
-          <div className="absolute inset-0 grid place-items-center bg-black/55 px-6 text-center text-sm text-muted">
-            <span className={stalled && !st.error ? "text-slow" : ""}>{overlay}</span>
+          <div className="absolute inset-0 grid place-items-center bg-[var(--scrim)] px-6 text-center text-sm text-paper">
+            <span className={stalled && !st.error ? "text-bone" : ""}>{overlay}</span>
           </div>
         )}
       </div>
       <figcaption className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2.5">
         {label ? (
-          <span className={`inline-flex items-center gap-1.5 rounded bg-black/65 px-2 py-1 text-[12px] font-medium tnum ${stalled ? "text-slow" : "text-fg"}`}>
-            <span aria-hidden className={`size-1.5 rounded-full ${stalled ? "bg-slow" : "bg-crit tick-live"}`} />
+          <span className={`inline-flex items-center gap-1.5 bg-[var(--scrim)] px-2 py-1 text-[12px] font-medium tnum text-bone`}>
+            <span aria-hidden className={`size-1.5 ${stalled ? "border border-bone" : "bg-danger tick-live"}`} />
             {label}
           </span>
         ) : (
@@ -265,7 +265,7 @@ export function LivePlayer({ liveId, share, active, ended, url: override }: { li
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 rounded bg-black/65 px-2.5 text-[13px] font-medium text-fg hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-accent"
+            className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 bg-[var(--scrim)] px-2.5 text-[13px] font-medium text-bone hover:bg-ink focus-visible:outline-2 focus-visible:outline-accent-bright"
             aria-pressed={!muted}
           >
             <Icon name={muted ? "volume-off" : "volume-on"} size={16} />

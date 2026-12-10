@@ -15,7 +15,7 @@ export default async function ViewAsSessions({ params, searchParams }: { params:
       <PageHead eyebrow={target.email} title="Sessions" meta={`${total} ${total === 1 ? "session" : "sessions"}`} />
       <ViewSessionTable rows={rows} base={base} tz={getSettings(target.id).timezone} />
       {total > rows.length && (
-        <a href={`${base}?n=${limit + 100}`} className="mt-5 inline-block text-sm text-accent hover:underline">
+        <a href={`${base}?n=${limit + 100}`} className="mt-5 inline-block text-sm text-accent-bright hover:underline">
           Show more
         </a>
       )}

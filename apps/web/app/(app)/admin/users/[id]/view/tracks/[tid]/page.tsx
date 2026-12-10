@@ -27,17 +27,17 @@ export default async function ViewAsTrack({ params }: { params: Promise<{ id: st
           <ol className="grid gap-1 text-[13px]">
             {best.map((b, i) => (
               <li key={`${b.session_id}-${b.num}`} className="flex gap-4">
-                <span className="w-6 text-muted">{i + 1}</span>
+                <span className="w-6 text-paper">{i + 1}</span>
                 <span className="timing w-24">{fmtLap(b.time_s)}</span>
                 <a href={`${base}/sessions/${encodeURIComponent(b.session_id)}`} className="hover:underline">
                   {fmtDate(b.started_at, tz)} · lap {b.num}
                 </a>
-                <span className="text-muted">{b.car ?? ""}</span>
+                <span className="text-paper">{b.car ?? ""}</span>
               </li>
             ))}
           </ol>
         ) : (
-          <p className="text-sm text-muted">No timed laps.</p>
+          <p className="text-sm text-paper">No timed laps.</p>
         )}
       </Panel>
       <Panel title="Sessions" className="mt-10">

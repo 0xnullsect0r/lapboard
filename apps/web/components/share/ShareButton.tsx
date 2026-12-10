@@ -24,7 +24,7 @@ function Check({ label, hint, checked, onChange }: { label: string; hint?: strin
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
       <span className="grid gap-0.5">
         <span className="text-sm">{label}</span>
-        {hint && <span className="text-xs leading-snug text-muted">{hint}</span>}
+        {hint && <span className="text-xs leading-snug text-paper">{hint}</span>}
       </span>
     </label>
   );
@@ -92,7 +92,7 @@ export function ShareSheet({ kind, target, title, onClose }: { kind: ShareKind; 
       aria-labelledby={hid}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current?.close()}
-      className="m-auto w-[min(30rem,calc(100vw-1.5rem))] rounded-lg border border-line-strong bg-panel p-0 text-fg shadow-[0_24px_60px_-20px_rgba(0,0,0,0.7)] backdrop:bg-black/60"
+      className="m-auto w-[min(30rem,calc(100vw-1.5rem))] border border-line-strong bg-ink-2 p-0 text-bone backdrop:bg-[var(--scrim)]"
     >
       <div className="grid gap-5 p-5">
         <header className="flex items-start justify-between gap-4">
@@ -102,14 +102,14 @@ export function ShareSheet({ kind, target, title, onClose }: { kind: ShareKind; 
               {title}
             </h2>
           </div>
-          <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="-mr-2 -mt-1 grid size-9 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg">
+          <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="-mr-2 -mt-1 grid size-9 place-items-center text-paper hover:bg-ink-3 hover:text-bone">
             <Icon name="x" size={18} />
           </button>
         </header>
 
         {!made ? (
           <>
-            <p className="text-[13px] leading-relaxed text-muted">
+            <p className="text-[13px] leading-relaxed text-paper">
               Anyone with the link sees {KIND_SCOPE[kind]}. Read-only, no account needed, nothing else of yours.
             </p>
             <fieldset className="grid gap-0.5">
@@ -135,7 +135,7 @@ export function ShareSheet({ kind, target, title, onClose }: { kind: ShareKind; 
               </select>
             </label>
             {err && (
-              <p role="alert" className="text-sm text-crit">
+              <p role="alert" className="text-sm text-danger">
                 Couldn&apos;t make the link: {err}
               </p>
             )}
@@ -168,10 +168,10 @@ export function ShareSheet({ kind, target, title, onClose }: { kind: ShareKind; 
             </div>
             <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element -- a generated SVG data URL */}
-              <img src={made.qr} alt="QR code of the link" width={136} height={136} className="rounded-md bg-white p-1.5" />
-              <p className="text-xs leading-relaxed text-muted">
+              <img src={made.qr} alt="QR code of the link" width={136} height={136} className="bg-[var(--qr-paper)] p-1.5" />
+              <p className="text-xs leading-relaxed text-paper">
                 Scan to open on a phone. This is the only time the link is shown: copy it now. Revoke it or change what it shows under{" "}
-                <a href="/shares" className="font-medium text-accent hover:underline">
+                <a href="/shares" className="font-medium text-accent-bright hover:underline">
                   Shared links
                 </a>
                 .
@@ -195,7 +195,7 @@ export function ShareButton({ kind, target, title, compact = false, label = "Sha
           onClick={() => setOpen(true)}
           aria-label={`Share ${title}`}
           title="Share this lap"
-          className="inline-grid size-8 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg"
+          className="inline-grid size-8 place-items-center text-paper hover:bg-ink-3 hover:text-bone"
         >
           <Icon name="share" size={15} />
         </button>

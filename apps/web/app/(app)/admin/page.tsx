@@ -43,19 +43,19 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
             {rows.map((u) => (
               <tr key={u.id}>
                 <td className="[overflow-wrap:anywhere]">
-                  <a href={`/admin/users/${u.id}`} className="font-medium text-fg hover:underline">
+                  <a href={`/admin/users/${u.id}`} className="font-medium text-bone hover:underline">
                     {u.email}
                   </a>
-                  {u.name && <span className="text-muted"> · {u.name}</span>}
-                  {u.role === "admin" && <span className="ml-2 rounded-sm bg-panel-2 px-1.5 py-0.5 text-xs text-muted">admin</span>}
-                  {u.disabled && <span className="ml-2 rounded-sm bg-panel-2 px-1.5 py-0.5 text-xs text-crit">disabled</span>}
+                  {u.name && <span className="text-paper"> · {u.name}</span>}
+                  {u.role === "admin" && <span className="ml-2 bg-ink-3 px-1.5 py-0.5 text-xs text-paper">admin</span>}
+                  {u.disabled && <span className="ml-2 bg-ink-3 px-1.5 py-0.5 text-xs text-danger">disabled</span>}
                 </td>
-                <td>{u.verified ? "Yes" : <span className="text-crit">No</span>}</td>
+                <td>{u.verified ? "Yes" : <span className="text-danger">No</span>}</td>
                 <td>{u.twoFactor ? [u.totp && "TOTP", u.passkeys && `${u.passkeys} passkey${u.passkeys > 1 ? "s" : ""}`].filter(Boolean).join(", ") : "Off"}</td>
                 <td className="whitespace-nowrap">{fmtDate(u.created_at, tz)}</td>
                 <td className="whitespace-nowrap">{u.last_seen ? fmtDate(u.last_seen, tz) : "—"}</td>
                 <td className="num">{u.sessions}</td>
-                <td className={`num whitespace-nowrap ${u.used >= u.quota * 0.9 ? "text-crit" : ""}`}>
+                <td className={`num whitespace-nowrap ${u.used >= u.quota * 0.9 ? "text-danger" : ""}`}>
                   {fmtBytes(u.used)} / {fmtBytes(u.quota)}
                 </td>
               </tr>

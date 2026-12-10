@@ -112,23 +112,23 @@ export function TrackBoard({ uid, trackId, isDefault }: { uid: number; trackId: 
         <div className="grid min-w-0 content-start gap-10">
           <Panel title="Fastest laps" right={<SectorLegend />}>
             {board.length ? (
-              <ol className="border-t border-line-strong">
+              <ol>
                 {board.map((l, i) => (
                   <li
                     key={`${l.session_id}:${l.num}`}
                     className="grid grid-cols-[1.25rem_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-line py-3 sm:grid-cols-[1.25rem_7.5rem_4.75rem_minmax(0,1fr)]"
                   >
-                    <span className={`timing text-right text-[15px] ${i === 0 ? "text-pb" : "text-muted"}`}>{i + 1}</span>
+                    <span className={`timing text-right text-[15px] ${i === 0 ? "text-bone" : "text-paper"}`}>{i + 1}</span>
                     <div className="min-w-0">
-                      <a href={`/sessions/${encodeURIComponent(l.session_id)}#lap-${l.num}`} className={`timing block text-[19px] leading-none hover:underline ${i === 0 ? "text-pb" : "text-fg"}`}>
+                      <a href={`/sessions/${encodeURIComponent(l.session_id)}#lap-${l.num}`} className={`timing block text-[19px] leading-none hover:underline ${i === 0 ? "font-bold text-bone" : "text-bone"}`}>
                         {fmtLap(l.time_s)}
                       </a>
-                      <span className="mt-1 block truncate text-xs text-muted">
+                      <span className="mt-1 block truncate text-xs text-paper">
                         {fmtDate(l.started_at, s.timezone, { month: "short", day: "numeric" })} · lap {l.num}
                         {l.car ? ` · ${l.car}` : ""}
                       </span>
                     </div>
-                    <span className="timing text-right text-sm text-muted sm:text-left">{best && i > 0 ? `+${fmtLap(l.time_s - best.time_s)}` : ""}</span>
+                    <span className="timing text-right text-sm text-paper sm:text-left">{best && i > 0 ? `+${fmtLap(l.time_s - best.time_s)}` : ""}</span>
                     <div className="col-span-3 sm:col-span-1">
                       <SectorStrip sectors={strip(l.session_id, l.layout_id, l.num)} total={l.time_s} />
                     </div>
@@ -147,7 +147,7 @@ export function TrackBoard({ uid, trackId, isDefault }: { uid: number; trackId: 
           <Panel
             title="Recent sessions"
             right={
-              <a className="inline-flex min-h-6 items-center gap-1 text-[13px] font-medium text-accent hover:underline" href={`/sessions?track=${trackId}`}>
+              <a className="inline-flex min-h-6 items-center gap-1 text-[13px] font-medium text-accent-bright hover:underline" href={`/sessions?track=${trackId}`}>
                 All sessions <Icon name="arrow-right" size={14} />
               </a>
             }
@@ -185,20 +185,20 @@ export function TrackBoard({ uid, trackId, isDefault }: { uid: number; trackId: 
                     <tr key={x.sector}>
                       <td className="font-semibold">S{x.sector}</td>
                       <td className="num">
-                        <a className="text-pb hover:underline" href={`/sessions/${encodeURIComponent(x.best_session)}`}>
+                        <a className="link" href={`/sessions/${encodeURIComponent(x.best_session)}`}>
                           {fmtLap(x.best)}
                         </a>
                       </td>
                       <td className="num">{fmtLap(x.median)}</td>
-                      <td className="num text-muted">+{fmtLap(x.median - x.best)}</td>
-                      <td className="num text-muted">{x.count}</td>
+                      <td className="num text-paper">+{fmtLap(x.median - x.best)}</td>
+                      <td className="num text-paper">{x.count}</td>
                     </tr>
                   ))}
                 </tbody>
                 {theoretical != null && (
                   <tfoot className="timing text-[14px]">
                     <tr>
-                      <td className="!border-0 font-sans text-[13px] text-muted">Sum</td>
+                      <td className="!border-0 font-sans text-[13px] text-paper">Sum</td>
                       <td className="num !border-0 font-semibold">{fmtLap(theoretical)}</td>
                       <td className="num !border-0">{fmtLap(stats.reduce((a, b) => a + b.median, 0))}</td>
                       <td colSpan={2} className="!border-0" />

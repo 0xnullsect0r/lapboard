@@ -1,12 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Fira_Mono, Fira_Sans, Fira_Sans_Condensed } from "next/font/google";
+import { token } from "@/lib/brand-colors";
 import "./globals.css";
 
-// One family, three cuts: Fira Sans for the interface, Fira Sans Condensed for
-// timing numerals (the overlay video uses it too), Fira Mono for ids and coordinates.
-const sans = Fira_Sans({ subsets: ["latin"], variable: "--font-fira-sans", weight: ["400", "500", "600", "700"] });
-const condensed = Fira_Sans_Condensed({ subsets: ["latin"], variable: "--font-fira-condensed", weight: ["500", "600", "700"] });
-const mono = Fira_Mono({ subsets: ["latin"], variable: "--font-fira-mono", weight: ["400", "500"] });
+// IBM Plex Mono + Plex Sans, self-hosted through @fontsource (vendor/brand/fonts.css, imported
+// by globals.css). Dark only; the accent is Lapboard's (data-project="lapboard").
 
 export const metadata: Metadata = {
   title: "Lapboard",
@@ -17,10 +14,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0c0e11" },
-    { media: "(prefers-color-scheme: light)", color: "#f5f6f8" },
-  ],
+  themeColor: token("ink"),
+  colorScheme: "dark",
   viewportFit: "cover",
 };
 
@@ -28,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${condensed.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html lang="en" data-project="lapboard" suppressHydrationWarning>
       <body className="min-h-dvh" suppressHydrationWarning>
         {children}
       </body>

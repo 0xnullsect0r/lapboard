@@ -8,9 +8,10 @@ export function Panel({ title, right, children, className = "", id }: { title?: 
   return (
     <section className={`min-w-0 ${className}`} id={id}>
       {(title || right) && (
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          {title && <h2 className="text-[15px] font-semibold leading-6 text-fg">{title}</h2>}
-          {right && <div className="text-xs text-muted">{right}</div>}
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+          {title && <h2 className="label-rule__text">&mdash; {title} &mdash;</h2>}
+          <div className="label-rule__line min-w-6" aria-hidden />
+          {right && <div className="text-xs text-paper">{right}</div>}
         </div>
       )}
       {children}
@@ -32,13 +33,14 @@ export function Readout({
   tone?: "fg" | "accent" | "pb" | "ok" | "crit" | "slow" | "muted";
   size?: "lg" | "md" | "sm";
 }) {
-  const color = { fg: "text-fg", accent: "text-accent", pb: "text-pb", ok: "text-ok", crit: "text-crit", slow: "text-slow", muted: "text-muted" }[tone];
-  const sz = { lg: "text-[34px] sm:text-[44px] leading-none", md: "text-[26px] sm:text-[30px] leading-none", sm: "text-lg sm:text-xl leading-tight" }[size];
+  // Data colours stay in charts and strips: a personal best reads as words here, not purple.
+  const color = { fg: "text-bone", accent: "text-accent-bright", pb: "text-bone", ok: "text-ok", crit: "text-danger", slow: "text-bone", muted: "text-paper" }[tone];
+  const sz = { lg: "text-[30px] sm:text-[40px] leading-none", md: "text-[24px] sm:text-[28px] leading-none", sm: "text-base sm:text-lg leading-tight" }[size];
   return (
     <div className="min-w-0">
       <dt className="label">{label}</dt>
-      <dd className={`timing mt-1.5 truncate ${sz} ${color}`}>{value}</dd>
-      {sub && <dd className="mt-1 truncate text-xs text-muted">{sub}</dd>}
+      <dd className={`timing mt-2 truncate ${sz} ${color}`}>{value}</dd>
+      {sub && <dd className="mt-1 truncate text-xs text-paper">{sub}</dd>}
     </div>
   );
 }
@@ -46,11 +48,11 @@ export function Readout({
 /** Page title. `eyebrow` is context (a back link or what this page is), `meta` a quiet line under the title. */
 export function PageHead({ eyebrow, title, meta, right }: { eyebrow?: ReactNode; title: ReactNode; meta?: ReactNode; right?: ReactNode }) {
   return (
-    <header className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+    <header className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-1 text-[13px] text-muted [&_a]:hover:text-fg">{eyebrow}</div>}
-        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em] text-balance sm:text-[30px]">{title}</h1>
-        {meta && <div className="mt-1.5 text-[13px] text-muted">{meta}</div>}
+        {eyebrow && <div className="label mb-2 [&_a]:hover:text-bone">{eyebrow}</div>}
+        <h1 className="font-mono text-[28px] font-bold leading-[1.05] tracking-[-0.01em] text-balance sm:text-[36px]">{title}</h1>
+        {meta && <div className="mt-2 text-sm text-paper">{meta}</div>}
       </div>
       {right}
     </header>
@@ -60,10 +62,10 @@ export function PageHead({ eyebrow, title, meta, right }: { eyebrow?: ReactNode;
 /** A settings group: what it is and why on the left, the controls on the right. */
 export function Group({ title, description, children, id }: { title: ReactNode; description?: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <section id={id} className="grid scroll-mt-20 gap-x-12 gap-y-4 border-t border-line py-8 first:border-t-0 first:pt-0 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+    <section id={id} className="grid scroll-mt-28 gap-x-12 gap-y-4 border-t border-line py-8 first:border-t-0 first:pt-0 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
       <div>
-        <h2 className="text-[15px] font-semibold leading-6">{title}</h2>
-        {description && <div className="mt-1 text-[13px] leading-relaxed text-muted [&_a]:font-medium [&_a]:text-accent">{description}</div>}
+        <h2 className="h3">{title}</h2>
+        {description && <div className="mt-2 text-sm leading-relaxed text-paper [&_a]:text-accent-bright [&_a]:underline [&_a]:underline-offset-2">{description}</div>}
       </div>
       <div className="min-w-0 max-w-2xl">{children}</div>
     </section>
@@ -72,13 +74,13 @@ export function Group({ title, description, children, id }: { title: ReactNode; 
 
 /** Nothing here yet: says why, and what to do. */
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-md border border-line bg-panel px-4 py-5 text-sm leading-relaxed text-muted [&_a]:font-medium [&_a]:text-accent">{children}</div>;
+  return <div className="border border-line-strong bg-ink-2 px-4 py-5 text-sm leading-relaxed text-paper [&_a]:text-accent-bright [&_a]:underline [&_a]:underline-offset-2">{children}</div>;
 }
 
 /** Back link used as a page eyebrow. */
 export function Back({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} className="inline-flex min-h-6 items-center gap-1 text-muted hover:text-fg">
+    <a href={href} className="inline-flex min-h-6 items-center gap-1 text-paper hover:text-bone">
       <Icon name="chevron-left" size={14} />
       {children}
     </a>
@@ -103,11 +105,12 @@ export const VIDEO_LABEL: Record<string, string> = {
 
 /** A status word with a small shape, so the state never rests on colour alone. */
 export function Status({ tone, children }: { tone: "ok" | "crit" | "muted" | "accent" | "slow"; children: ReactNode }) {
-  const c = { ok: "text-ok", crit: "text-crit", muted: "text-muted", accent: "text-accent", slow: "text-slow" }[tone];
-  const dot = { ok: "bg-ok", crit: "bg-crit", muted: "bg-dim", accent: "bg-accent", slow: "bg-slow" }[tone];
+  // "slow" is a warning on the chrome: words and a hollow mark, not the data yellow.
+  const c = { ok: "text-ok", crit: "text-danger", muted: "text-paper", accent: "text-accent-bright", slow: "text-bone" }[tone];
+  const dot = { ok: "bg-ok", crit: "bg-danger", muted: "bg-label", accent: "bg-accent-bright", slow: "border border-bone" }[tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${c}`}>
-      <span aria-hidden className={`size-1.5 shrink-0 ${tone === "crit" ? "rotate-45 rounded-[1px]" : "rounded-full"} ${dot}`} />
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[11px] font-medium uppercase tracking-[0.08em] ${c}`}>
+      <span aria-hidden className={`size-1.5 shrink-0 ${tone === "crit" ? "rotate-45" : ""} ${dot}`} />
       {children}
     </span>
   );
@@ -233,24 +236,24 @@ export function Icon({ name, size = 18, className = "" }: { name: keyof typeof P
   );
 }
 
-/** The mark: a 3×3 finish flag with the centre square in the signal colour. */
-/** The mark (same as the favicon and the app icon): three slanted timing bars on a dark tile. */
-export function Logo({ size = 22 }: { size?: number }) {
+/** The mark: three slanted timing bars on a square, in the site's accent and bone. */
+export function Logo({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="7" fill="#080b0f" />
-      <path d="M9 6h6l-4.5 20H4.5z" fill="#21d4ed" />
-      <path d="M18 6h6l-4.5 20h-6z" fill="#e6eef5" />
-      <path d="M27 17h2.5l-2 9H25z" fill="#b56cff" />
+      <rect width="31" height="31" x="0.5" y="0.5" className="fill-ink stroke-edge" />
+      <path d="M9 6h6l-4.5 20H4.5z" className="fill-accent-bright" />
+      <path d="M18 6h6l-4.5 20h-6z" className="fill-bone" />
+      <path d="M27 17h2.5l-2 9H25z" className="fill-bone" />
     </svg>
   );
 }
 
+/** The name, set like every site's: mono, bold, uppercase, tracked. */
 export function Wordmark({ className = "" }: { className?: string }) {
   return (
     <span className={`flex items-center gap-2.5 ${className}`}>
       <Logo />
-      <span className="font-display text-[17px] font-semibold tracking-[0.14em] text-fg">LAPBOARD</span>
+      <span className="font-mono text-[15px] font-bold uppercase tracking-[0.08em] text-bone">Lapboard</span>
     </span>
   );
 }

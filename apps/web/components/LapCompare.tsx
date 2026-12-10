@@ -73,10 +73,10 @@ export function LapCompare({ laps, unit, reference, word = "Lap" }: { laps: LapS
   const nudge = (by: number) => setHover((h) => Math.max(0, Math.min(dMax, (h ?? 0) + by * dMax)));
 
   const pick = (val: string, set: (v: string) => void, label: string, swatch: string) => (
-    <label className="flex items-center gap-2 text-[13px] font-medium text-fg">
-      <i aria-hidden className={`inline-block h-[3px] w-5 rounded-full ${swatch}`} />
+    <label className="flex items-center gap-2 text-[13px] font-medium text-bone">
+      <i aria-hidden className={`inline-block h-[3px] w-5 ${swatch}`} />
       {label}
-      <select value={val} onChange={(e) => set(e.target.value)} className="min-h-9 rounded-md border border-line-strong bg-bg px-2.5 text-sm text-fg hover:border-dim">
+      <select value={val} onChange={(e) => set(e.target.value)} className="min-h-9 border border-line-strong bg-ink px-2.5 text-sm text-bone hover:border-label">
         {options.map((o) => (
           <option key={o.key} value={o.key}>
             {o.label} {o.time != null ? `· ${fmt(o.time)}` : ""}
@@ -89,21 +89,21 @@ export function LapCompare({ laps, unit, reference, word = "Lap" }: { laps: LapS
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        {pick(aKey, setA, "A", "bg-muted")}
-        {pick(bKey, setB, "B", "bg-accent")}
-        <p className="text-sm text-muted sm:ml-auto">
+        {pick(aKey, setA, "A", "bg-label")}
+        {pick(bKey, setB, "B", "bg-bone")}
+        <p className="text-sm text-paper sm:ml-auto">
           Over the lap, B {final <= 0 ? "gains" : "loses"}{" "}
-          <span className={`timing text-base ${final <= 0 ? "text-ok" : "text-crit"}`}>
+          <span className={`timing text-base ${final <= 0 ? "text-ok" : "text-danger"}`}>
             {final <= 0 ? "−" : "+"}
             {fmt(Math.abs(final))} s
           </span>
         </p>
       </div>
-      <div className="min-h-5 text-xs text-muted tnum" aria-hidden>
+      <div className="min-h-5 text-xs text-paper tnum" aria-hidden>
         {hx != null ? (
           <>
-            <span className="text-fg">{(hx / distUnit.k).toFixed(2)} {distUnit.u}</span> · A {Math.round(at(A.d, A.v, hx))} {units} · B {Math.round(at(B.d, B.v, hx))} {units} · Δ{" "}
-            <span className="text-fg">{fmt(at(B.d, B.t, hx) - at(A.d, A.t, hx))} s</span>
+            <span className="text-bone">{(hx / distUnit.k).toFixed(2)} {distUnit.u}</span> · A {Math.round(at(A.d, A.v, hx))} {units} · B {Math.round(at(B.d, B.v, hx))} {units} · Δ{" "}
+            <span className="text-bone">{fmt(at(B.d, B.t, hx) - at(A.d, A.t, hx))} s</span>
           </>
         ) : (
           "Point at the chart, or focus it and use the arrow keys, to read values at a distance."
@@ -115,7 +115,7 @@ export function LapCompare({ laps, unit, reference, word = "Lap" }: { laps: LapS
           height={H}
           viewBox={`0 0 ${W} ${H}`}
           tabIndex={0}
-          className="block max-w-full touch-none select-none rounded-sm"
+          className="block max-w-full touch-none select-none "
           onPointerMove={(e) => {
             const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
             const x = ((e.clientX - r.left) / r.width) * W;
@@ -144,44 +144,44 @@ export function LapCompare({ laps, unit, reference, word = "Lap" }: { laps: LapS
           {vTicks.map((v) => (
             <g key={v}>
               <line x1={pad.l} x2={W - pad.r} y1={Yv(v)} y2={Yv(v)} stroke="var(--line)" />
-              <text x={pad.l - 6} y={Yv(v) + 4} fontSize={11} textAnchor="end" fill="var(--muted)">
+              <text x={pad.l - 6} y={Yv(v) + 4} fontSize={11} textAnchor="end" fill="var(--paper)">
                 {v}
               </text>
             </g>
           ))}
           <line x1={pad.l} x2={W - pad.r} y1={Yv(0)} y2={Yv(0)} stroke="var(--line-strong)" />
-          <text x={pad.l} y={pad.t + 4} fontSize={11} fill="var(--muted)" dx={4}>
+          <text x={pad.l} y={pad.t + 4} fontSize={11} fill="var(--paper)" dx={4}>
             Speed, {units}
           </text>
-          <path d={path(A)} fill="none" stroke="var(--muted)" strokeWidth={1.25} />
-          <path d={path(B)} fill="none" stroke="var(--accent)" strokeWidth={1.6} />
+          <path d={path(A)} fill="none" stroke="var(--label)" strokeWidth={1.4} strokeDasharray="5 3" />
+          <path d={path(B)} fill="none" stroke="var(--bone)" strokeWidth={1.6} />
           {/* delta */}
           <path d={dArea} fill="var(--ok)" fillOpacity={0.16} clipPath="url(#lc-down)" />
-          <path d={dArea} fill="var(--crit)" fillOpacity={0.16} clipPath="url(#lc-up)" />
+          <path d={dArea} fill="var(--danger)" fillOpacity={0.16} clipPath="url(#lc-up)" />
           <line x1={pad.l} x2={W - pad.r} y1={Yd(0)} y2={Yd(0)} stroke="var(--line-strong)" />
-          <path d={dPath} fill="none" stroke="var(--fg)" strokeWidth={1.3} />
-          <text x={pad.l - 6} y={Yd(dAbs) + 4} fontSize={11} textAnchor="end" fill="var(--crit)">
+          <path d={dPath} fill="none" stroke="var(--bone)" strokeWidth={1.3} />
+          <text x={pad.l - 6} y={Yd(dAbs) + 4} fontSize={11} textAnchor="end" fill="var(--danger)">
             +{dAbs.toFixed(1)}
           </text>
-          <text x={pad.l - 6} y={Yd(0) + 4} fontSize={11} textAnchor="end" fill="var(--muted)">
+          <text x={pad.l - 6} y={Yd(0) + 4} fontSize={11} textAnchor="end" fill="var(--paper)">
             0
           </text>
           <text x={pad.l - 6} y={Yd(-dAbs) + 4} fontSize={11} textAnchor="end" fill="var(--ok)">
             −{dAbs.toFixed(1)}
           </text>
-          <text x={pad.l} y={top2 - 8} fontSize={11} fill="var(--muted)" dx={4}>
+          <text x={pad.l} y={top2 - 8} fontSize={11} fill="var(--paper)" dx={4}>
             Delta B − A, s (below the line = B ahead)
           </text>
           {/* distance axis */}
           {dTicks.map((d) => (
             <g key={d}>
               <line x1={X(d * distUnit.k)} x2={X(d * distUnit.k)} y1={top2 + H2} y2={top2 + H2 + 4} stroke="var(--line-strong)" />
-              <text x={X(d * distUnit.k)} y={top2 + H2 + 17} fontSize={11} textAnchor={d === 0 ? "start" : "middle"} fill="var(--muted)">
+              <text x={X(d * distUnit.k)} y={top2 + H2 + 17} fontSize={11} textAnchor={d === 0 ? "start" : "middle"} fill="var(--paper)">
                 {d === 0 ? `0 ${distUnit.u}` : d}
               </text>
             </g>
           ))}
-          {hx != null && <line x1={X(hx)} x2={X(hx)} y1={0} y2={top2 + H2} stroke="var(--fg)" strokeOpacity={0.4} />}
+          {hx != null && <line x1={X(hx)} x2={X(hx)} y1={0} y2={top2 + H2} stroke="var(--bone)" strokeOpacity={0.4} />}
         </svg>
       </div>
     </div>

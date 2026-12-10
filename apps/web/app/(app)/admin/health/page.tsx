@@ -13,12 +13,12 @@ export default async function AdminHealth() {
     <>
       <PageHead eyebrow="Admin" title="Health" meta={`${h.users} accounts`} />
       {h.config.map((p) => (
-        <p key={p} role="alert" className="mb-6 rounded-md border border-crit/60 bg-panel px-4 py-3 text-sm text-crit">
+        <p key={p} role="alert" className="mb-6 border border-danger/60 bg-ink-2 px-4 py-3 text-sm text-danger">
           {p}
         </p>
       ))}
       {h.disk.red && (
-        <p role="alert" className="mb-6 rounded-md border border-crit/60 bg-panel px-4 py-3 text-sm text-crit">
+        <p role="alert" className="mb-6 border border-danger/60 bg-ink-2 px-4 py-3 text-sm text-danger">
           The data disk has {fmtBytes(h.disk.free)} free (under {fmtBytes(DISK_RED)}). Videos are refused once a video would leave under 10 GB; grow the disk.
         </p>
       )}
@@ -74,26 +74,26 @@ export default async function AdminHealth() {
                     <td className="num">{q.queued}</td>
                     <td className="num">{q.running}</td>
                     <td className="num">{q.held}</td>
-                    <td className={`num ${q.failed ? "text-crit" : ""}`}>{q.failed}</td>
+                    <td className={`num ${q.failed ? "text-danger" : ""}`}>{q.failed}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : (
-            <p className="text-sm text-muted">Nothing queued.</p>
+            <p className="text-sm text-paper">Nothing queued.</p>
           )}
         </Panel>
         <Panel title="Sign-ups and active users" right="Last 30 days (UTC days)" className="lg:col-span-2">
           <ol className="grid grid-cols-[repeat(30,minmax(0,1fr))] items-end gap-1" aria-label="Per day">
             {h.days.map((d) => (
-              <li key={d.day} className="grid h-28 content-end gap-0.5" title={`${d.day}: ${d.signups} sign-ups, ${d.active} active`}>
-                <span className="block rounded-t-sm bg-dim" style={{ height: `${(d.active / maxDay) * 100}%` }} />
-                <span className="block rounded-t-sm bg-accent" style={{ height: `${(d.signups / maxDay) * 100}%` }} />
+              <li key={d.day} className="flex h-28 flex-col justify-end gap-0.5" title={`${d.day}: ${d.signups} sign-ups, ${d.active} active`}>
+                <span className="block bg-label" style={{ height: `${(d.active / maxDay) * 100}%` }} />
+                <span className="block bg-bone" style={{ height: `${(d.signups / maxDay) * 100}%` }} />
               </li>
             ))}
           </ol>
-          <p className="mt-2 text-xs text-muted">
-            Amber: sign-ups · grey: active users (signed in, used the site or a phone, or uploaded). Today: {h.days.at(-1)?.signups ?? 0} sign-ups,{" "}
+          <p className="mt-2 text-xs text-paper">
+            Bone: sign-ups · grey: active users (signed in, used the site or a phone, or uploaded). Today: {h.days.at(-1)?.signups ?? 0} sign-ups,{" "}
             {h.days.at(-1)?.active ?? 0} active.
           </p>
         </Panel>
@@ -101,18 +101,18 @@ export default async function AdminHealth() {
           {h.errors.length || h.failedJobs.length ? (
             <ul className="grid gap-2 font-mono text-xs">
               {h.errors.map((e, i) => (
-                <li key={`e${i}`} className="text-crit">
+                <li key={`e${i}`} className="text-danger">
                   {fmtDateTime(e.at, tz)} · {e.method} {e.path} · {e.message}
                 </li>
               ))}
               {h.failedJobs.map((j) => (
-                <li key={`j${j.id}`} className="text-muted">
+                <li key={`j${j.id}`} className="text-paper">
                   {fmtDateTime(j.updated_at, tz)} · job #{j.id} {j.kind} {j.session_id} failed · {j.error.slice(-200)}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted">No errors.</p>
+            <p className="text-sm text-paper">No errors.</p>
           )}
         </Panel>
       </div>

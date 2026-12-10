@@ -49,7 +49,7 @@ export function LoginForm() {
           {pkBusy ? "Waiting for the passkey…" : label}
         </button>
         {pkErr && (
-          <p role="alert" className="flex items-start gap-2 text-sm text-crit">
+          <p role="alert" className="flex items-start gap-2 text-sm text-danger">
             <Icon name="alert" size={17} className="mt-px" />
             {pkErr}
           </p>
@@ -104,7 +104,7 @@ export function LoginForm() {
         <div className="grid gap-5">
           {canPasskey && (
             <div className="grid gap-3">
-              <div className="flex items-center gap-3 text-xs text-dim">
+              <div className="flex items-center gap-3 text-xs text-label">
                 <span className="h-px flex-1 bg-line" />
                 or
                 <span className="h-px flex-1 bg-line" />

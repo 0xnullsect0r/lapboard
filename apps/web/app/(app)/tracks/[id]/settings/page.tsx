@@ -32,13 +32,13 @@ export default async function TrackSettings({ params }: { params: Promise<{ id: 
           </JsonForm>
         </Group>
         <Group title="Timing" description="Where laps start and end and where the sectors split.">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-line bg-panel px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-4 border border-line bg-ink-2 px-4 py-3">
             <p className="text-sm">
               {t.definition ? (
                 <>
                   Timed by Lapboard: {t.definition.mode === "segment" ? "point to point" : "circuit"}, {t.definition.splits.length + 1}{" "}
                   {t.definition.splits.length ? "sectors" : "sector"}
-                  <span className="text-muted"> · version {t.version}</span>
+                  <span className="text-paper"> · version {t.version}</span>
                 </>
               ) : (
                 "Timed by TrackAddict's points from each recording."
@@ -57,7 +57,7 @@ export default async function TrackSettings({ params }: { params: Promise<{ id: 
                 <button type="button" disabled aria-describedby="del-why" className={btnDanger}>
                   Delete track
                 </button>
-                <span id="del-why" className="text-sm text-muted">
+                <span id="del-why" className="text-sm text-paper">
                   Move or delete its {n} {n === 1 ? "session" : "sessions"} first.
                 </span>
               </>
@@ -66,7 +66,7 @@ export default async function TrackSettings({ params }: { params: Promise<{ id: 
                 <ActionButton url={`/api/tracks/${id}`} method="DELETE" confirm="Click again to delete" className={btnDanger}>
                   Delete track
                 </ActionButton>
-                <span className="text-sm text-muted">It has no sessions. Its timing points go with it.</span>
+                <span className="text-sm text-paper">It has no sessions. Its timing points go with it.</span>
               </>
             )}
           </div>

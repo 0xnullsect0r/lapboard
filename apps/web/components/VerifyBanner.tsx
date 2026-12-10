@@ -9,7 +9,7 @@ export function VerifyBanner({ email }: { email: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <div role="status" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-line-strong bg-panel px-4 py-3 text-sm">
+    <div role="status" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 border border-line-strong bg-ink-2 px-4 py-3 text-sm">
       <p className="min-w-0 flex-1">
         Confirm your email address: we sent a link to <b className="font-medium">{email}</b>. Until then you can look around, but not pair a phone, upload or go
         live.
@@ -27,7 +27,7 @@ export function VerifyBanner({ email }: { email: string }) {
       >
         {busy ? "Sending…" : "Resend"}
       </button>
-      {msg && <span className="w-full text-[13px] text-muted">{msg}</span>}
+      {msg && <span className="w-full text-[13px] text-paper">{msg}</span>}
     </div>
   );
 }

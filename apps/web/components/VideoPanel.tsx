@@ -51,7 +51,7 @@ export function VideoPanel({
   if (st.video_status === "ready") {
     return (
       <div className="grid content-start gap-3">
-        <video src={src} controls preload="metadata" playsInline className="aspect-video w-full rounded-lg bg-black" />
+        <video src={src} controls preload="metadata" playsInline className="aspect-video w-full bg-ink" />
         <div className="flex flex-wrap gap-2">
           <a className={btnGhost} href={`${src}?download`}>
             Download video
@@ -68,7 +68,7 @@ export function VideoPanel({
           )}
         </div>
         {!hasRaw && rawGone && (
-          <p id={`rawgone-${id}`} className="text-xs text-muted">
+          <p id={`rawgone-${id}`} className="text-xs text-paper">
             {rawGone}
           </p>
         )}
@@ -78,29 +78,29 @@ export function VideoPanel({
   const job = st.jobs.find((j) => j.kind === (st.status === "analyzing" ? "analyze" : "render"));
   const pct = job?.status === "running" ? Math.round(job.progress * 100) : 0;
   return (
-    <div className="grid min-h-40 w-full content-center rounded-lg border border-line bg-panel p-5 sm:aspect-video sm:p-10">
+    <div className="grid min-h-40 w-full content-center border border-line bg-ink-2 p-5 sm:aspect-video sm:p-10">
       <div className="grid w-full max-w-md gap-3">
         <div className="flex items-center gap-2.5 text-sm font-semibold">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="text-muted">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="text-paper">
             <rect x="2" y="5" width="15" height="14" rx="2" />
             <path d="m17 10 5-3v10l-5-3" />
           </svg>
           {st.status === "analyzing" ? "Analysing telemetry" : "Overlay video"}
         </div>
-        <p className="text-sm leading-relaxed text-muted">{st.status === "analyzing"
+        <p className="text-sm leading-relaxed text-paper">{st.status === "analyzing"
             ? "Working out laps and sectors…"
             : videoUploading && st.status === "uploading"
               ? "The video is still uploading. The overlay renders after the analysis, once every file is in."
               : MSG[st.video_status] ?? st.video_status}</p>
         {busy && (
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-            <div className="h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${Math.max(pct, 2)}%` }} />
+          <div className="h-1.5 w-full overflow-hidden bg-line" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+            <div className="h-full bg-accent transition-[width] duration-700" style={{ width: `${Math.max(pct, 2)}%` }} />
           </div>
         )}
-        {busy && job?.status === "running" && <div className="text-xs text-muted tnum">
-            <span className="text-fg">{pct}%</span> · {job.worker}
+        {busy && job?.status === "running" && <div className="text-xs text-paper tnum">
+            <span className="text-bone">{pct}%</span> · {job.worker}
           </div>}
-        {st.video_status === "failed" && job?.error && <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-md bg-bg p-2 text-left font-mono text-xs text-crit">{job.error}</pre>}
+        {st.video_status === "failed" && job?.error && <pre className="max-h-32 overflow-auto whitespace-pre-wrap bg-ink p-2 text-left font-mono text-xs text-danger">{job.error}</pre>}
         {(st.video_status === "failed" || st.video_status === "waiting") && hasRaw && (
           <div>
             <ActionButton url={`/api/sessions/${encodeURIComponent(id)}`} body={{ action: "render" }} className={btnGhost}>

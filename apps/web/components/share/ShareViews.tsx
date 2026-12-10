@@ -4,7 +4,7 @@ import { ElevationChart } from "@/components/ElevationChart";
 import { LapCompare } from "@/components/LapCompare";
 import { LapTrend } from "@/components/LapTrend";
 import { ModeTag } from "@/components/ModeTag";
-import { SECTOR_TEXT, SectorLegend, SectorStrip } from "@/components/SectorStrip";
+import { SECTOR_MARK, SECTOR_TEXT, SectorLegend, SectorStrip } from "@/components/SectorStrip";
 import { SpeedMap } from "@/components/speedmap/SpeedMap";
 import { TrackMap } from "@/components/TrackMap";
 import { btnGhost } from "@/components/styles";
@@ -38,7 +38,7 @@ const renderReady = (sid: string, status: string) => status === "ready" && fileS
 
 function HiddenNote({ sh }: { sh: Share }) {
   if (!sh.options.hideEnds) return null;
-  return <p className="mt-2 text-xs text-muted">The first and last 500 m of each drive are left out of the maps.</p>;
+  return <p className="mt-2 text-xs text-paper">The first and last 500 m of each drive are left out of the maps.</p>;
 }
 
 function Downloads({ sh, token, sid, hasRaw }: { sh: Share; token: string; sid: string; hasRaw: boolean }) {
@@ -84,16 +84,16 @@ export function ShareLapCard({ sh, token }: { sh: Share; token: string }) {
     <article className="mx-auto max-w-5xl">
       <header className="grid gap-x-10 gap-y-4 border-b border-line pb-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
         <div className="min-w-0">
-          <p className="text-[13px] text-muted">
+          <p className="text-[13px] text-paper">
             {x.track ?? "Unassigned"} · {fmtDate(when, s.timezone)}
             {sh.options.showCar && x.car ? ` · ${x.car}` : ""}
           </p>
           <h1 className="mt-1 text-[22px] font-semibold leading-tight sm:text-[26px]">
             {d.lapWord} {lap.num}
-            {best && <span className="ml-3 align-middle text-xs font-medium text-pb">Best of the session</span>}
+            {best && <span className="chip ml-3 align-middle">Best of the session</span>}
           </h1>
         </div>
-        <div className={`timing text-[64px] leading-[0.9] sm:text-[88px] ${best ? "text-pb" : "text-fg"}`}>{fmtLap(lap.time_s)}</div>
+        <div className={`timing text-[64px] leading-[0.9] sm:text-[88px] text-bone`}>{fmtLap(lap.time_s)}</div>
       </header>
 
       <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-b border-line py-5 sm:grid-cols-4">
@@ -109,7 +109,8 @@ export function ShareLapCard({ sh, token }: { sh: Share; token: string }) {
           <ol className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
             {sectors.map((q) => (
               <li key={q.sector} className="flex items-baseline gap-2">
-                <span className="text-xs text-muted">S{q.sector}</span>
+                <span aria-hidden className={`size-2 shrink-0 ${SECTOR_MARK[q.color]}`} />
+                <span className="text-xs text-paper">S{q.sector}</span>
                 <span className={`timing text-[19px] ${SECTOR_TEXT[q.color]}`}>{fmtLap(q.time_s)}</span>
               </li>
             ))}
@@ -125,7 +126,7 @@ export function ShareLapCard({ sh, token }: { sh: Share; token: string }) {
               controls
               preload="metadata"
               playsInline
-              className="aspect-video w-full rounded-lg bg-black"
+              className="aspect-video w-full bg-ink"
             />
             <div className="mt-3">
               <Downloads sh={sh} token={token} sid={p.sid} hasRaw={d.hasRaw} />
@@ -195,7 +196,7 @@ export function ShareSessionView({ sh, token, sid, back }: { sh: Share; token: s
       <div className={`grid gap-x-10 gap-y-8 ${video ? "xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" : "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"}`}>
         {video ? (
           <div className="grid content-start gap-3">
-            <video src={fileUrl(token, sid, "render")} controls preload="metadata" playsInline className="aspect-video w-full rounded-lg bg-black" />
+            <video src={fileUrl(token, sid, "render")} controls preload="metadata" playsInline className="aspect-video w-full bg-ink" />
             <Downloads sh={sh} token={token} sid={sid} hasRaw={d.hasRaw} />
           </div>
         ) : (
@@ -249,7 +250,7 @@ export function ShareSessionView({ sh, token, sid, back }: { sh: Share; token: s
               <DragChart runs={dragSeries(trace, dragRuns)} best={bestDrag?.run} unit={x.unit} units={s.units} />
             </div>
           )}
-          {bestDrag && <p className="mt-2 text-xs text-muted">Best: run {bestDrag.run}, {fmtDrag((bestDrag.splits.quarter ?? bestDrag.splits.eighth ?? bestDrag.splits["60ft"])?.timeS)}</p>}
+          {bestDrag && <p className="mt-2 text-xs text-paper">Best: run {bestDrag.run}, {fmtDrag((bestDrag.splits.quarter ?? bestDrag.splits.eighth ?? bestDrag.splits["60ft"])?.timeS)}</p>}
         </Panel>
       )}
 
@@ -261,7 +262,7 @@ export function ShareSessionView({ sh, token, sid, back }: { sh: Share; token: s
 
       {timedMode && laps.length > 0 && (
         <Panel title={segment ? "Runs" : "Laps"} right={<SectorLegend />} className="mt-12">
-          <ol className="border-t border-line-strong">
+          <ol>
             {laps.map((l) => {
               const sx = sectors.filter((q) => q.lap === l.num);
               const isBest = l.time_s != null && l.time_s === x.best_lap_s;
@@ -269,21 +270,21 @@ export function ShareSessionView({ sh, token, sid, back }: { sh: Share; token: s
                 <li
                   id={`lap-${l.num}`}
                   key={l.num}
-                  className="grid scroll-mt-20 grid-cols-[3.5rem_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-line py-3 target:bg-accent-soft sm:grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem] sm:py-2.5"
+                  className="grid scroll-mt-20 grid-cols-[3.5rem_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-line py-3 target:bg-ink-3 sm:grid-cols-[3.5rem_6.25rem_5rem_minmax(0,1fr)_4.5rem] sm:py-2.5"
                 >
                   {speedMap && l.num >= 1 && l.time_s != null ? (
-                    <a href={`#replay-${l.num}`} className="text-[13px] text-muted underline-offset-4 hover:text-accent hover:underline">{`${lapWord} ${l.num}`}</a>
+                    <a href={`#replay-${l.num}`} className="text-[13px] text-paper underline-offset-4 hover:text-accent-bright hover:underline">{`${lapWord} ${l.num}`}</a>
                   ) : (
-                    <span className="text-[13px] text-muted">{l.num === 0 ? "Out" : `${lapWord} ${l.num}`}</span>
+                    <span className="text-[13px] text-paper">{l.num === 0 ? "Out" : `${lapWord} ${l.num}`}</span>
                   )}
-                  <span className={`timing text-[19px] leading-none ${isBest ? "text-pb" : l.time_s == null ? "text-muted" : "text-fg"}`}>{l.time_s != null ? fmtLap(l.time_s) : l.num === 0 ? "—" : "In"}</span>
-                  <span className="timing text-right text-sm text-muted sm:text-left">
+                  <span className={`timing text-[19px] leading-none ${isBest ? "font-bold text-bone" : l.time_s == null ? "text-paper" : "text-bone"}`}>{l.time_s != null ? fmtLap(l.time_s) : l.num === 0 ? "—" : "In"}</span>
+                  <span className="timing text-right text-sm text-paper sm:text-left">
                     {l.time_s != null && x.best_lap_s != null && !isBest ? `+${fmtLap(l.time_s - x.best_lap_s)}` : isBest ? <span className="font-sans text-xs">Best</span> : ""}
                   </span>
                   <div className="col-span-3 sm:col-span-1">
-                    {l.num >= 1 ? <SectorStrip sectors={sx} total={l.time_s ?? sx.reduce((a, b) => a + b.time_s, 0) ?? 1} /> : <span className="text-xs text-muted">Pit lane to the start line</span>}
+                    {l.num >= 1 ? <SectorStrip sectors={sx} total={l.time_s ?? sx.reduce((a, b) => a + b.time_s, 0) ?? 1} /> : <span className="text-xs text-paper">Pit lane to the start line</span>}
                   </div>
-                  <span className="hidden text-right text-[13px] text-muted tnum sm:block">{fmtSpeed(l.vmax, x.unit, s.units)}</span>
+                  <span className="hidden text-right text-[13px] text-paper tnum sm:block">{fmtSpeed(l.vmax, x.unit, s.units)}</span>
                 </li>
               );
             })}
@@ -309,7 +310,7 @@ export function ShareSessionView({ sh, token, sid, back }: { sh: Share; token: s
 /* ---------------------------------------------------------------- sessions table */
 
 function Sessions({ rows, base, tz, showTrack, showCar }: { rows: SessionRow[]; base: string; tz: string; showTrack: boolean; showCar: boolean }) {
-  if (!rows.length) return <p className="text-sm text-muted">No sessions yet.</p>;
+  if (!rows.length) return <p className="text-sm text-paper">No sessions yet.</p>;
   return (
     <table className="dtable text-[13px]">
       <thead>
@@ -329,16 +330,16 @@ function Sessions({ rows, base, tz, showTrack, showCar }: { rows: SessionRow[]; 
           return (
             <tr key={x.id} className="relative">
               <td className="py-2.5">
-                <a href={`${base}/sessions/${encodeURIComponent(x.id)}`} className="font-medium text-fg after:absolute after:inset-0 hover:underline">
+                <a href={`${base}/sessions/${encodeURIComponent(x.id)}`} className="font-medium text-bone after:absolute after:inset-0 hover:underline">
                   {fmtDate(when, tz)}
-                  <span className="font-normal text-muted"> · {fmtDate(when, tz, { hour: "numeric", minute: "2-digit" })}</span>
+                  <span className="font-normal text-paper"> · {fmtDate(when, tz, { hour: "numeric", minute: "2-digit" })}</span>
                 </a>
                 {x.mode !== "circuit" && <ModeTag mode={x.mode} className="ml-2" />}
               </td>
-              {showTrack && <td className="hidden max-w-48 truncate text-muted md:table-cell">{x.track ?? "Unassigned"}</td>}
-              <td className={`hidden num timing text-[14px] sm:table-cell ${timed ? "" : "text-muted"}`}>{timed ? x.laps_done : "—"}</td>
-              <td className="hidden num timing text-[14px] text-muted md:table-cell">{fmtDuration(x.duration_s)}</td>
-              {showCar && <td className="hidden max-w-48 truncate text-muted lg:table-cell">{x.car ?? "—"}</td>}
+              {showTrack && <td className="hidden max-w-48 truncate text-paper md:table-cell">{x.track ?? "Unassigned"}</td>}
+              <td className={`hidden num timing text-[14px] sm:table-cell ${timed ? "" : "text-paper"}`}>{timed ? x.laps_done : "—"}</td>
+              <td className="hidden num timing text-[14px] text-paper md:table-cell">{fmtDuration(x.duration_s)}</td>
+              {showCar && <td className="hidden max-w-48 truncate text-paper lg:table-cell">{x.car ?? "—"}</td>}
               <td className="num timing text-[17px]">{fmtLap(x.best_lap_s)}</td>
             </tr>
           );
@@ -395,14 +396,14 @@ export function ShareTrackView({ sh, trackId, base, back }: { sh: Share; trackId
         <div className="grid min-w-0 content-start gap-10">
           <Panel title="Fastest laps">
             {board.length ? (
-              <ol className="border-t border-line-strong">
+              <ol>
                 {board.map((l, i) => (
                   <li key={`${l.session_id}:${l.num}`} className="grid grid-cols-[1.25rem_auto_minmax(0,1fr)] items-center gap-x-4 border-b border-line py-3">
-                    <span className={`timing text-right text-[15px] ${i === 0 ? "text-pb" : "text-muted"}`}>{i + 1}</span>
-                    <a href={`${base}/sessions/${encodeURIComponent(l.session_id)}#lap-${l.num}`} className={`timing text-[19px] leading-none hover:underline ${i === 0 ? "text-pb" : "text-fg"}`}>
+                    <span className={`timing text-right text-[15px] ${i === 0 ? "text-bone" : "text-paper"}`}>{i + 1}</span>
+                    <a href={`${base}/sessions/${encodeURIComponent(l.session_id)}#lap-${l.num}`} className={`timing text-[19px] leading-none hover:underline ${i === 0 ? "font-bold text-bone" : "text-bone"}`}>
                       {fmtLap(l.time_s)}
                     </a>
-                    <span className="truncate text-xs text-muted">
+                    <span className="truncate text-xs text-paper">
                       {fmtDate(l.started_at, s.timezone, { month: "short", day: "numeric" })} · lap {l.num}
                       {sh.options.showCar && l.car ? ` · ${l.car}` : ""}
                       {best && i > 0 ? ` · +${fmtLap(l.time_s - best.time_s)}` : ""}
@@ -465,8 +466,8 @@ export function ShareProfileView({ sh, base }: { sh: Share; base: string }) {
                   <a href={`${base}/tracks/${t.id}`} className="truncate font-medium after:absolute after:inset-0 hover:underline">
                     {t.name}
                   </a>
-                  <span className="timing text-[19px] text-pb">{fmtLap(t.best_lap_s)}</span>
-                  <span className="text-xs text-muted">
+                  <span className="timing text-[19px] text-bone">{fmtLap(t.best_lap_s)}</span>
+                  <span className="text-xs text-paper">
                     {t.sessions} {t.sessions === 1 ? "session" : "sessions"}
                     {t.last_at ? ` · last ${fmtDate(t.last_at, s.timezone)}` : ""}
                   </span>

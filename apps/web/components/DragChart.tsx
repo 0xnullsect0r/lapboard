@@ -12,7 +12,7 @@ const MARKS: [number, string][] = [
 
 /**
  * Speed against distance from launch, one line per run. The best run is solid
- * cyan; the others are muted, each labelled at its end, so colour is never the
+ * bone; the others are muted, each labelled at its end, so colour is never the
  * only way to tell them apart. Vertical guides mark the timing distances.
  */
 export function DragChart({
@@ -30,7 +30,7 @@ export function DragChart({
 }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const shown = runs.filter((r) => r.d.length > 1);
-  if (!shown.length) return <p className="text-sm text-muted">No speed trace for these runs.</p>;
+  if (!shown.length) return <p className="text-sm text-paper">No speed trace for these runs.</p>;
   // trace speeds are in the session unit; show the owner's
   const k = unit === "MPH" ? (units === "metric" ? 1.609344 : 1) : units === "metric" ? 1 : 1 / 1.609344;
   const uLabel = units === "metric" ? "km/h" : "mph";
@@ -52,18 +52,18 @@ export function DragChart({
         {vTicks.map((v) => (
           <g key={v}>
             <line x1={pad.l} x2={w - pad.r} y1={Y(v)} y2={Y(v)} stroke="var(--line)" />
-            <text x={pad.l - 6} y={Y(v) + 4} fontSize={11} textAnchor="end" fill="var(--muted)">
+            <text x={pad.l - 6} y={Y(v) + 4} fontSize={11} textAnchor="end" fill="var(--paper)">
               {v}
             </text>
           </g>
         ))}
-        <text x={pad.l} y={pad.t - 8} fontSize={11} fill="var(--muted)" dx={4}>
+        <text x={pad.l} y={pad.t - 8} fontSize={11} fill="var(--paper)" dx={4}>
           Speed, {uLabel}
         </text>
         {marks.map(([d, label]) => (
           <g key={label}>
             <line x1={X(d)} x2={X(d)} y1={pad.t} y2={h - pad.b} stroke="var(--line-strong)" strokeDasharray="2 4" />
-            <text x={X(d)} y={h - pad.b + 17} fontSize={11} textAnchor="middle" fill="var(--muted)">
+            <text x={X(d)} y={h - pad.b + 17} fontSize={11} textAnchor="middle" fill="var(--paper)">
               {label}
             </text>
           </g>
@@ -74,8 +74,8 @@ export function DragChart({
           const last = r.d.length - 1;
           return (
             <g key={r.run}>
-              <path d={path(r)} fill="none" stroke={isBest ? "var(--accent)" : "var(--dim)"} strokeWidth={isBest ? 1.8 : 1.2} strokeDasharray={isBest ? undefined : "5 3"} />
-              <text x={X(r.d[last]) + 4} y={Y(r.v[last] * k) + 4} fontSize={11} fill={isBest ? "var(--accent)" : "var(--muted)"}>
+              <path d={path(r)} fill="none" stroke={isBest ? "var(--bone)" : "var(--label)"} strokeWidth={isBest ? 1.8 : 1.2} strokeDasharray={isBest ? undefined : "5 3"} />
+              <text x={X(r.d[last]) + 4} y={Y(r.v[last] * k) + 4} fontSize={11} fill={isBest ? "var(--bone)" : "var(--paper)"}>
                 Run {r.run}
               </text>
             </g>

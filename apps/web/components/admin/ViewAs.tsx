@@ -27,9 +27,9 @@ export async function viewAs(rawId: string, what: string): Promise<{ admin: User
 
 export function ViewAsBanner({ target, base }: { target: User; base: string }) {
   return (
-    <div role="note" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-accent/60 bg-accent-soft px-4 py-3 text-sm">
+    <div role="note" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 border border-accent-bright/60 bg-ink-3 px-4 py-3 text-sm">
       <span className="font-semibold">Viewing as {target.email}</span>
-      <span className="text-muted">Read-only. This view is recorded in the audit log.</span>
+      <span className="text-paper">Read-only. This view is recorded in the audit log.</span>
       <span className="ml-auto flex gap-4">
         <a href={base} className="hover:underline">
           Sessions

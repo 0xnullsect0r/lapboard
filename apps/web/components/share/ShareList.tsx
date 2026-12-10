@@ -66,13 +66,13 @@ function Row({ s, tz, onChange, onGone }: { s: ShareItem; tz: string; onChange: 
   return (
     <tr className="align-top">
       <td className="py-3">
-        <span className="mr-2 rounded-sm bg-panel-2 px-1.5 py-0.5 text-xs font-medium text-muted">{KIND_LABEL[s.kind]}</span>
+        <span className="mr-2 bg-ink-3 px-1.5 py-0.5 text-xs font-medium text-paper">{KIND_LABEL[s.kind]}</span>
         <span className="font-medium">{s.label}</span>
-        <div className="mt-1 text-xs text-muted">
+        <div className="mt-1 text-xs text-paper">
           {OPTS.filter((o) => s.options[o.k] && !(live && o.k === "download")).map((o) => o.label).join(" · ") || "Telemetry only"}
         </div>
         {edit && (
-          <div className="mt-3 grid max-w-md gap-3 rounded-md border border-line p-3">
+          <div className="mt-3 grid max-w-md gap-3 border border-line p-3">
             <label className="grid gap-1">
               <span className="label">Label (only you see it)</span>
               <input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} className={inputCls} />
@@ -107,8 +107,8 @@ function Row({ s, tz, onChange, onGone }: { s: ShareItem; tz: string; onChange: 
         )}
       </td>
       <td className="num timing py-3 text-[15px]">{s.views}</td>
-      <td className="hidden py-3 text-muted md:table-cell">{when(s.lastViewedAt, tz)}</td>
-      <td className="hidden py-3 md:table-cell">{s.expired ? <span className="text-crit">Expired</span> : s.expiresAt ? when(s.expiresAt, tz) : <span className="text-muted">Never</span>}</td>
+      <td className="hidden py-3 text-paper md:table-cell">{when(s.lastViewedAt, tz)}</td>
+      <td className="hidden py-3 md:table-cell">{s.expired ? <span className="text-danger">Expired</span> : s.expiresAt ? when(s.expiresAt, tz) : <span className="text-paper">Never</span>}</td>
       <td className="py-3">
         <div className="flex flex-wrap justify-end gap-2">
           {!edit && (
@@ -132,7 +132,7 @@ export function ShareList({ initial, tz }: { initial: ShareItem[]; tz: string })
     return (
       <div className="max-w-2xl">
         <Empty>
-          No links yet. Use <strong className="font-medium text-fg">Share</strong> on a session, a lap, a track or a live drive, or share everything with the button above.
+          No links yet. Use <strong className="font-medium text-bone">Share</strong> on a session, a lap, a track or a live drive, or share everything with the button above.
         </Empty>
       </div>
     );

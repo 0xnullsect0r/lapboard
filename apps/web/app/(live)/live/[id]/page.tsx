@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { LiveView } from "@/components/live/LiveView";
-import { Empty, PageHead, Wordmark } from "@/components/ui";
+import { Empty, PageHead } from "@/components/ui";
+import { ShareFrame as BrandShareFrame } from "@/components/brand/ShareFrame";
+import { projects } from "@/lib/projects";
 import { getSettings } from "@/lib/db";
 import { safeDecode } from "@/lib/ids";
 import { currentShare, liveAccess, liveOwner as liveOwnerOf, liveSnapshot } from "@/lib/live";
@@ -19,17 +21,11 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<str
 export const metadata: Metadata = { title: "Live · Lapboard", referrer: "same-origin" };
 
 /** The bare frame for a share-link viewer. */
-function ShareFrame({ children }: { children: React.ReactNode }) {
+async function ShareFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh">
-      <header className="flex h-13 items-center border-b border-line px-4 pt-[env(safe-area-inset-top)] sm:px-6 lg:px-10">
-        <Wordmark />
-        <span className="ml-auto text-xs text-muted">Read-only live view</span>
-      </header>
-      <main id="main" className="px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-10 lg:pt-8">
-        <div className="mx-auto max-w-[1360px]">{children}</div>
-      </main>
-    </div>
+    <BrandShareFrame projects={await projects()} label="Read-only live view">
+      {children}
+    </BrandShareFrame>
   );
 }
 

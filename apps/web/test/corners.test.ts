@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACCEL_G, analyseLaps, analyseLapsOnRoute, deltaAt, detectCorners, G, lapLine, type LapLine, longAccel, measureCorners } from "@/lib/corners";
 import { buildRoute } from "@/lib/routes";
-import { accelColor, COAST, leanColor, luminance, SPEED_STOPS, speedColor } from "@/lib/ramps";
+import { accelColor, COAST, LEAN_UPRIGHT, leanColor, luminance, SPEED_STOPS, speedColor } from "@/lib/ramps";
 
 /* ---------------------------------------------------------------- a synthetic track */
 
@@ -317,11 +317,11 @@ describe("colour ramps", () => {
     expect(accelColor(-2)).toBe(accelColor(-0.6));
   });
 
-  it("lean: one hue each way, near-white upright", () => {
-    expect(leanColor(0, 30)).toBe("#eef1f4");
+  it("lean: one hue each way, bone upright", () => {
+    expect(leanColor(0, 30)).toBe(LEAN_UPRIGHT);
     const l = leanColor(-30, 30);
     const r = leanColor(30, 30);
-    expect(parseInt(l.slice(5, 7), 16)).toBeGreaterThan(parseInt(l.slice(1, 3), 16)); // blue
+    expect(parseInt(l.slice(5, 7), 16)).toBeGreaterThan(parseInt(l.slice(1, 3), 16)); // violet
     expect(parseInt(r.slice(1, 3), 16)).toBeGreaterThan(parseInt(r.slice(5, 7), 16)); // amber
   });
 });

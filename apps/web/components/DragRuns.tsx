@@ -49,21 +49,21 @@ export function DragRuns({ runs, units }: { runs: DragRunT[]; units: "imperial" 
         </thead>
         <tbody>
           {runs.map((r) => (
-            <tr key={r.run} id={`run-${r.run}`} className="scroll-mt-20 target:bg-accent-soft">
-              <td className="whitespace-nowrap text-muted">Run {r.run}</td>
+            <tr key={r.run} id={`run-${r.run}`} className="scroll-mt-20 target:bg-ink-3">
+              <td className="whitespace-nowrap text-paper">Run {r.run}</td>
               {cols.map((c) => {
                 const t = c.time(r);
                 const isBest = t != null && runs.length > 1 && t === best.get(c.key);
                 const tr = c.trap?.(r);
                 return (
                   <td key={c.key} className="num whitespace-nowrap">
-                    <span className={`timing text-[17px] ${t == null ? "text-muted" : isBest ? "text-pb" : "text-fg"}`}>{fmtDrag(t)}</span>
+                    <span className={`timing text-[17px] ${t == null ? "text-paper" : isBest ? "font-bold text-bone" : "text-bone"}`}>{fmtDrag(t)}</span>
                     {isBest && <span className="sr-only"> (best)</span>}
-                    {tr != null && <span className="ml-1.5 text-xs text-muted tnum">@ {fmtMps(tr, units, false)}</span>}
+                    {tr != null && <span className="ml-1.5 text-xs text-paper tnum">@ {fmtMps(tr, units, false)}</span>}
                   </td>
                 );
               })}
-              <td className="num whitespace-nowrap text-muted tnum">{fmtMps(r.vmaxMps, units)}</td>
+              <td className="num whitespace-nowrap text-paper tnum">{fmtMps(r.vmaxMps, units)}</td>
             </tr>
           ))}
         </tbody>

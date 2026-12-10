@@ -91,7 +91,7 @@ export default async function SettingsPage() {
               <input type="checkbox" name="keepRawVideo" defaultChecked={s.keepRawVideo} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
               <span>
                 Keep the original phone video after rendering
-                <span className="mt-0.5 block text-xs text-muted">Needed to re-render after re-timing. About 2 GB per 15 minutes.</span>
+                <span className="mt-0.5 block text-xs text-paper">Needed to re-render after re-timing. About 2 GB per 15 minutes.</span>
               </span>
             </label>
           </JsonForm>
@@ -105,7 +105,7 @@ export default async function SettingsPage() {
           {channelRows.length ? (
             <ChannelSetup channels={channelRows} />
           ) : (
-            <p className="text-sm leading-relaxed text-muted">
+            <p className="text-sm leading-relaxed text-paper">
               Nothing yet. When a log arrives with fields beyond a phone-only TrackAddict log (RPM, throttle, coolant, boost…), Lapboard asks how to show each
               one in the overlay, once, and the choices appear here.
             </p>

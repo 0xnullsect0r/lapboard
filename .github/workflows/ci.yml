@@ -16,6 +16,10 @@ jobs:
       - name: Vendored brand matches PINNED
         run: scripts/sync-brand.sh --check
         working-directory: .
+      # The shared style guard: no colour, font or radius defined outside the vendored brand.
+      - name: Style guard
+        run: node apps/web/vendor/brand/scripts/check-style.mjs apps/web
+        working-directory: .
       - uses: pnpm/action-setup@v4
         with: { version: 12 }
       - uses: actions/setup-node@v4

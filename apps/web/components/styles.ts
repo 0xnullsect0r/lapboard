@@ -1,15 +1,17 @@
-/** Shared class strings. A plain module so server components can use them too. */
-const base =
-  "inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45";
-export const inputCls =
-  "w-full min-h-9 rounded-md border border-line-strong bg-bg px-3 py-1.5 text-base text-fg outline-none transition-colors duration-150 placeholder:text-dim hover:border-dim focus:border-accent focus:ring-2 focus:ring-accent-soft sm:text-sm aria-[invalid=true]:border-crit";
-/** The one primary action on a screen. */
-export const btnCls = `${base} bg-accent text-accent-ink hover:bg-[color-mix(in_srgb,var(--accent)_86%,var(--fg))]`;
-/** Secondary actions. */
-export const btnGhost = `${base} border border-line-strong bg-panel text-fg hover:border-dim hover:bg-panel-2`;
-/** Destructive: red text, a red edge on hover; the confirm step is the second click. */
-export const btnDanger = `${base} border border-line-strong bg-panel text-crit hover:border-crit hover:bg-[color-mix(in_srgb,var(--crit)_10%,var(--panel))]`;
+/**
+ * Shared class strings. A plain module so server components can use them too. Buttons and
+ * inputs are the shared system's (vendor/brand/brand.css: .btn, .field-input); these only add
+ * Lapboard's variants on top.
+ */
+const base = "btn whitespace-nowrap";
+export const inputCls = "field-input";
+/** The one primary action on a screen: filled with the accent, ink label. */
+export const btnCls = `${base} btn-primary`;
+/** Secondary actions: outlined. */
+export const btnGhost = `${base} btn-secondary`;
+/** Destructive: danger text, a danger edge on hover; the confirm step is the second click. */
+export const btnDanger = `${base} btn-secondary text-danger hover:border-danger`;
 /** Pressed / active state of a secondary toggle button. */
-export const btnActive = `${base} border border-accent bg-accent-soft text-fg`;
+export const btnActive = `${base} btn-secondary border-accent-bright bg-ink-3 text-bone`;
 /** Inline text action. */
-export const linkCls = "font-medium text-accent underline-offset-4 hover:underline";
+export const linkCls = "link";

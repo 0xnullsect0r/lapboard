@@ -9,10 +9,10 @@ export { btnActive, btnCls, btnDanger, btnGhost, inputCls } from "@/components/s
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <label className="grid content-start gap-1.5">
-      <span className="text-[13px] font-medium text-fg">{label}</span>
+    <label className="field content-start">
+      <span className="field__label">{label}</span>
       {children}
-      {hint && <span className="text-xs leading-relaxed text-muted [&_a]:text-accent">{hint}</span>}
+      {hint && <span className="field__hint leading-relaxed [&_a]:text-accent-bright [&_a]:underline">{hint}</span>}
     </label>
   );
 }
@@ -59,7 +59,7 @@ export function ActionButton({
       >
         {busy ? "Working…" : armed ? confirm : children}
       </button>
-      {err && <span role="alert" className="text-xs text-crit">{err}</span>}
+      {err && <span role="alert" className="text-xs text-danger">{err}</span>}
     </span>
   );
 }
@@ -105,7 +105,7 @@ export function JsonForm({
         <button type="submit" disabled={state.busy} className={btnCls + " justify-self-start"}>
           {state.busy ? "Saving…" : submit}
         </button>
-        {state.msg && <span role="status" className={`text-[13px] ${state.err ? "text-crit" : "text-ok"}`}>{state.msg}</span>}
+        {state.msg && <span role="status" className={`text-[13px] ${state.err ? "text-danger" : "text-ok"}`}>{state.msg}</span>}
       </div>
     </form>
   );

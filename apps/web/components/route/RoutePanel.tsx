@@ -11,7 +11,7 @@ import { fmtLap } from "@/lib/sectors";
 
 const RouteLeaflet = dynamic(() => import("./RouteLeaflet"), {
   ssr: false,
-  loading: () => <div className="grid h-full place-items-center text-sm text-muted">Loading the map…</div>,
+  loading: () => <div className="grid h-full place-items-center text-sm text-paper">Loading the map…</div>,
 });
 
 export interface LapChoice {
@@ -22,7 +22,7 @@ export interface LapChoice {
 
 export const SOURCE_LABEL: Record<RouteSource, string> = { osm: "OpenStreetMap roads", lap: "A driven lap", gpx: "GPX file", drawn: "Drawn" };
 
-const selCls = "min-h-9 w-full rounded-md border border-line-strong bg-bg px-2.5 text-sm text-fg hover:border-dim focus:border-accent focus:outline-none";
+const selCls = "min-h-9 w-full border border-line-strong bg-ink px-2.5 text-sm text-bone hover:border-label focus:border-accent-bright focus:outline-none";
 
 /** "3 sharp, 5 tight, 2 easy": corners by grade, tightest first. */
 function gradeSummary(r: Route): string {
@@ -80,7 +80,7 @@ export function RoutePanel({ trackId, route, choices, system, timezone }: { trac
         {route ? (
           <RouteLeaflet route={route} />
         ) : (
-          <div className="grid min-h-40 place-items-center px-6 py-8 text-center text-sm leading-relaxed text-muted">
+          <div className="grid min-h-40 place-items-center px-6 py-8 text-center text-sm leading-relaxed text-paper">
             <p className="max-w-sm">
               No route yet. A route is the road you plan to drive: the phone navigates along it and calls the corners, and the session pages number corners from it.
             </p>
@@ -107,7 +107,7 @@ export function RoutePanel({ trackId, route, choices, system, timezone }: { trac
               <dt className="label">Updated</dt>
               <dd className="mt-1 text-[13px]">{fmtDateTime(route.updatedAt, timezone)}</dd>
             </div>
-            <div className="col-span-2 text-xs leading-relaxed text-muted">
+            <div className="col-span-2 text-xs leading-relaxed text-paper">
               {route.corners.length > 0 && <p>{gradeSummary(route)}.</p>}
               <p>
                 {named || route.sideRoads.length
@@ -165,10 +165,10 @@ export function RoutePanel({ trackId, route, choices, system, timezone }: { trac
                   {busy === "lap" ? "Working…" : route ? "Replace" : "Use lap"}
                 </button>
               </div>
-              <p className="text-xs text-muted">The driven line, smoothed. Fetch road names afterwards so turns onto other roads become corners.</p>
+              <p className="text-xs text-paper">The driven line, smoothed. Fetch road names afterwards so turns onto other roads become corners.</p>
             </>
           ) : (
-            <p className="text-xs leading-relaxed text-muted">No timed laps on this track yet.</p>
+            <p className="text-xs leading-relaxed text-paper">No timed laps on this track yet.</p>
           )}
         </section>
 
@@ -177,7 +177,7 @@ export function RoutePanel({ trackId, route, choices, system, timezone }: { trac
           <button type="button" className={`${btnGhost} justify-self-start`} disabled={!!busy} onClick={() => file.current?.click()}>
             {busy === "gpx" ? "Importing…" : "Import GPX"}
           </button>
-          <p className="text-xs text-muted">Track points, or route points when the file has no track.</p>
+          <p className="text-xs text-paper">Track points, or route points when the file has no track.</p>
         </section>
 
         {route && (
@@ -185,7 +185,7 @@ export function RoutePanel({ trackId, route, choices, system, timezone }: { trac
             <button type="button" className={`${btnGhost} justify-self-start`} disabled={!!busy} onClick={() => run("osm", `${base}/side-roads`, {}, "POST", "Side roads and road names fetched from OpenStreetMap.")}>
               {busy === "osm" ? "Asking OpenStreetMap…" : "Fetch side roads and road names"}
             </button>
-            <p className="text-xs text-muted">{busy === "osm" ? "This can take up to a minute." : "From OpenStreetMap: the roads within 400 m, and the name of the road at each point."}</p>
+            <p className="text-xs text-paper">{busy === "osm" ? "This can take up to a minute." : "From OpenStreetMap: the roads within 400 m, and the name of the road at each point."}</p>
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -207,7 +207,7 @@ export function RoutePanel({ trackId, route, choices, system, timezone }: { trac
         )}
 
         {err && (
-          <p role="alert" className="rounded-md border border-crit/50 bg-panel px-3 py-2 text-[13px] text-crit">
+          <p role="alert" className="border border-danger/50 bg-ink-2 px-3 py-2 text-[13px] text-danger">
             {err}
           </p>
         )}

@@ -24,7 +24,7 @@ export default async function ViewAsTracks({ params }: { params: Promise<{ id: s
             {tracks.map((t) => (
               <tr key={t.id}>
                 <td>
-                  <a href={`${base}/tracks/${t.id}`} className="font-medium text-fg hover:underline">
+                  <a href={`${base}/tracks/${t.id}`} className="font-medium text-bone hover:underline">
                     {t.name}
                   </a>
                 </td>
@@ -35,7 +35,7 @@ export default async function ViewAsTracks({ params }: { params: Promise<{ id: s
           </tbody>
         </table>
       ) : (
-        <p className="text-sm text-muted">No tracks.</p>
+        <p className="text-sm text-paper">No tracks.</p>
       )}
     </>
   );

@@ -60,9 +60,9 @@ export function Toasts() {
   const item = (t: Toast) => (
     <div
       key={t.id}
-      className="pointer-events-auto flex items-start gap-3 rounded-lg border border-line-strong bg-panel py-3 pl-3.5 pr-2 text-sm text-fg shadow-[0_10px_30px_-12px_rgba(0,0,0,0.55)]"
+      className="pointer-events-auto flex items-start gap-3 border border-line-strong bg-ink-2 py-3 pl-3.5 pr-2 text-sm text-bone "
     >
-      <span className={`mt-px ${t.kind === "error" ? "text-crit" : "text-ok"}`}>
+      <span className={`mt-px ${t.kind === "error" ? "text-danger" : "text-ok"}`}>
         <Icon name={t.kind === "error" ? "alert" : "check"} size={18} />
       </span>
       <span className="min-w-0 flex-1 leading-snug">
@@ -73,7 +73,7 @@ export function Toasts() {
         type="button"
         aria-label="Close message"
         onClick={() => setItems((cur) => cur.filter((x) => x.id !== t.id))}
-        className="-my-1.5 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg"
+        className="-my-1.5 grid size-8 shrink-0 place-items-center text-paper hover:bg-ink-3 hover:text-bone"
       >
         <Icon name="x" size={16} />
       </button>

@@ -29,10 +29,10 @@ export function DevicesPanel({ initial, verified = true, second = false }: { ini
           {devices.map((d) => (
             <li key={d.id} className="flex items-center justify-between gap-4 py-3">
               <span className="flex min-w-0 items-center gap-3">
-                <Icon name="phone" size={18} className="text-muted" />
+                <Icon name="phone" size={18} className="text-paper" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{d.name}</span>
-                  <span className="block truncate text-xs text-muted">
+                  <span className="block truncate text-xs text-paper">
                     Paired {ago(d.created_at)} · last seen {ago(d.last_seen)}
                   </span>
                 </span>
@@ -50,7 +50,7 @@ export function DevicesPanel({ initial, verified = true, second = false }: { ini
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">No phones paired yet.</p>
+        <p className="text-sm text-paper">No phones paired yet.</p>
       )}
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-60">
@@ -89,25 +89,25 @@ export function DevicesPanel({ initial, verified = true, second = false }: { ini
             } else setErr(String(data.error ?? "Couldn't make a code."));
           }}
         >
-          <p className="text-[13px] text-muted">You signed in a while ago: confirm it's you to pair a phone.</p>
+          <p className="text-[13px] text-paper">You signed in a while ago: confirm it's you to pair a phone.</p>
           <ReauthInputs second={second} />
           <button className={`${btnGhost} justify-self-start`}>Pair a phone</button>
         </form>
       )}
-      {!verified && <p className="text-[13px] text-muted">Confirm your email address first: pairing a phone needs it.</p>}
+      {!verified && <p className="text-[13px] text-paper">Confirm your email address first: pairing a phone needs it.</p>}
       {err && (
-        <p role="alert" className="text-[13px] text-crit">
+        <p role="alert" className="text-[13px] text-danger">
           {err}
         </p>
       )}
       {code && (
-        <div className="grid gap-3 rounded-md border border-accent/50 bg-accent-soft p-4" role="status">
+        <div className="grid gap-3 border border-accent-bright/50 bg-ink-3 p-4" role="status">
           <div className="text-[13px] font-medium">Pairing code for {code.name}</div>
-          <div className="font-mono text-[32px] font-medium leading-none tracking-[0.2em] text-fg">
+          <div className="font-mono text-[32px] font-medium leading-none tracking-[0.2em] text-bone">
             {code.code.slice(0, 4)}-{code.code.slice(4)}
           </div>
-          <p className="text-[13px] leading-relaxed text-muted">
-            Valid for 10 minutes, once. In the Lapboard app, enter <b className="font-medium text-fg">{origin}</b> and this code. On the phone itself, open the link
+          <p className="text-[13px] leading-relaxed text-paper">
+            Valid for 10 minutes, once. In the Lapboard app, enter <b className="font-medium text-bone">{origin}</b> and this code. On the phone itself, open the link
             instead.
           </p>
           <a className={btnGhost + " justify-self-start"} href={`lapboard://pair?server=${encodeURIComponent(origin)}&code=${code.code}`}>
@@ -142,7 +142,7 @@ export function CarsPanel({ initial }: { initial: { id: number; name: string; no
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">No cars yet.</p>
+        <p className="text-sm text-paper">No cars yet.</p>
       )}
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-80">
