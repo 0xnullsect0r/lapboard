@@ -5,7 +5,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/jwt";
 /**
  * The gate: every page and API route needs the session JWT, except the
  * logged-out pages (sign in, sign up, verify, setup, forgot/reset, terms,
- * privacy, /app, /delete-account) and /api/auth/* (whose handlers enforce their own rules). Which
+ * privacy, /app, /test, /delete-account) and /api/auth/* (whose handlers enforce their own rules). Which
  * user it is, and whether the cookie's epoch is still current, is checked in
  * the handlers and pages (requireUser / pageUser), since that needs the
  * database; every query there is scoped to that user (docs/spec/accounts.md).
@@ -39,7 +39,7 @@ const OPEN_EXACT = new Set([
  * Logged-out pages. The sign-in ones send a signed-in user on to the app; /terms, /privacy, /app
  * and /delete-account are the same for everyone.
  */
-const PUBLIC_PAGES = new Set(["/login", "/signup", "/verify", "/setup", "/forgot", "/reset", "/confirm-email", "/terms", "/privacy", "/app", "/delete-account"]);
+const PUBLIC_PAGES = new Set(["/login", "/signup", "/verify", "/setup", "/forgot", "/reset", "/confirm-email", "/terms", "/privacy", "/app", "/test", "/delete-account"]);
 /** GETs a view-as session may not make: whole-account data exports. */
 const VIEW_AS_BLOCKED = new Set(["/api/export", "/api/account/export"]);
 /** A view-as session (lib/view-as.ts) looks and never changes anything: every write except signing out, and the exports, are refused. */
@@ -116,6 +116,8 @@ export async function proxy(req: NextRequest) {
   const adminRedirect = process.env.LAPBOARD_ADMIN_REDIRECT?.trim();
   if (adminRedirect && (pathname === "/admin" || pathname.startsWith("/admin/"))) return to(adminRedirect, 302);
   if (OPEN_EXACT.has(pathname)) return pass();
+  // The closed-test sign-up (/test, /app): open to everyone, from this site's own pages only.
+  if (pathname === "/api/testers") return crossSiteWrite(req) ? NextResponse.json({ error: "cross-site request refused" }, { status: 403 }) : pass();
   if (OPEN_PREFIXES.some((p) => pathname.startsWith(p))) {
     if (pathname.startsWith("/api/auth/") && crossSiteWrite(req)) {
       return NextResponse.json({ error: "cross-site request refused" }, { status: 403 });

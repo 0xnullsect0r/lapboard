@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { APK_URL, PLAY_LISTING_URL, PLAY_OPT_IN_URL, TESTERS_GROUP_URL } from "@/components/landing/PublicFrame";
 import { ActionBox, Section } from "@/vendor/brand/components/parts";
+import { TesterForm } from "@/vendor/brand/components/tester-form";
 import { btnCls, btnGhost } from "@/components/styles";
 import { Icon } from "@/components/ui";
 
@@ -96,7 +97,17 @@ export default function AppPage() {
         </p>
       </section>
 
-      <Section label="Three steps" id="steps">
+      <Section label="Sign up for the test" id="sign-up">
+        <div className="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+          <TesterForm project="lapboard" projectName="Lapboard" platforms={["android"]} action="/api/testers" />
+          <p className="max-w-md text-[15px] leading-relaxed text-paper">
+            Leave your email and confirm it from the mail you get; the invite with the Google Play link follows. Rather do it yourself? The three steps
+            below work too.
+          </p>
+        </div>
+      </Section>
+
+      <Section label="Or join in three steps" id="steps">
         <ol className="rows">
           {STEPS.map((s, i) => (
             <li key={s.n} className="row">

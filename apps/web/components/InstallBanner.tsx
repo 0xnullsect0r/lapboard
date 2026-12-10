@@ -13,7 +13,7 @@ export const INSTALL_BANNER_KEY = "lapboard.installBanner.dismissed";
  */
 export function installBannerHidden(pathname: string | null | undefined): boolean {
   const p = pathname ?? "";
-  return p === "/app" || p.startsWith("/app/") || p.startsWith("/s/") || p.startsWith("/live/") || p === "/admin" || p.startsWith("/admin/");
+  return p === "/app" || p.startsWith("/app/") || p === "/test" || p.startsWith("/s/") || p.startsWith("/live/") || p === "/admin" || p.startsWith("/admin/");
 }
 
 /**
