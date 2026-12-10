@@ -1,0 +1,36 @@
+/*
+  For Tailwind 4 apps: import this after "tailwindcss". It maps the shared tokens onto
+  Tailwind's theme (inline, so a data-project accent applies through the utilities) and
+  adds the shared base and components. Apps define no colours, fonts or radii of their own.
+*/
+@import "./fonts.css";
+@import "./tokens.css";
+@import "./brand.css" layer(components);
+
+@theme inline {
+  --color-*: initial;
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-bone: var(--bone);
+  --color-paper: var(--paper);
+  --color-label: var(--label);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-edge: var(--edge);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-accent: var(--accent);
+  --color-accent-bright: var(--accent-bright);
+  --color-data-best: var(--data-best);
+  --color-data-usual: var(--data-usual);
+  --color-data-slow: var(--data-slow);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --font-*: initial;
+  --font-mono: var(--mono);
+  --font-sans: var(--sans);
+  --radius-*: initial;
+  --shadow-*: initial;
+}

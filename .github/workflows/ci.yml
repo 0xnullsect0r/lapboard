@@ -12,6 +12,10 @@ jobs:
     defaults: { run: { working-directory: apps/web } }
     steps:
       - uses: actions/checkout@v4
+      # The vendored design base (packages/brand of aricummings.com) must match its pin.
+      - name: Vendored brand matches PINNED
+        run: scripts/sync-brand.sh --check
+        working-directory: .
       - uses: pnpm/action-setup@v4
         with: { version: 12 }
       - uses: actions/setup-node@v4

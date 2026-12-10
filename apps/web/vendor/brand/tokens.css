@@ -1,0 +1,99 @@
+/*
+  The ONLY token source for every site of Ari's (www, admin, Slate Rain, Lapboard, Enclave,
+  MultiForge, Jarvis). Dark only: no light palette, no toggle. Rules and measured ratios:
+  design-system/shared/MASTER.md. scripts/tokens.mjs re-measures every pair and writes
+  tokens.json; it fails if any accent pair drops under 4.5:1.
+
+  An app sets data-project="<slug>" on <html>; nothing else in any app defines a colour,
+  a font, a radius or a space. CI (scripts/check-style.mjs) enforces that.
+*/
+:root {
+  color-scheme: dark;
+
+  /* ground */
+  --ink: #070907;
+  --ink-2: #0d100d;
+  --ink-3: #151914;
+
+  /* text */
+  --bone: #e2dac2;
+  --paper: #b2ac94;
+  --label: #8c8972;
+  --muted: #7a7864; /* large text only (24px, or 18.7px bold) */
+
+  /* lines */
+  --line: #262a22;
+  --line-strong: #5f6357;
+  --edge: #e2dac2;
+
+  /* states */
+  --danger: #e5705c;
+  --ok: #6fbf73;
+
+  /* data only: charts and timing strips, never UI chrome. The same on every site. */
+  --data-best: #b57bff;
+  --data-usual: #3dd68c;
+  --data-slow: #f2c94c;
+
+  /* a flat scrim of the ground: under text on an image, behind a dialog */
+  --scrim: rgb(7 9 7 / 0.82);
+
+  /* a QR code's quiet zone must be white to scan; used for nothing else */
+  --qr-paper: #ffffff;
+
+  /* every site's accent pair, as constants: the CrossNav names each project in its own colour */
+  --accent-main: #ff4d00;
+  --accent-main-bright: #ff6a26;
+  --accent-slate-rain: #ba6232;
+  --accent-slate-rain-bright: #d67e50;
+  --accent-lapboard: #3c77e0;
+  --accent-lapboard-bright: #6e98ee;
+  --accent-jarvis: #4aa8f5;
+  --accent-jarvis-bright: #8dcbfa;
+  --accent-enclave: #1aa3ae;
+  --accent-enclave-bright: #47c6cf;
+  --accent-multiforge: #e04a1f;
+  --accent-multiforge-bright: #ff7a52;
+
+  /* this page's one loud colour: a fill (--ink on it) and its text/link/hover/focus form */
+  --accent: var(--accent-main);
+  --accent-bright: var(--accent-main-bright);
+
+  /* type */
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --text-h1: clamp(2rem, 6vw, 4.5rem);
+  --text-h2: clamp(1.375rem, 2.6vw, 2rem);
+  --text-h3: 1.0625rem;
+  --text-body: 1.0625rem;
+  --text-small: 0.9375rem;
+  --text-label: 0.75rem;
+  --tracking-label: 0.08em;
+
+  /* space: 4px scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --space-6: 48px;
+  --space-7: 64px;
+  --space-8: 96px;
+
+  /* shape, focus, size */
+  --radius: 0;
+  --border: 1px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --target: 44px;
+  --page-max: 72rem;
+  --reading-max: 42rem;
+  --form-max: 32rem;
+  --motion: 150ms;
+}
+
+[data-project="slate-rain"] { --accent: var(--accent-slate-rain); --accent-bright: var(--accent-slate-rain-bright); }
+[data-project="lapboard"]   { --accent: var(--accent-lapboard);   --accent-bright: var(--accent-lapboard-bright); }
+[data-project="jarvis"]     { --accent: var(--accent-jarvis);     --accent-bright: var(--accent-jarvis-bright); }
+[data-project="enclave"]    { --accent: var(--accent-enclave);    --accent-bright: var(--accent-enclave-bright); }
+[data-project="multiforge"] { --accent: var(--accent-multiforge); --accent-bright: var(--accent-multiforge-bright); }
