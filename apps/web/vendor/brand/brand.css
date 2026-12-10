@@ -138,7 +138,8 @@ strong {
 }
 .label-rule__text {
   margin: 0;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--mono);
   font-size: var(--text-label);
   font-weight: 500;
@@ -566,4 +567,231 @@ a.row:hover .row__name {
   margin: 0;
   font-size: 0.875rem;
   color: var(--label);
+}
+
+/* ---- long text: CMS rich text and document pages ------------------------------ */
+.rich {
+  color: var(--paper);
+  line-height: 1.65;
+}
+.rich > :first-child {
+  margin-top: 0;
+}
+.rich > :last-child {
+  margin-bottom: 0;
+}
+.rich p,
+.rich ul,
+.rich ol,
+.rich table,
+.rich pre,
+.rich blockquote {
+  margin-block: 0.85em;
+}
+.rich h2,
+.rich h3 {
+  margin-block: 1.6em 0.5em;
+  font-family: var(--mono);
+  line-height: 1.3;
+  color: var(--bone);
+  scroll-margin-top: 6rem;
+}
+.rich h2 {
+  font-size: 1.125rem;
+}
+.rich h3 {
+  font-size: 1rem;
+}
+.rich ul,
+.rich ol {
+  padding-left: 1.25em;
+}
+.rich ul {
+  list-style: square;
+}
+.rich ol {
+  list-style: decimal;
+}
+.rich li + li {
+  margin-top: 0.35em;
+}
+.rich a {
+  color: var(--accent-bright);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.rich a:hover {
+  text-decoration-color: var(--accent-bright);
+}
+.rich strong {
+  color: var(--bone);
+  font-weight: 600;
+}
+.rich code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  color: var(--bone);
+}
+.rich pre,
+.code-block {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border: var(--border) solid var(--line-strong);
+  background: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--bone);
+  white-space: pre;
+}
+.rich blockquote {
+  padding-left: 1em;
+  border-left: 2px solid var(--line-strong);
+}
+.rich table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+}
+.rich th,
+.rich td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: var(--border) solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.rich th {
+  font-family: var(--mono);
+  font-size: var(--text-label);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+/* ---- questions and answers, all on the page (no accordions) --------------------- */
+.faq {
+  margin: 0;
+  border-top: var(--border) solid var(--line);
+}
+.faq__item {
+  padding: var(--space-4) 0;
+  border-bottom: var(--border) solid var(--line);
+}
+.faq__q {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--text-h3);
+  font-weight: 600;
+  color: var(--bone);
+}
+.faq__a {
+  margin: var(--space-2) 0 0;
+  max-width: var(--reading-max);
+  color: var(--paper);
+}
+
+/* ---- a notice strip -------------------------------------------------------------- */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border) solid var(--line-strong);
+  background: var(--ink-2);
+  font-size: var(--text-small);
+}
+
+/* ---- a document page's head ---------------------------------------------------- */
+.page-head {
+  border-bottom: var(--border) solid var(--edge);
+}
+.page-head__inner {
+  padding-block: var(--space-6);
+}
+@media (min-width: 768px) {
+  .page-head__inner {
+    padding-block: var(--space-7) var(--space-6);
+  }
+}
+.page-head__title {
+  margin: var(--space-3) 0 0;
+  max-width: 22ch;
+  font-size: clamp(1.875rem, 5vw, 3.25rem);
+  line-height: 1.02;
+  text-transform: uppercase;
+}
+.page-head__intro {
+  margin-top: var(--space-4);
+  max-width: var(--reading-max);
+  font-size: 1.125rem;
+  line-height: 1.5;
+  color: var(--paper);
+}
+
+/* ---- a project's hero ------------------------------------------------------------ */
+.hero {
+  border-bottom: var(--border) solid var(--edge);
+}
+.hero__inner {
+  display: grid;
+  gap: var(--space-6);
+  padding-block: var(--space-6) var(--space-7);
+}
+@media (min-width: 1024px) {
+  .hero__inner--aside {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: end;
+  }
+}
+.hero__title {
+  margin: var(--space-3) 0 0;
+  max-width: 18ch;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.hero__line {
+  margin: var(--space-4) 0 0;
+  max-width: var(--reading-max);
+  font-size: 1.125rem;
+  line-height: 1.55;
+  color: var(--paper);
+}
+.hero__facts {
+  margin-top: var(--space-5);
+}
+.hero__actions {
+  margin-top: var(--space-5);
+}
+.hero__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-bottom: var(--border) solid var(--edge);
+}
+
+/* Long code lines and addresses scroll or wrap inside their column, never the page. */
+code {
+  overflow-wrap: anywhere;
+}
+.row > *,
+.section__body,
+.reading {
+  min-width: 0;
+}
+.reading,
+.row__text,
+.faq__a {
+  overflow-wrap: anywhere;
+}
+
+/* A hash or a key: mono, small, never uppercased (it is copied as written). */
+.hash {
+  display: block;
+  margin-top: var(--space-1);
+  font-family: var(--mono);
+  font-size: var(--text-label);
+  color: var(--label);
+  overflow-wrap: anywhere;
 }

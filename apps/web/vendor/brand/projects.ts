@@ -18,7 +18,7 @@ export interface ProjectEntry {
 export const MAIN_SITE = { slug: "main" as const, name: "Ari Cummings", url: "https://www.aricummings.com" };
 
 export const FALLBACK_PROJECTS: readonly ProjectEntry[] = [
-  { slug: "slate-rain", name: "Slate Rain", url: "https://slate-rain.aricummings.com", line: "A first-person stealth-survival drama.", status: "beta" },
+  { slug: "slate-rain", name: "Slate Rain", url: "https://slaterain.aricummings.com", line: "A first-person stealth-survival drama.", status: "beta" },
   { slug: "lapboard", name: "Lapboard", url: "https://lapboard.aricummings.com", line: "A logbook for track days: laps, sectors, bests and overlay video.", status: "closed test" },
   { slug: "enclave", name: "Enclave", url: "https://enclave.aricummings.com", line: "An open-source messenger built against surveillance.", status: "closed test" },
   { slug: "multiforge", name: "MultiForge", url: "https://multiforge.aricummings.com", line: "A multithreaded drop-in server for NeoForge. Free software.", status: "pre-release" },
