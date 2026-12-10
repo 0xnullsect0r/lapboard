@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { all, now, one, run } from "@/lib/db";
-import { getUser, UNVERIFIED_MESSAGE } from "@/lib/session";
+import { currentSession, UNVERIFIED_MESSAGE } from "@/lib/session";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -93,8 +93,11 @@ export async function uploaderFromRequest(req: Request): Promise<Uploader | Next
       return denied;
     }
   }
-  const u = await getUser();
-  if (!u) return denied;
+  const cur = await currentSession();
+  if (!cur) return denied;
+  // A view-as session (unified-admin staff) never uploads.
+  if (cur.claims.va) return NextResponse.json({ error: "This is a view-as session: it can look, but not change anything.", code: "view_as_read_only" }, { status: 403 });
+  const u = cur.user;
   if (u.email_verified_at == null) return NextResponse.json({ error: UNVERIFIED_MESSAGE, code: "email_unverified" }, { status: 403 });
   return { uid: u.id, source: "web" };
 }

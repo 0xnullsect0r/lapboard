@@ -122,3 +122,21 @@ export const activeJobs = (uid: number) =>
     "SELECT j.*, s.title FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE s.user_id = ? AND j.status IN ('queued','running','held') ORDER BY j.id",
     uid,
   );
+
+/* ---------------------------------------------------------------- worker contact */
+
+declare global {
+  var __lapWorkerSeen: number | undefined;
+}
+
+/** A worker asked for a job (POST /api/worker/claim): it is alive, busy or not. */
+export function markWorkerSeen(t = now()) {
+  globalThis.__lapWorkerSeen = t;
+}
+
+/** When a worker last made contact (unix s): a claim since this process started, or a job's heartbeat. */
+export function workerLastSeen(): number | null {
+  const beat = one<{ t: number | null }>("SELECT MAX(heartbeat) AS t FROM jobs")?.t ?? null;
+  const mem = globalThis.__lapWorkerSeen ?? null;
+  return mem == null ? beat : beat == null ? mem : Math.max(mem, beat);
+}

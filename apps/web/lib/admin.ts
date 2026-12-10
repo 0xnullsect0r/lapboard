@@ -8,7 +8,7 @@ import { DISK_RED, disk, quotaOf, recomputeUsage, usedBytes } from "@/lib/quota"
 import { getUser } from "@/lib/session";
 import { removeTree, sessionDir } from "@/lib/storage";
 import { revokeAllDevices } from "@/lib/tokens";
-import { audit, bumpEpoch, getUserById, isAdmin, issueEmailToken, markVerified, rotateSessionSalt, type User } from "@/lib/users";
+import { type Actor, actorFields, audit, bumpEpoch, getUserById, isAdmin, issueEmailToken, markVerified, rotateSessionSalt, type User } from "@/lib/users";
 import { forgetLiveUser } from "@/lib/live";
 import { clearSamples } from "@/lib/upload-status";
 import { recentErrors } from "@/lib/server-errors";
@@ -106,6 +106,8 @@ export class AdminError extends Error {
   constructor(
     message: string,
     public status = 400,
+    /** A short machine-readable reason, for the unified admin's API ({error, code}). */
+    public code = "refused",
   ) {
     super(message);
   }
@@ -113,21 +115,21 @@ export class AdminError extends Error {
 
 const MAX_QUOTA = 100 * 1024 ** 4;
 
-export function setQuota(actor: number, id: number, bytes: number, ip?: string) {
+export function setQuota(actor: Actor, id: number, bytes: number, ip?: string) {
   if (!Number.isFinite(bytes) || bytes < 0 || bytes > MAX_QUOTA) throw new AdminError("Quota must be between 0 and 100 TB.");
   const before = quotaOf(id);
   run("UPDATE users SET quota_bytes = ? WHERE id = ?", Math.round(bytes), id);
   recomputeUsage(id);
-  audit("admin.quota", { actor, target: id, detail: `${before} -> ${Math.round(bytes)}`, ip });
+  audit("admin.quota", { ...actorFields(actor), target: id, detail: `${before} -> ${Math.round(bytes)}`, ip });
 }
 
 /** Disable: every cookie (epoch) and phone token stops working at once. Enable: they stay signed out. */
-export function setDisabled(actor: number, id: number, disabled: boolean, ip?: string) {
-  if (actor === id && disabled) throw new AdminError("You can't disable your own account.");
+export function setDisabled(actor: Actor, id: number, disabled: boolean, ip?: string) {
+  if (actor === id && disabled) throw new AdminError("You can't disable your own account.", 400, "self");
   run("UPDATE users SET disabled_at = ? WHERE id = ?", disabled ? now() : null, id);
   bumpEpoch(id);
   revokeAllDevices(id);
-  audit(disabled ? "admin.disable" : "admin.enable", { actor, target: id, ip });
+  audit(disabled ? "admin.disable" : "admin.enable", { ...actorFields(actor), target: id, ip });
 }
 
 /**
@@ -135,13 +137,13 @@ export function setDisabled(actor: number, id: number, disabled: boolean, ip?: s
  * shares, … cascade from users). The typed confirmation must be the account's email.
  * The audit keeps only a hash of the email.
  */
-export function deleteUser(actor: number, id: number, confirm: string, ip?: string) {
+export function deleteUser(actor: Actor, id: number, confirm: string, ip?: string) {
   const u = getUserById(id);
-  if (!u) throw new AdminError("not found", 404);
-  if (actor === id) throw new AdminError("You can't delete your own account here.");
-  if (confirm.trim().toLowerCase() !== u.email.toLowerCase()) throw new AdminError("Type the account's email address exactly to confirm.");
+  if (!u) throw new AdminError("not found", 404, "not_found");
+  if (actor === id) throw new AdminError("You can't delete your own account here.", 400, "self");
+  if (confirm.trim().toLowerCase() !== u.email.toLowerCase()) throw new AdminError("Type the account's email address exactly to confirm.", 400, "confirm");
   if (u.role === "admin" && one<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled_at IS NULL")!.n <= 1) {
-    throw new AdminError("That is the last admin.");
+    throw new AdminError("That is the last admin.", 409, "last_admin");
   }
   const sids = all<{ id: string }>("SELECT id FROM sessions WHERE user_id = ?", id).map((r) => r.id);
   const liveIds = all<{ id: string }>("SELECT id FROM live_sessions WHERE user_id = ?", id).map((r) => r.id);
@@ -154,36 +156,36 @@ export function deleteUser(actor: number, id: number, confirm: string, ip?: stri
     clearSamples(sid);
   }
   forgetLiveUser(id, liveIds);
-  audit("admin.delete_user", { actor, target: id, detail: `email_sha256:${hashToken(u.email.toLowerCase())} sessions:${sids.length}`, ip });
+  audit("admin.delete_user", { ...actorFields(actor), target: id, detail: `email_sha256:${hashToken(u.email.toLowerCase())} sessions:${sids.length}`, ip });
 }
 
-export function resendVerification(actor: number, id: number, req?: Request, ip?: string) {
+export function resendVerification(actor: Actor, id: number, req?: Request, ip?: string) {
   const u = getUserById(id);
   if (!u) throw new AdminError("not found", 404);
   if (u.email_verified_at != null) throw new AdminError("That address is already verified.");
   const token = issueEmailToken(id, "verify");
   queueMail(verifyMail(u.email, `${publicUrl(req)}/verify?token=${token}`));
-  audit("admin.resend_verification", { actor, target: id, ip });
+  audit("admin.resend_verification", { ...actorFields(actor), target: id, ip });
 }
 
-export function adminMarkVerified(actor: number, id: number, ip?: string) {
+export function adminMarkVerified(actor: Actor, id: number, ip?: string) {
   markVerified(id);
-  audit("admin.mark_verified", { actor, target: id, ip });
+  audit("admin.mark_verified", { ...actorFields(actor), target: id, ip });
 }
 
 /** Clears TOTP, passkeys and recovery codes: the user signs in with the password alone and can set 2FA up again. */
-export function reset2fa(actor: number, id: number, ip?: string) {
+export function reset2fa(actor: Actor, id: number, ip?: string) {
   tx(() => {
     run("UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = ?", id);
     run("DELETE FROM passkeys WHERE user_id = ?", id);
     run("DELETE FROM recovery_codes WHERE user_id = ?", id);
   });
-  audit("admin.reset_2fa", { actor, target: id, ip });
+  audit("admin.reset_2fa", { ...actorFields(actor), target: id, ip });
 }
 
 /** Writes the audit row for a read-only "view as" page. */
-export function auditViewAs(actor: number, target: number, what: string, ip?: string) {
-  audit("admin.view_as", { actor, target, detail: what.slice(0, 300), ip });
+export function auditViewAs(actor: Actor, target: number, what: string, ip?: string) {
+  audit("admin.view_as", { ...actorFields(actor), target, detail: what.slice(0, 300), ip });
 }
 
 /* ---------------------------------------------------------------- health */
@@ -264,6 +266,8 @@ export interface AuditRow {
   id: number;
   at: number;
   actor_id: number | null;
+  /** Unified-admin staff as JSON {"id","email"}, or "" (lib/users ExtActor). */
+  actor_ext: string;
   actor_email: string | null;
   target_user_id: number | null;
   target_email: string | null;
@@ -306,3 +310,63 @@ export function auditLog(o: { action?: string; user?: string; page?: number } = 
 
 /** The client address for the audit log (lib/ratelimit clientIp: X-Real-IP or the rightmost X-Forwarded-For hop). */
 export const clientIp = (req: Request) => realClientIp(req.headers);
+
+/* ---------------------------------------------------------------- the unified admin's reads (/internal/admin/*) */
+
+/** Users, newest first, a page at a time: `before` is the last id of the previous page. */
+export function usersPage(o: { q?: string; limit?: number; before?: number | null }): { rows: AdminUserRow[]; next: number | null } {
+  const q = (o.q ?? "").trim().slice(0, 100);
+  const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (q) {
+    where.push("(u.email LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\' OR u.id = ?)");
+    args.push(like, like, Number(q) || -1);
+  }
+  if (o.before != null) {
+    where.push("u.id < ?");
+    args.push(o.before);
+  }
+  const limit = Math.min(200, Math.max(1, Math.floor(o.limit ?? 50)));
+  const raw = all<RawUser>(`${USER_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY u.id DESC LIMIT ?`, ...args, limit + 1);
+  const more = raw.length > limit;
+  const rows = raw.slice(0, limit).map(toRow);
+  return { rows, next: more ? rows.at(-1)!.id : null };
+}
+
+/** A user's recorded sessions, newest first, and how many files they uploaded. */
+export function userActivity(id: number, limit = 10) {
+  const sessions = all<{ id: string; title: string; track: string | null; started_at: number | null; created_at: number; laps_done: number; best_lap_s: number | null; status: string; video_status: string }>(
+    `SELECT s.id, s.title, t.name AS track, s.started_at, s.created_at, s.laps_done, s.best_lap_s, s.status, s.video_status
+     FROM sessions s LEFT JOIN tracks t ON t.id = s.track_id WHERE s.user_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`,
+    id,
+    limit,
+  );
+  const uploads = one<{ n: number }>("SELECT COUNT(*) AS n FROM files f JOIN sessions s ON s.id = f.session_id WHERE s.user_id = ? AND f.kind != 'render'", id)!.n;
+  return { sessions, uploads };
+}
+
+/** The audit log, newest first, a page at a time: `before` is the last id of the previous page. */
+export function auditPage(o: { before?: number | null; limit?: number }): { rows: AuditRow[]; next: number | null } {
+  const limit = Math.min(500, Math.max(1, Math.floor(o.limit ?? 100)));
+  const raw = all<AuditRow>(
+    `SELECT a.*, ua.email AS actor_email, ut.email AS target_email FROM audit a
+     LEFT JOIN users ua ON ua.id = a.actor_id LEFT JOIN users ut ON ut.id = a.target_user_id
+     ${o.before != null ? "WHERE a.id < ?" : ""} ORDER BY a.id DESC LIMIT ?`,
+    ...(o.before != null ? [o.before] : []),
+    limit + 1,
+  );
+  const more = raw.length > limit;
+  const rows = raw.slice(0, limit);
+  return { rows, next: more ? rows.at(-1)!.id : null };
+}
+
+/** Counts that must match before and after a move (the cutover into the unified stack). */
+export function stats() {
+  const n = (sql: string) => one<{ n: number }>(sql)!.n;
+  return {
+    users: n("SELECT COUNT(*) AS n FROM users"),
+    sessions: n("SELECT COUNT(*) AS n FROM sessions"),
+    uploads: n("SELECT COUNT(*) AS n FROM files WHERE kind != 'render'"),
+  };
+}

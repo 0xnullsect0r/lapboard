@@ -214,6 +214,19 @@ export const MIGRATIONS: Migration[] = [
   // cookies' jti until they expire. shares.legacy marks live links from before the share sheet:
   // only those still open /live/<id>?share=.
   (d) => usersRebuildMigration(d),
+  // 10: the unified admin (admin.aricummings.com, through /internal/admin/*). Its staff are not
+  // Lapboard users: audit.actor_ext holds such an actor as JSON {"id","email"} (actor_id stays
+  // null). view_as_tokens makes each view-as link work once (jti; unix seconds).
+  `
+  ALTER TABLE audit ADD COLUMN actor_ext TEXT NOT NULL DEFAULT '';
+  CREATE TABLE view_as_tokens (
+    jti        TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    actor      TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at    INTEGER
+  );
+  `,
 ];
 
 /** Columns of users as migrations 7 and 8 left them (migration 9 copies exactly these). */

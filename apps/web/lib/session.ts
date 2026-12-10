@@ -28,7 +28,8 @@ export async function currentSession(): Promise<{ user: User; claims: VerifiedSe
   } catch {
     // outside a request (tests)
   }
-  touchSeen(u, ip);
+  // A view-as session (unified-admin staff) isn't the user using the site.
+  if (!c.va) touchSeen(u, ip);
   return { user: u, claims: c };
 }
 

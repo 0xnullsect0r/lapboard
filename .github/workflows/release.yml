@@ -70,6 +70,7 @@ jobs:
           file: infra/Dockerfile.${{ matrix.app }}
           platforms: linux/amd64
           push: true
+          build-args: LAPBOARD_VERSION=${{ github.ref_name }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

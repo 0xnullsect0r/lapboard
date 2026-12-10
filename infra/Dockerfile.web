@@ -16,6 +16,9 @@ COPY apps/web/ ./
 RUN pnpm build
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+# The release tag (the release workflow passes it); /internal/admin/health reports it.
+ARG LAPBOARD_VERSION=dev
+ENV LAPBOARD_VERSION=${LAPBOARD_VERSION}
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 DATA_DIR=/data
 WORKDIR /app
 COPY --from=build --chown=node:node /app/.next/standalone ./

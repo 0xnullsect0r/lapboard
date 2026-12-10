@@ -20,7 +20,15 @@ export interface SessionClaims {
    * account it was made for, even if a user id were ever handed out again.
    */
   ss: string;
+  /**
+   * A view-as session (docs/spec/accounts.md, "Admin"): unified-admin staff looking at this
+   * account, read-only. Their id and email, as the audit log names them.
+   */
+  va?: { id: number; email: string };
 }
+
+/** How long a view-as session lasts. */
+export const VIEW_AS_TTL_SEC = 30 * 60;
 
 /** A verified cookie also has its own id (for signing out just this one) and its times (unix s). */
 export interface VerifiedSession extends SessionClaims {
@@ -32,14 +40,14 @@ export interface VerifiedSession extends SessionClaims {
 const key = () => subKey("lapboard:jwt");
 
 export async function signSession(c: SessionClaims): Promise<string> {
-  return new SignJWT({ uid: c.uid, adm: c.adm, ep: c.ep, ss: c.ss })
+  return new SignJWT({ uid: c.uid, adm: c.va ? false : c.adm, ep: c.ep, ss: c.ss, ...(c.va ? { va: { id: c.va.id, email: c.va.email } } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setJti(randomUUID())
     .setSubject(String(c.uid))
     .setIssuer(JWT_ISSUER)
     .setAudience(JWT_AUDIENCE)
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_TTL_SEC}s`)
+    .setExpirationTime(`${c.va ? VIEW_AS_TTL_SEC : SESSION_TTL_SEC}s`)
     .sign(key());
 }
 
@@ -59,7 +67,9 @@ export async function verifySession(token: string | undefined): Promise<Verified
     if (typeof uid !== "number" || !Number.isInteger(uid) || uid < 1 || payload.sub !== String(uid)) return null;
     if (typeof payload.ep !== "number" || typeof payload.ss !== "string" || !payload.ss) return null;
     if (typeof payload.jti !== "string" || typeof payload.iat !== "number" || typeof payload.exp !== "number") return null;
-    return { uid, adm: payload.adm === true, ep: payload.ep, ss: payload.ss, jti: payload.jti, iat: payload.iat, exp: payload.exp };
+    const va = payload.va as { id?: unknown; email?: unknown } | undefined;
+    const viewAs = va && typeof va.id === "number" && typeof va.email === "string" ? { va: { id: va.id, email: va.email } } : {};
+    return { uid, adm: payload.adm === true && !va, ep: payload.ep, ss: payload.ss, jti: payload.jti, iat: payload.iat, exp: payload.exp, ...viewAs };
   } catch {
     return null;
   }

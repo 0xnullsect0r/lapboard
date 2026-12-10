@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { viaProxy } from "@/lib/forwarded";
 import { SESSION_COOKIE, verifySession } from "@/lib/jwt";
 
 /**
@@ -31,7 +32,7 @@ const OPEN_PREFIXES = ["/api/auth/", "/api/device/", "/api/worker/"];
  */
 const SHARE_PREFIXES = ["/s/", "/api/s/"];
 const OPEN_EXACT = new Set([
-  "/api/health", "/.well-known/webauthn", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
+  "/api/health", "/.well-known/webauthn", "/admin-view", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
   "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png",
 ]);
 /**
@@ -39,6 +40,13 @@ const OPEN_EXACT = new Set([
  * and /delete-account are the same for everyone.
  */
 const PUBLIC_PAGES = new Set(["/login", "/signup", "/verify", "/setup", "/forgot", "/reset", "/confirm-email", "/terms", "/privacy", "/app", "/delete-account"]);
+/** GETs a view-as session may not make: whole-account data exports. */
+const VIEW_AS_BLOCKED = new Set(["/api/export", "/api/account/export"]);
+/** A view-as session (lib/view-as.ts) looks and never changes anything: every write except signing out, and the exports, are refused. */
+const viewAsRefused = (req: NextRequest) =>
+  (req.method !== "GET" && req.method !== "HEAD" && req.nextUrl.pathname !== "/api/auth/logout") || VIEW_AS_BLOCKED.has(req.nextUrl.pathname);
+const viewAsRefusal = () =>
+  NextResponse.json({ error: "This is a view-as session: it can look, but not change or export anything.", code: "view_as_read_only" }, { status: 403 });
 const SHARE_PATHS = [/^\/live\/[^/]+$/, /^\/api\/live\/[^/]+\/(stream|media)$/];
 
 /** A share-link view: checked by the page / stream route itself. */
@@ -98,11 +106,21 @@ export async function proxy(req: NextRequest) {
   const to = (path: string, status = 307) => new NextResponse(null, { status, headers: { Location: path } });
   const isApi = pathname.startsWith("/api/");
 
+  // The unified admin's API: its handlers check the token. Anything that came through a proxy
+  // (the public port) is refused here already, as if the area didn't exist.
+  if (pathname.startsWith("/internal/")) {
+    if (viaProxy(req.headers)) return NextResponse.json({ error: "not found", code: "not_found" }, { status: 404 });
+    return pass();
+  }
+  // Lapboard's own admin pages hand over to the unified admin when it is configured.
+  const adminRedirect = process.env.LAPBOARD_ADMIN_REDIRECT?.trim();
+  if (adminRedirect && (pathname === "/admin" || pathname.startsWith("/admin/"))) return to(adminRedirect, 302);
   if (OPEN_EXACT.has(pathname)) return pass();
   if (OPEN_PREFIXES.some((p) => pathname.startsWith(p))) {
     if (pathname.startsWith("/api/auth/") && crossSiteWrite(req)) {
       return NextResponse.json({ error: "cross-site request refused" }, { status: 403 });
     }
+    if (pathname.startsWith("/api/auth/") && (await verifySession(req.cookies.get(SESSION_COOKIE)?.value))?.va && viewAsRefused(req)) return viewAsRefusal();
     return pass();
   }
 
@@ -126,6 +144,9 @@ export async function proxy(req: NextRequest) {
     return isApi ? NextResponse.json({ error: "not found" }, { status: 404 }) : to("/");
   }
   if (pathname === "/first-run") return to("/");
+  // A view-as session (unified-admin staff, lib/view-as.ts) looks and never changes anything:
+  // every write is refused except signing out, and so are the data exports.
+  if (session.va && viewAsRefused(req)) return viewAsRefusal();
   if (isApi && crossSiteWrite(req)) return NextResponse.json({ error: "cross-site request refused" }, { status: 403 });
   return pass();
 }

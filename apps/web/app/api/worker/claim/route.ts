@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { all, getSettings, one, run, now } from "@/lib/db";
 import { channelConfigs } from "@/lib/ingest";
-import { claim } from "@/lib/jobs";
+import { claim, markWorkerSeen } from "@/lib/jobs";
 import { rawPath, relToData, renderPath } from "@/lib/storage";
 import { isWorker } from "@/lib/tokens";
 import { claimTrack } from "@/lib/tracks";
@@ -21,6 +21,7 @@ export async function POST(req: Request) {
   if (!isWorker(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  markWorkerSeen();
   const job = claim(body.data.worker, body.data.kinds);
   if (!job) return NextResponse.json({ job: null });
 

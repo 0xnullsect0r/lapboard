@@ -267,17 +267,31 @@ export function consumeEmailToken(token: string, kind: EmailTokenKind): { userId
 /* ---------------------------------------------------------------- audit */
 
 /** Dotted action names: auth.login, auth.login_failed, auth.signup, auth.verified, admin.view_as, … Never secrets in `detail`. */
-export function audit(action: string, o: { actor?: number | null; target?: number | null; detail?: string; ip?: string } = {}) {
+export function audit(action: string, o: { actor?: number | null; actorExt?: ExtActor | null; target?: number | null; detail?: string; ip?: string } = {}) {
   run(
-    "INSERT INTO audit (at, actor_id, target_user_id, action, detail, ip) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO audit (at, actor_id, actor_ext, target_user_id, action, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)",
     now(),
     o.actor ?? null,
+    o.actorExt ? JSON.stringify({ id: o.actorExt.id, email: o.actorExt.email.slice(0, 254) }) : "",
     o.target ?? null,
     action,
     (o.detail ?? "").slice(0, 500),
     (o.ip ?? "").slice(0, 64),
   );
 }
+
+/** Staff of the unified admin (admin.aricummings.com): not a Lapboard user, named in the audit log. */
+export interface ExtActor {
+  id: number;
+  email: string;
+}
+
+/** Who did an admin action: a Lapboard admin (their user id) or unified-admin staff. */
+export type Actor = number | { ext: ExtActor };
+
+/** The audit fields for an actor. */
+export const actorFields = (a: Actor): { actor: number | null; actorExt: ExtActor | null } =>
+  typeof a === "number" ? { actor: a, actorExt: null } : { actor: null, actorExt: a.ext };
 
 export const recentAudit = (limit = 100) =>
   all<{ id: number; at: number; actor_id: number | null; target_user_id: number | null; action: string; detail: string; ip: string }>(
