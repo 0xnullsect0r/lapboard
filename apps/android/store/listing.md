@@ -94,8 +94,8 @@ Tags to pick in Console (if offered): Racing, Car, Sports tracker.
 
 All screenshots are from an emulator with synthetic data only: the "Demo Circuit" is a made-up
 course (`tools/demo_circuit.py`) on open desert, driven by a simulated car. The
-camera frames are the emulator's virtual camera. Regenerate the graphics with
-`python3 tools/make_graphics.py`.
+camera frames are the emulator's virtual camera. The icon and the feature graphic come from the
+brand repository (0xnullsect0r/nullsector-brand, `logos/lapboard/`): `scripts/sync-icons.sh`.
 
 Screenshots, in order: 1 recording screen (nav + overview), 2 cluster view (during a Demo drive,
 its banner visible), 3 session laps and sectors, 4 speed map and replay, 5 lap compare graphs,

@@ -112,12 +112,12 @@ fun Tone.sectorWord(): String = when (this) {
 
 /* ---------------------------------------------------------------- brand */
 
-/** The mark (same as the launcher icon and the website favicon): three slanted timing bars on a dark tile. */
+/** The mark (same as the launcher icon and the website favicon; 0xnullsect0r/nullsector-brand logos/lapboard): three slanted timing bars on the ink tile. */
 @Composable
 fun Logo(size: Dp = 22.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val k = this.size.width / 32f
-        drawRoundRect(Color(0xFF080B0F), cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f * k))
+        drawRoundRect(Color(0xFF070907), cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f * k))
         fun bar(c: Long, vararg xy: Float) {
             val p = androidx.compose.ui.graphics.Path()
             p.moveTo(xy[0] * k, xy[1] * k)
@@ -125,9 +125,9 @@ fun Logo(size: Dp = 22.dp, modifier: Modifier = Modifier) {
             p.close()
             drawPath(p, Color(c))
         }
-        bar(0xFF21D4ED, 9f, 6f, 15f, 6f, 10.5f, 26f, 4.5f, 26f)
-        bar(0xFFE6EEF5, 18f, 6f, 24f, 6f, 19.5f, 26f, 13.5f, 26f)
-        bar(0xFFB56CFF, 27f, 17f, 29.5f, 17f, 27.5f, 26f, 25f, 26f)
+        bar(0xFF6E98EE, 9f, 6f, 15f, 6f, 10.5f, 26f, 4.5f, 26f)
+        bar(0xFFE2DAC2, 18f, 6f, 24f, 6f, 19.5f, 26f, 13.5f, 26f)
+        bar(0xFF3C77E0, 27f, 17f, 29.5f, 17f, 27.5f, 26f, 25f, 26f)
     }
 }
 
