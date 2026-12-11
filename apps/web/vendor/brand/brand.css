@@ -255,9 +255,10 @@ strong {
 .crossnav__link[data-to="main"]:hover { color: var(--accent-main-bright); }
 .crossnav__link[data-to="slate-rain"]:hover { color: var(--accent-slate-rain-bright); }
 .crossnav__link[data-to="lapboard"]:hover { color: var(--accent-lapboard-bright); }
-.crossnav__link[data-to="jarvis"]:hover { color: var(--accent-jarvis-bright); }
+.crossnav__link[data-to="aetheris"]:hover { color: var(--accent-aetheris-bright); }
 .crossnav__link[data-to="enclave"]:hover { color: var(--accent-enclave-bright); }
 .crossnav__link[data-to="multiforge"]:hover { color: var(--accent-multiforge-bright); }
+.crossnav__link[data-to="inis"]:hover { color: var(--accent-inis-bright); }
 .crossnav__mark {
   display: inline-block;
   width: 6px;
@@ -268,9 +269,10 @@ strong {
 .crossnav__link[data-to="main"] .crossnav__mark { background: var(--accent-main-bright); }
 .crossnav__link[data-to="slate-rain"] .crossnav__mark { background: var(--accent-slate-rain-bright); }
 .crossnav__link[data-to="lapboard"] .crossnav__mark { background: var(--accent-lapboard-bright); }
-.crossnav__link[data-to="jarvis"] .crossnav__mark { background: var(--accent-jarvis-bright); }
+.crossnav__link[data-to="aetheris"] .crossnav__mark { background: var(--accent-aetheris-bright); }
 .crossnav__link[data-to="enclave"] .crossnav__mark { background: var(--accent-enclave-bright); }
 .crossnav__link[data-to="multiforge"] .crossnav__mark { background: var(--accent-multiforge-bright); }
+.crossnav__link[data-to="inis"] .crossnav__mark { background: var(--accent-inis-bright); }
 
 /* ---- the site header (each site's own) ------------------------------------ */
 .site-header {
@@ -298,6 +300,13 @@ strong {
   text-transform: uppercase;
   color: var(--bone);
   text-decoration: none;
+}
+/* The project's mark before its name (the same mark as its favicon and app icon; nullsector-brand). */
+.site-header__mark {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin-right: var(--space-2);
 }
 .site-header__nav {
   display: flex;

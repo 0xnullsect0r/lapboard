@@ -24,7 +24,7 @@ export const ratio = (a, b) => {
   return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
 };
 
-const sites = ["main", "slate-rain", "lapboard", "jarvis", "enclave", "multiforge"];
+const sites = ["main", "slate-rain", "lapboard", "aetheris", "enclave", "multiforge", "inis"];
 const failures = [];
 const accents = sites.map((slug) => {
   const fill = hex(`accent-${slug}`);

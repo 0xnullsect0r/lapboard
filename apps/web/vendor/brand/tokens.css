@@ -1,6 +1,6 @@
 /*
   The ONLY token source for every site of Ari's (www, admin, Slate Rain, Lapboard, Enclave,
-  MultiForge, Jarvis). Dark only: no light palette, no toggle. Rules and measured ratios:
+  MultiForge, Aetheris, INIS Online). Dark only: no light palette, no toggle. Rules and measured ratios:
   design-system/shared/MASTER.md. scripts/tokens.mjs re-measures every pair and writes
   tokens.json; it fails if any accent pair drops under 4.5:1.
 
@@ -44,16 +44,18 @@
   /* every site's accent pair, as constants: the CrossNav names each project in its own colour */
   --accent-main: #ff4d00;
   --accent-main-bright: #ff6a26;
-  --accent-slate-rain: #ba6232;
-  --accent-slate-rain-bright: #d67e50;
+  --accent-slate-rain: #ecd936;
+  --accent-slate-rain-bright: #f7e87a;
   --accent-lapboard: #3c77e0;
   --accent-lapboard-bright: #6e98ee;
-  --accent-jarvis: #4aa8f5;
-  --accent-jarvis-bright: #8dcbfa;
+  --accent-aetheris: #4aa8f5;
+  --accent-aetheris-bright: #8dcbfa;
   --accent-enclave: #1aa3ae;
   --accent-enclave-bright: #47c6cf;
   --accent-multiforge: #e04a1f;
   --accent-multiforge-bright: #ff7a52;
+  --accent-inis: #a77bf3;
+  --accent-inis-bright: #c4a8f8;
 
   /* this page's one loud colour: a fill (--ink on it) and its text/link/hover/focus form */
   --accent: var(--accent-main);
@@ -94,6 +96,7 @@
 
 [data-project="slate-rain"] { --accent: var(--accent-slate-rain); --accent-bright: var(--accent-slate-rain-bright); }
 [data-project="lapboard"]   { --accent: var(--accent-lapboard);   --accent-bright: var(--accent-lapboard-bright); }
-[data-project="jarvis"]     { --accent: var(--accent-jarvis);     --accent-bright: var(--accent-jarvis-bright); }
+[data-project="aetheris"]     { --accent: var(--accent-aetheris);     --accent-bright: var(--accent-aetheris-bright); }
 [data-project="enclave"]    { --accent: var(--accent-enclave);    --accent-bright: var(--accent-enclave-bright); }
 [data-project="multiforge"] { --accent: var(--accent-multiforge); --accent-bright: var(--accent-multiforge-bright); }
+[data-project="inis"]       { --accent: var(--accent-inis);       --accent-bright: var(--accent-inis-bright); }

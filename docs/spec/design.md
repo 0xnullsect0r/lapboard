@@ -3,7 +3,7 @@
 ## The website: the shared design system (Decided, owner, 2026-12-10)
 
 Since 2026-12-10 the **website** follows the one style guide of all of Ari's sites (www,
-admin, Slate Rain, Lapboard, Enclave, MultiForge, Jarvis): `design-system/shared/MASTER.md`
+admin, Slate Rain, Lapboard, Enclave, MultiForge, Aetheris, INIS Online): `design-system/shared/MASTER.md`
 in the aricummings.com repository is the rule book, and its `packages/brand` is the only
 source of colours, fonts, radii and shared components. Lapboard vendors that package at a
 pinned commit in `apps/web/vendor/brand/` (`scripts/sync-brand.sh <commit>`; `PINNED` holds

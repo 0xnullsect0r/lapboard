@@ -2,7 +2,7 @@
 // is content (`site.projects[]` in the CMS, served at GET https://www.aricummings.com/api/projects);
 // this copy is the fallback baked in at build, used when the live one cannot be read.
 
-export type SiteSlug = "main" | "slate-rain" | "lapboard" | "enclave" | "multiforge" | "jarvis";
+export type SiteSlug = "main" | "slate-rain" | "lapboard" | "enclave" | "multiforge" | "aetheris" | "inis";
 
 export interface ProjectEntry {
   /** One of the known sites; anything else is dropped (the accents are keyed on it). */
@@ -22,10 +22,11 @@ export const FALLBACK_PROJECTS: readonly ProjectEntry[] = [
   { slug: "lapboard", name: "Lapboard", url: "https://lapboard.aricummings.com", line: "A logbook for track days: laps, sectors, bests and overlay video.", status: "closed test" },
   { slug: "enclave", name: "Enclave", url: "https://enclave.aricummings.com", line: "An open-source messenger built against surveillance.", status: "closed test" },
   { slug: "multiforge", name: "MultiForge", url: "https://multiforge.aricummings.com", line: "A multithreaded drop-in server for NeoForge. Free software.", status: "pre-release" },
-  { slug: "jarvis", name: "Jarvis", url: "https://jarvis.aricummings.com", line: "A personal orchestrator that hands real work to coding agents.", status: "in use" },
+  { slug: "aetheris", name: "Aetheris", url: "https://aetheris.aricummings.com", line: "A personal orchestrator that hands real work to coding agents.", status: "in use" },
+  { slug: "inis", name: "INIS Online", url: "https://inis.aricummings.com", line: "A fan-made digital adaptation of the board game INIS. Unofficial.", status: "closed test" },
 ];
 
-const KNOWN = new Set<string>(["slate-rain", "lapboard", "enclave", "multiforge", "jarvis"]);
+const KNOWN = new Set<string>(["slate-rain", "lapboard", "enclave", "multiforge", "aetheris", "inis"]);
 
 /**
  * Cleans a list from content: known slugs only, once each, https URLs only, text fields as

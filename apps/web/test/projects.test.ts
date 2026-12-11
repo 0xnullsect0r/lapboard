@@ -24,7 +24,7 @@ describe("projects()", () => {
     const f = vi.fn(ok([
       { slug: "lapboard", name: "Lapboard", url: "https://lapboard.aricummings.com", line: "x", status: "closed test" },
       { slug: "evil", name: "Evil", url: "https://evil.example", line: "", status: "" },
-      { slug: "jarvis", name: "Jarvis", url: "http://jarvis.aricummings.com", line: "", status: "" },
+      { slug: "aetheris", name: "Aetheris", url: "http://aetheris.aricummings.com", line: "", status: "" },
     ]));
     const list = await projects(f as unknown as typeof fetch);
     expect(list.map((p) => p.slug)).toEqual(["lapboard"]);
