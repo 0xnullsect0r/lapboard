@@ -291,6 +291,13 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit 
                 Divider()
                 SettingRow("Fira Sans and Fira Sans Condensed", sub = "SIL Open Font License 1.1", onClick = { license = "licenses/FiraSans-OFL.txt" })
                 SettingRow("MapLibre Native, OpenStreetMap, OpenMapTiles", sub = "BSD 2-Clause; map data ODbL", onClick = { license = "licenses/MapLibre-BSD2.txt" })
+                // Blindspot's engine (third_party/blindspot) and what it brings.
+                SettingRow("Blindspot engine", sub = "AGPL-3.0 · on-device routing, region packs and camera alerts · github.com/0xnullsect0r/blindspot")
+                SettingRow("Valhalla, valhalla-mobile", sub = "MIT · routing engine")
+                SettingRow("Region packs", sub = "Roads, places and search © OpenStreetMap contributors (ODbL 1.0); Protomaps basemap; camera locations from DeFlock / OpenStreetMap and Ghost Kit (ODbL 1.0)")
+                SettingRow("SQLCipher", sub = "BSD 3-Clause (Zetetic) · offline search")
+                SettingRow("Bouncy Castle", sub = "MIT · region pack signatures")
+                SettingRow("Android for Cars App Library, kotlinx.serialization, OkHttp", sub = "Apache 2.0")
                 Divider()
                 SettingRow("Map tiles", sub = "Esri World Imagery and World Street Map")
                 Divider()
@@ -342,7 +349,7 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit 
         val text = remember(path) { runCatching { ctx.assets.open(path).bufferedReader().readText() }.getOrDefault("License text missing.") }
         AlertDialog(
             onDismissRequest = { license = null }, containerColor = Lb.c.panel, shape = SurfaceShape,
-            title = { Text("Font licence", style = LbType.heading(20.sp), color = Lb.c.fg) },
+            title = { Text("Licence", style = LbType.heading(20.sp), color = Lb.c.fg) },
             text = { Text(text, style = LbType.mono.copy(fontSize = 12.sp), color = Lb.c.muted, modifier = Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { DialogAction("Close", { license = null }) },
         )
