@@ -94,81 +94,82 @@ class TripTest {
     private fun northOf(m: Double, eastM: Double = 0.0) =
         (45.0 + m / M_PER_DEG) to (-122.0 + eastM / (M_PER_DEG * kotlin.math.cos(Math.toRadians(45.0))))
 
-    @Test fun maneuverAdvancesOnlyAfterPassingTheTurn() {
-        val f = TripFollower(lRoute().second)
+    /** Blindspot's Navigator following Lapboard's (OSRM) trip through engine.kt, one fix a second. */
+    private class Drive(val r: TripRoute) {
+        val nav = dev.nullsect0r.blindspot.core.nav.Navigator(EngineRoutes.toEngine(r, metric = true))
         var t = 0L
-        fun at(m: Double, east: Double = 0.0): TripProgress { val (la, lo) = northOf(m, east); t += 1_000_000_000L; return f.onFix(la, lo, t, 5.0) }
-        val a = at(100.0)
-        assertEquals(1, a.stepIndex)
-        assertEquals(900.0, a.toStepM, 3.0)
-        assertEquals("North Rd", a.roadName)
-        assertEquals(1400.0, a.remainingM, 3.0)
-        assertEquals(140.0, a.remainingS, 2.0)
-        val b = at(995.0)
-        assertEquals(1, b.stepIndex) // at the turn: still the turn ("now")
-        // past the corner, on East St
-        val c = at(1000.0, 40.0)
-        assertEquals(2, c.stepIndex)
-        assertEquals("East St", c.roadName)
-        assertFalse(c.arrived)
-        // never goes back to an earlier maneuver
-        assertEquals(2, at(1000.0, 5.0).stepIndex)
+        val said = ArrayList<String>()
+        fun at(m: Double, east: Double = 0.0, speed: Double = 15.0, bearing: Double? = null): TripProgress {
+            val (la, lo) = (45.0 + m / M_PER_DEG) to (-122.0 + east / (M_PER_DEG * kotlin.math.cos(Math.toRadians(45.0))))
+            t += 1000
+            val fix = dev.nullsect0r.blindspot.core.nav.Fix(dev.nullsect0r.blindspot.core.geo.LatLon(la, lo), t, 5.0, speed, bearing)
+            val p = nav.update(fix)
+            p.speak?.let { said += it }
+            return EngineRoutes.progress(p, r, fix.pos)
+        }
     }
 
-    @Test fun offRouteNeedsDistanceAndTime() {
-        val f = TripFollower(lRoute().second)
-        var t = 0L
-        fun at(m: Double, east: Double): TripProgress { val (la, lo) = northOf(m, east); t += 1_000_000_000L; return f.onFix(la, lo, t, 5.0) }
-        assertFalse(at(200.0, 0.0).offRoute)
-        // 30 m off: GPS noise, never off route
-        repeat(8) { assertFalse(at(220.0, 30.0).offRoute) }
-        // 120 m off: only after 4 s
-        val p1 = at(240.0, -120.0)
-        assertFalse(p1.offRoute)
-        assertTrue(p1.offRouteM > 100)
-        at(240.0, -120.0); at(240.0, -120.0); at(240.0, -120.0)
-        assertTrue(at(240.0, -120.0).offRoute)
-        // back on: clears at once
-        assertFalse(at(260.0, 0.0).offRoute)
+    @Test fun maneuverAdvancesOnlyAfterPassingTheTurn() {
+        val d = Drive(lRoute().second)
+        var p = d.at(0.0, bearing = 0.0)
+        assertEquals(1, p.stepIndex); assertEquals(1000.0, p.toStepM, 15.0); assertEquals("North Rd", p.roadName)
+        p = d.at(600.0, bearing = 0.0)
+        assertEquals(1, p.stepIndex); assertEquals(400.0, p.toStepM, 15.0)
+        p = d.at(1000.0, 60.0, bearing = 90.0)
+        assertEquals(2, p.stepIndex, "past the turn: the arrival is next")
+        assertEquals("East St", p.roadName)
+        assertFalse(p.offRoute)
+    }
+
+    @Test fun speaksEachPromptOnceInOrder() {
+        val d = Drive(lRoute().second)
+        for (m in 0..1000 step 20) d.at(m.toDouble(), bearing = 0.0)
+        assertEquals(listOf("In 400 metres, turn right onto East St", "In 100 metres, turn right onto East St", "Turn right onto East St"), d.said)
+    }
+
+    @Test fun offRouteAfterAFewFixesAway() {
+        val d = Drive(lRoute().second)
+        d.at(0.0, bearing = 0.0); d.at(100.0, bearing = 0.0)
+        assertFalse(d.at(150.0, 200.0).offRoute, "one fix away is not enough")
+        d.at(160.0, 220.0)
+        assertTrue(d.at(170.0, 240.0).offRoute)
+        assertTrue(d.at(170.0, 240.0).offRouteM > 150)
     }
 
     @Test fun arrivesNearTheDestination() {
-        val f = TripFollower(lRoute().second)
-        val (la, lo) = northOf(1000.0, 490.0)
-        val p = f.onFix(la, lo, 1L, 5.0)
+        val d = Drive(lRoute().second)
+        d.at(0.0, bearing = 0.0); d.at(500.0, bearing = 0.0); d.at(1000.0, 100.0, bearing = 90.0)
+        val p = d.at(1000.0, 490.0, bearing = 90.0)
         assertTrue(p.arrived)
-        assertTrue(p.remainingM < 30)
+        assertEquals(2, p.stepIndex)
+        assertEquals(0.0, p.remainingM, 15.0)
     }
 
-    @Test fun roadDrivenTwiceDoesNotJump() {
-        // out and back on the same road: progress stays on the pass being driven
-        val lat = DoubleArray(21) { i -> 45.0 + (if (i <= 10) i else 20 - i) * 50.0 / M_PER_DEG }
-        val lon = DoubleArray(21) { -122.0 + (if (i(it) > 10) 0.00002 else 0.0) }
-        val r = TripRoute(lat, lon, emptyList(), 1000.0, 100.0)
-        val f = TripFollower(r)
-        var t = 0L
-        for (m in listOf(100.0, 200.0, 300.0, 400.0, 480.0, 500.0, 450.0)) { val (a, b) = northOf(m); t += 1_000_000_000L; f.onFix(a, b, t) }
-        val (a, b) = northOf(400.0); t += 1_000_000_000L
-        val p = f.onFix(a, b, t)
-        assertEquals(600.0, p.sM, 15.0) // on the way back, not 400 m on the way out
+    @Test fun blindspotRoutesBecomeTripRoutes() {
+        val r = lRoute().second
+        val back = EngineRoutes.toTrip(EngineRoutes.toEngine(r, metric = false))
+        assertEquals(r.size, back.size)
+        assertEquals(r.steps.map { it.type to it.modifier }, back.steps.map { it.type to it.modifier })
+        assertEquals(r.steps.map { it.name }, back.steps.map { it.name })
+        for (i in r.steps.indices) assertEquals(r.steps[i].startM, back.steps[i].startM, 1.0)
+        assertEquals(r.distanceM, back.distanceM, 1e-6)
     }
-    private fun i(x: Int) = x
+
+    @Test fun promptsFitTheStep() {
+        val turn = TripStep("turn", "left", "Main Street", 0.0, 100.0, 10.0, 0.0, 0.0)
+        assertEquals(listOf(400.0, 100.0, 20.0), EngineRoutes.prompts(turn, 3000.0, true).map { it.beforeEndM })
+        assertEquals(listOf(100.0, 20.0), EngineRoutes.prompts(turn, 200.0, true).map { it.beforeEndM })
+        assertEquals(listOf(250.0, 100.0, 20.0), EngineRoutes.prompts(turn, 300.0, true).map { it.beforeEndM })
+        assertEquals(listOf(20.0), EngineRoutes.prompts(turn, 80.0, true).map { it.beforeEndM })
+        val arrive = TripStep("arrive", "", "", 0.0, 0.0, 0.0, 0.0, 0.0)
+        assertEquals(listOf(400.0, 100.0), EngineRoutes.prompts(arrive, 3000.0, true).map { it.beforeEndM })
+    }
 
     @Test fun beelineGivesDistanceAndCompass() {
         val (la, lo) = northOf(1000.0, 1000.0)
         val b = Beeline.between(45.0, -122.0, la, lo)
         assertEquals(1414.0, b.distanceM, 10.0)
         assertEquals("NE", b.compass)
-    }
-
-    @Test fun voiceStagesFireOnceEach() {
-        val said = HashSet<TripVoice.Stage>()
-        assertEquals(null, TripVoice.due(2000.0, 20.0, 3000.0, said))
-        val e = TripVoice.due(450.0, 20.0, 3000.0, said); assertEquals(TripVoice.Stage.EARLY, e); said += e!!
-        assertEquals(null, TripVoice.due(400.0, 20.0, 3000.0, said))
-        val c = TripVoice.due(150.0, 20.0, 3000.0, said); assertEquals(TripVoice.Stage.CLOSE, c); said += c!!
-        val n = TripVoice.due(10.0, 20.0, 3000.0, said); assertEquals(TripVoice.Stage.NOW, n); said += n!!
-        assertEquals(null, TripVoice.due(5.0, 20.0, 3000.0, said))
     }
 
     @Test fun spokenPhrases() {
@@ -182,6 +183,11 @@ class TripTest {
     @Test fun summaryRoundTrips() {
         val s = TripSummary("Current location", 45.0, -122.0, "Pioneer \"Square\"", 45.5, -122.6, 1500.0, 150.0, 1520.0, 170.0, true, 1, 1796332631000L, "abc")
         assertEquals(s, assertNotNull(TripSummary.parse(s.toJson())))
+        val device = s.copy(engine = "device", option = "fewest", cameras = 2)
+        assertEquals(device, assertNotNull(TripSummary.parse(device.toJson())))
+        // a trip.json written before the engine fields still reads
+        val old = s.toJson().replace(Regex(""",\"engine\".*\}$"""), "}")
+        assertEquals(s, assertNotNull(TripSummary.parse(old)))
     }
 }
 
@@ -196,9 +202,10 @@ class TripFixtureTest {
         // steps in order along the line, and the line about as long as the router says
         for (i in 1 until r.steps.size) assertTrue(r.steps[i].startM >= r.steps[i - 1].startM)
         assertEquals(r.distanceM, r.lengthM, r.distanceM * 0.05)
-        // following from the start: the first real maneuver is next
-        val f = TripFollower(r)
-        val p = f.onFix(r.lat[0], r.lon[0], 1L, 5.0)
+        // following from the start (Blindspot's Navigator): the first real maneuver is next
+        val nav = dev.nullsect0r.blindspot.core.nav.Navigator(EngineRoutes.toEngine(r, metric = true))
+        val at = dev.nullsect0r.blindspot.core.geo.LatLon(r.lat[0], r.lon[0])
+        val p = EngineRoutes.progress(nav.update(dev.nullsect0r.blindspot.core.nav.Fix(at, 1L, 5.0)), r, at)
         assertEquals(1, p.stepIndex)
         assertFalse(p.offRoute)
         assertEquals(r.durationS, p.remainingS, r.durationS * 0.05)

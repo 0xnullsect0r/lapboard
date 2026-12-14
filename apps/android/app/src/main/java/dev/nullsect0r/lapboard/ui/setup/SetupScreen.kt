@@ -253,7 +253,7 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
             val dest = plan.dest ?: return
             if (!plan.ready(here)) return
             controller!!.start(cfg)
-            dev.nullsect0r.lapboard.nav.TripNavigator.begin(ctx, controller, plan.start, dest, plan.route, plan.routeError)
+            dev.nullsect0r.lapboard.nav.TripNavigator.begin(ctx, controller, plan.start, dest, plan.planned, plan.routeError)
             dev.nullsect0r.lapboard.nav.TripPlans.used()
         } else controller!!.start(cfg)
         onStart()

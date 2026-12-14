@@ -168,11 +168,17 @@ internal fun TripPane(st: RecordingState, controller: RecorderController, metric
         else splitLine(r.lat, r.lon, r.cumM, p.sM)
     }
     val step: TripStep? = p?.stepIndex?.let { r?.steps?.getOrNull(it) }
+    // cameras still ahead on the route (Blindspot's engine); none on routes planned without camera data
+    val camerasAhead = remember(trip.planned, sKey) {
+        val along = p?.sM ?: 0.0
+        trip.planned?.hits?.filter { it.alongM > along - 30 }?.map { it.camera.lat to it.camera.lon } ?: emptyList()
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(NavColors.bg)) {
         val narrow = maxWidth < 420.dp
         NavMap(
             Modifier.fillMaxSize(),
             ahead = lines.second, behind = lines.first,
+            cameras = camerasAhead,
             car = fix?.toCar(), dest = trip.dest?.let { it.lat to it.lon },
             follow = true, tilt = true, carY = 0.7f,
         )
@@ -194,6 +200,11 @@ internal fun TripPane(st: RecordingState, controller: RecorderController, metric
                     Spacer(Modifier.width(8.dp))
                     Text(if (trip.rerouting) "Rerouting…" else "Finding a route…", color = NavColors.text, fontSize = 15.sp)
                 } else if (p?.offRoute == true) Chip { Text("Off route", color = NavColors.off, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                trip.alert?.let { a ->
+                    Chip(Modifier.semantics { contentDescription = "Camera ahead, ${Fmt.distance(a.distanceM, units)}" }) {
+                        Text(if (a.distanceM < 60) "Camera" else "Camera ${Fmt.distance(a.distanceM, units)}", color = NavColors.camera, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 trip.error?.takeIf { !trip.routing }?.let { e ->
                     Chip(Modifier.clickable(onClickLabel = "Retry routing") { TripNavigator.retry() }) {
                         Text(e, color = NavColors.off, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))

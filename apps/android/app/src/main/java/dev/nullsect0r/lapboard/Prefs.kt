@@ -221,6 +221,28 @@ class Prefs(context: Context) {
         get() = bool("navVoice", true)
         set(v) = setBool("navVoice", v)
 
+    // Navigate on Blindspot's engine (PLAN-ANDROID-AUTO.md part 1). Defaults keep today's behaviour.
+    /** Route option picked first in the preview: "fastest", "fewest" (cameras) or "balanced". */
+    var navRouteOption: String
+        get() = str("navRouteOption", "fastest").takeIf { it in listOf("fastest", "fewest", "balanced") } ?: "fastest"
+        set(v) = setStr("navRouteOption", v)
+    /** Online routing and search (the servers below) where no offline region covers the trip. */
+    var navOnlineFallback: Boolean
+        get() = bool("navOnlineFallback", true)
+        set(v) = setBool("navOnlineFallback", v)
+    /** Speed-camera alerts on the trip pane (and spoken, with spoken directions on). */
+    var navCameraAlerts: Boolean
+        get() = bool("navCameraAlerts", false)
+        set(v) = setBool("navCameraAlerts", v)
+    /** Region pack server (Blindspot's packs, docs/spec/packs.md there); blank = Blindspot's own. */
+    var packServer: String
+        get() = str("packServer", "")
+        set(v) = setStr("packServer", v.trim())
+    /** Region downloads wait for Wi-Fi. */
+    var packWifiOnly: Boolean
+        get() = bool("packWifiOnly", true)
+        set(v) = setBool("packWifiOnly", v)
+
     /** Emits on every change, so screens recompose with the new values. */
     fun changes(): Flow<Int> = callbackFlow {
         var n = 0

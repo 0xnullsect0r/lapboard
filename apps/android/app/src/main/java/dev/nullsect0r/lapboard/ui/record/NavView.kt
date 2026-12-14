@@ -87,6 +87,8 @@ internal object NavColors {
     val panel = Color(0xFF0A1019)
     val panelEdge = Color(0xFF1C3350)
     val off = Color(0xFFFFB03A)
+    /** Cameras on a Navigate route (the map's markers and the alert chip). */
+    val camera = Color(0xFFFFB020)
     /** An opaque mix of [c] over the background: glows overlap without beading. */
     fun glow(c: Color, amount: Float) = lerp(bg, c, amount)
 }

@@ -15,12 +15,16 @@ import dev.nullsect0r.lapboard.core.Core
 import dev.nullsect0r.lapboard.core.Fix
 import dev.nullsect0r.lapboard.core.Place
 import dev.nullsect0r.lapboard.core.Polyline
-import dev.nullsect0r.lapboard.core.TripFollower
-import dev.nullsect0r.lapboard.core.TripPhrases
+import dev.nullsect0r.lapboard.core.EngineRoutes
 import dev.nullsect0r.lapboard.core.TripProgress
 import dev.nullsect0r.lapboard.core.TripRoute
 import dev.nullsect0r.lapboard.core.TripSummary
-import dev.nullsect0r.lapboard.core.TripVoice
+import dev.nullsect0r.blindspot.core.avoid.OptionKind
+import dev.nullsect0r.blindspot.core.geo.LatLon
+import dev.nullsect0r.blindspot.core.nav.AlertLevel
+import dev.nullsect0r.blindspot.core.nav.Alerter
+import dev.nullsect0r.blindspot.core.nav.CameraAlert
+import dev.nullsect0r.blindspot.core.nav.Navigator
 import dev.nullsect0r.lapboard.data.Units
 import dev.nullsect0r.lapboard.recorder.RecorderController
 import dev.nullsect0r.lapboard.recorder.RecordingPhase
@@ -42,6 +46,10 @@ import java.util.Locale
  * are exactly as in Raw mode. It lives in the app process, which the recorder's foreground service
  * keeps alive, so guidance (and speech) carries on with the screen off or the app in the background.
  * Ends by itself when the recording stops; the trip is saved as sessions/<id>/trip.json.
+ *
+ * Guidance is Blindspot's [Navigator] (PLAN-ANDROID-AUTO.md part 1) on the route [NavEngine] planned:
+ * on the phone with camera avoidance where a region is installed, else the online route. Camera
+ * alerts (Settings → Navigation) come from Blindspot's [Alerter].
  */
 object TripNavigator {
     enum class Phase { IDLE, ACTIVE, ARRIVED }
@@ -51,7 +59,11 @@ object TripNavigator {
         val start: Place? = null,
         val dest: Place? = null,
         val route: TripRoute? = null,
+        /** The planned route behind [route] (engine, option, cameras). */
+        val planned: PlannedRoute? = null,
         val progress: TripProgress? = null,
+        /** The camera alert showing now (cleared after a few seconds). */
+        val alert: CameraAlert? = null,
         /** A route request is in flight (first route, Retry or a reroute). */
         val routing: Boolean = false,
         val rerouting: Boolean = false,
@@ -74,7 +86,10 @@ object TripNavigator {
     /** Bumped by every begin / end: a routing result for an older trip is dropped. */
     @Volatile private var gen = 0
     private var watch: Job? = null
-    private var follower: TripFollower? = null
+    private var navigator: Navigator? = null
+    private val alerter = Alerter()
+    private var cameraAlerts = false
+    private var metric = true
     private var lastFixNanos = 0L
     private var lastRerouteAt = 0L
     private var sessionId: String? = null
@@ -83,24 +98,22 @@ object TripNavigator {
     private var drivenM = 0.0
     private var prevFix: Fix? = null
     private var voice: Voice? = null
-    private var spokenStep = -1
-    private val spoken = HashSet<TripVoice.Stage>()
     private lateinit var app: Context
 
     /** Starts guidance on top of the recording [controller] has just started. [route] may be null (routing failed: beeline). */
     @Synchronized
-    fun begin(context: Context, controller: RecorderController, start: Place?, dest: Place, route: TripRoute?, error: String?) {
+    fun begin(context: Context, controller: RecorderController, start: Place?, dest: Place, route: PlannedRoute?, error: String?) {
         app = context.applicationContext
         val prefs = Prefs(app)
         end(save = false)
         val g = ++gen
-        follower = route?.let { TripFollower(it) }
+        navigator = route?.let { Navigator(it.engine, it.hits) }
+        alerter.reset(); cameraAlerts = prefs.navCameraAlerts
         lastFixNanos = 0L; lastRerouteAt = 0L; sessionId = null; drivenM = 0.0; prevFix = null
         startedAtUtc = System.currentTimeMillis(); startedNanos = SystemClock.elapsedRealtimeNanos()
-        spokenStep = -1; spoken.clear()
-        _state.value = State(Phase.ACTIVE, start, dest, route, error = error, voice = prefs.navVoice)
+        _state.value = State(Phase.ACTIVE, start, dest, route?.trip, route, error = error, voice = prefs.navVoice)
         if (prefs.navVoice) voice = Voice(app)
-        val metric = prefs.units == Units.KMH
+        metric = prefs.units == Units.KMH
         watch = scope.launch {
             // the state may still hold the previous recording's end (STOPPED, its id) until this one starts
             var running = false
@@ -116,28 +129,31 @@ object TripNavigator {
                 val fix = st.gps.lastFix ?: return@collect
                 if (fix.tNanos == lastFixNanos) return@collect
                 lastFixNanos = fix.tNanos
-                onFix(fix, metric)
+                onFix(fix)
             } }
         }
     }
 
     @Synchronized
-    private fun onFix(fix: Fix, metric: Boolean) {
+    private fun onFix(fix: Fix) {
         // parked GPS wanders: only count distance while moving
         prevFix?.let { p -> Core.distanceM(p.lat, p.lon, fix.lat, fix.lon).takeIf { it < 500 && fix.speedMps > 1.0 }?.let { drivenM += it } }
         prevFix = fix
         val s = _state.value
         val dest = s.dest ?: return
-        val f = follower
+        val nav = navigator
+        val r = s.route
         val beeline = Beeline.between(fix.lat, fix.lon, dest.lat, dest.lon)
-        if (f == null) {
+        if (nav == null || r == null) {
             // no route: straight line, and arrival by distance alone
-            val arrived = beeline.distanceM < TripFollower.ARRIVE_M * 1.5
+            val arrived = beeline.distanceM < EngineRoutes.ARRIVE_M * 1.5
             _state.update { it.copy(fix = fix, beeline = beeline, phase = if (arrived) Phase.ARRIVED else it.phase) }
             if (arrived && s.phase == Phase.ACTIVE) arrive()
             return
         }
-        val p = f.onFix(fix.lat, fix.lon, fix.tNanos, fix.accuracyM)
+        val pos = LatLon(fix.lat, fix.lon)
+        val np = nav.update(dev.nullsect0r.blindspot.core.nav.Fix(pos, fix.utcMillis, fix.accuracyM ?: 10.0, fix.speedMps, fix.headingDeg))
+        val p = EngineRoutes.progress(np, r, pos)
         _state.update { it.copy(fix = fix, progress = p, beeline = beeline) }
         if (p.arrived && s.phase == Phase.ACTIVE) { arrive(); return }
         if (s.phase != Phase.ACTIVE) return
@@ -145,21 +161,28 @@ object TripNavigator {
             reroute(fix)
             return
         }
-        speak(f.route, p, fix.speedMps, metric)
+        // Blindspot's prompts (Valhalla's, or Lapboard's own on online routes); never while off the route.
+        np.speak?.takeIf { !p.offRoute && _state.value.voice }?.let { voice?.say(it) }
+        if (cameraAlerts) {
+            val unavoidable = s.planned?.plan?.unavoidable?.map { it.camera.id }?.toSet() ?: emptySet()
+            alerter.onRoute(np.camerasAhead.map { it.first.camera to it.second }, unavoidable)?.let { onAlert(it) }
+        }
     }
 
-    private fun speak(r: TripRoute, p: TripProgress, speed: Double, metric: Boolean) {
-        val v = voice ?: return
-        if (!_state.value.voice || p.stepIndex < 0 || p.offRoute) return
-        if (p.stepIndex != spokenStep) { spokenStep = p.stepIndex; spoken.clear() }
-        val step = r.steps.getOrNull(p.stepIndex) ?: return
-        val before = r.steps.getOrNull(p.stepIndex - 1)?.lengthM ?: step.startM
-        val stage = TripVoice.due(p.toStepM, speed, before, spoken) ?: return
-        spoken += stage
-        // the "now" call of an arrival is said by arrive()
-        if (step.type == "arrive" && stage == TripVoice.Stage.NOW) return
-        v.say(TripPhrases.spoken(step, p.toStepM, metric))
+    private fun onAlert(a: CameraAlert) {
+        _state.update { it.copy(alert = a) }
+        if (_state.value.voice) voice?.say(cameraWords(a, metric))
+        val g = gen
+        scope.launch {
+            kotlinx.coroutines.delay(ALERT_SHOW_MS)
+            synchronized(this@TripNavigator) { if (g == gen && _state.value.alert === a) _state.update { it.copy(alert = null) } }
+        }
     }
+
+    /** "Camera in 400 metres" / "Camera ahead". */
+    fun cameraWords(a: CameraAlert, metric: Boolean): String =
+        if (a.level == AlertLevel.NEAR || a.distanceM < 60) "Camera ahead"
+        else "Camera in " + dev.nullsect0r.lapboard.core.TripPhrases.spokenDistance(a.distanceM, metric)
 
     @Synchronized
     private fun arrive() {
@@ -175,17 +198,17 @@ object TripNavigator {
         _state.update { it.copy(routing = true, rerouting = true) }
         if (_state.value.voice) voice?.say("Rerouting")
         val g = gen
+        val kind = _state.value.planned?.kind ?: optionOf(Prefs(app).navRouteOption)
         scope.launch {
             val r = attempt {
-                TripServices.route(Prefs(app), fix.lat to fix.lon, dest.lat to dest.lon, fix.headingDeg?.takeIf { fix.speedMps > 3 })
+                NavEngine.route(Prefs(app), fix.lat to fix.lon, dest.lat to dest.lon, kind, fix.headingDeg?.takeIf { fix.speedMps > 3 })
             }
             synchronized(this@TripNavigator) {
                 if (g != gen) return@launch
                 r.onSuccess { route ->
-                    Log.i(TAG, "rerouted: ${route.size} points, ${route.steps.size} steps")
-                    follower = TripFollower(route)
-                    spokenStep = -1; spoken.clear()
-                    _state.update { it.copy(route = route, routing = false, rerouting = false, error = null, reroutes = it.reroutes + 1, progress = null) }
+                    Log.i(TAG, "rerouted (${if (route.online) "online" else "device ${route.kind}"}): ${route.trip.size} points, ${route.trip.steps.size} steps, ${route.cameras} cameras")
+                    navigator = Navigator(route.engine, route.hits)
+                    _state.update { it.copy(route = route.trip, planned = route, routing = false, rerouting = false, error = null, reroutes = it.reroutes + 1, progress = null) }
                 }.onFailure { e ->
                     Log.i(TAG, "reroute failed: ${e.message}")
                     _state.update { it.copy(routing = false, rerouting = false, error = e.message ?: "Rerouting failed") }
@@ -208,14 +231,14 @@ object TripNavigator {
         lastRerouteAt = SystemClock.elapsedRealtime()
         _state.update { it.copy(routing = true) }
         val g = gen
+        val kind = _state.value.planned?.kind ?: optionOf(Prefs(app).navRouteOption)
         scope.launch {
-            val r = attempt { TripServices.route(Prefs(app), from, dest.lat to dest.lon, fix?.headingDeg?.takeIf { fix.speedMps > 3 }) }
+            val r = attempt { NavEngine.route(Prefs(app), from, dest.lat to dest.lon, kind, fix?.headingDeg?.takeIf { fix.speedMps > 3 }) }
             synchronized(this@TripNavigator) {
                 if (g != gen) return@launch
                 r.onSuccess { route ->
-                    follower = TripFollower(route)
-                    spokenStep = -1; spoken.clear()
-                    _state.update { it.copy(route = route, routing = false, error = null, progress = null) }
+                    navigator = Navigator(route.engine, route.hits)
+                    _state.update { it.copy(route = route.trip, planned = route, routing = false, error = null, progress = null) }
                 }.onFailure { e -> _state.update { it.copy(routing = false, error = e.message ?: "Routing failed") } }
             }
         }
@@ -240,7 +263,7 @@ object TripNavigator {
         if (save) save()
         watch?.cancel(); watch = null
         voice?.shutdown(); voice = null
-        follower = null
+        navigator = null
         _state.value = State()
     }
 
@@ -262,6 +285,9 @@ object TripNavigator {
             drivenDistanceM = drivenM, drivenDurationS = (SystemClock.elapsedRealtimeNanos() - startedNanos) / 1e9,
             arrived = s.phase == Phase.ARRIVED, reroutes = s.reroutes, startedAtUtcMillis = startedAtUtc,
             polyline6 = r?.let { Polyline.encode(it.lat, it.lon, 6) } ?: "",
+            engine = s.planned?.let { if (it.online) "online" else "device" } ?: "",
+            option = s.planned?.kind?.key() ?: "",
+            cameras = s.planned?.cameras,
         )
         runCatching {
             val dir = SessionStore.dir(app, id)
@@ -274,6 +300,7 @@ object TripNavigator {
 
     const val TRIP_FILE = "trip.json"
     private const val REROUTE_GAP_MS = 12_000L
+    private const val ALERT_SHOW_MS = 8_000L
     private const val TAG = "TripNavigator"
 
     /** Spoken prompts: navigation-guidance audio with transient may-duck focus (music dips; recording is untouched). */

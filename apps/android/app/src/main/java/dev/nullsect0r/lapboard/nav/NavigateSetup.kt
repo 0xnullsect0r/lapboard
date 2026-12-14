@@ -26,6 +26,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,7 +43,8 @@ import androidx.compose.ui.unit.sp
 import dev.nullsect0r.lapboard.Prefs
 import dev.nullsect0r.lapboard.core.Beeline
 import dev.nullsect0r.lapboard.core.Place
-import dev.nullsect0r.lapboard.core.TripRoute
+import dev.nullsect0r.blindspot.core.avoid.OptionKind
+import dev.nullsect0r.blindspot.core.geo.LatLon
 import dev.nullsect0r.lapboard.data.Fmt
 import dev.nullsect0r.lapboard.data.Units
 import dev.nullsect0r.lapboard.ui.theme.ControlShape
@@ -51,8 +53,11 @@ import dev.nullsect0r.lapboard.ui.theme.Lb
 import dev.nullsect0r.lapboard.ui.theme.LbIcons
 import dev.nullsect0r.lapboard.ui.theme.LbType
 import dev.nullsect0r.lapboard.ui.theme.Section
+import dev.nullsect0r.lapboard.ui.theme.Note
+import dev.nullsect0r.lapboard.ui.theme.Segmented
 import dev.nullsect0r.lapboard.ui.theme.SurfaceShape
 import dev.nullsect0r.lapboard.ui.theme.TextAction
+import dev.nullsect0r.lapboard.data.Tone
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -69,7 +74,10 @@ class TripPlan {
     var start by mutableStateOf<Place?>(null)
     /** The next map tap sets the start instead of the destination. */
     var pickingStart by mutableStateOf(false)
-    var route by mutableStateOf<TripRoute?>(null)
+    /** The planned route (Blindspot's engine on the phone, or the online fallback). */
+    var planned by mutableStateOf<PlannedRoute?>(null)
+    /** Fastest / Fewest cameras / Balanced; starts from Settings → Navigation. */
+    var option by mutableStateOf<OptionKind?>(null)
     var routing by mutableStateOf(false)
     var routeError by mutableStateOf<String?>(null)
     /** Bumped by Retry to fetch the route again. */
@@ -77,7 +85,7 @@ class TripPlan {
 
     /** Go is allowed with a route, or with a failed route (then the trip guides by straight line). */
     fun ready(here: Pair<Double, Double>?): Boolean =
-        dest != null && !routing && (route != null || routeError != null) && (start != null || here != null)
+        dest != null && !routing && (planned != null || routeError != null) && (start != null || here != null)
 }
 
 /**
@@ -89,7 +97,7 @@ object TripPlans {
 
     /** After Go: the next trip plans its route afresh from wherever the phone is then. */
     fun used() {
-        current.route = null
+        current.planned = null
         current.routeError = null
         current.routeTry++
     }
@@ -107,6 +115,10 @@ fun tripDuration(s: Double): String {
  * per keystroke: Nominatim's policy), results, a map to tap a destination (or the start), and the
  * route preview with distance and time. Every network action shows a spinner and, on failure, its
  * reason and Retry.
+ *
+ * Routes and search run on Blindspot's engine where an offline region is installed (with the
+ * Fastest / Fewest cameras / Balanced options and the cameras on each); elsewhere the online servers
+ * are the fallback, marked "Online route, no camera avoidance", with the region to download.
  */
 @Composable
 fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
@@ -123,7 +135,7 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
         plan.searching = true; plan.searchError = null
         scope.launch {
             try {
-                attempt { TripServices.search(prefs, q, here) }
+                attempt { NavEngine.searchPlaces(prefs, q, here) }
                     .onSuccess { plan.results = it; plan.searched = true }
                     .onFailure { plan.searchError = it.message ?: "Search failed"; plan.results = emptyList() }
             } finally {
@@ -138,10 +150,11 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
     LaunchedEffect(plan.dest, fromKey != null, plan.start, plan.routeTry) {
         val d = plan.dest ?: return@LaunchedEffect
         val f = from ?: return@LaunchedEffect
-        plan.routing = true; plan.routeError = null; plan.route = null
+        plan.routing = true; plan.routeError = null; plan.planned = null
+        val kind = plan.option ?: optionOf(prefs.navRouteOption).also { plan.option = it }
         try {
-            attempt { TripServices.route(prefs, f, d.lat to d.lon) }
-                .onSuccess { plan.route = it }
+            attempt { NavEngine.route(prefs, f, d.lat to d.lon, kind) }
+                .onSuccess { plan.planned = it }
                 .onFailure { plan.routeError = it.message ?: "Routing failed" }
         } finally {
             // a newer request (the ends changed) has taken over when this one was cancelled
@@ -173,7 +186,7 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
                 Text(plan.dest?.name ?: "Not set", color = if (plan.dest == null) c.dim else c.fg, style = LbType.bodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 plan.dest?.detail?.takeIf { it.isNotBlank() }?.let { Text(it, color = c.muted, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            if (plan.dest != null) TextAction("Clear", { plan.dest = null; plan.route = null; plan.routeError = null })
+            if (plan.dest != null) TextAction("Clear", { plan.dest = null; plan.planned = null; plan.routeError = null })
         }
         Spacer(Modifier.height(10.dp))
 
@@ -231,13 +244,15 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
         Spacer(Modifier.height(10.dp))
 
         // Map: tap to drop the destination (or the start)
-        val route = plan.route
+        val planned = plan.planned
+        val route = planned?.trip
         NavMap(
             Modifier.fillMaxWidth().height(240.dp).clip(SurfaceShape).border(1.dp, c.line, SurfaceShape),
             ahead = route?.let { GeoLine(it.lat, it.lon) } ?: GeoLine.EMPTY,
             car = here?.let { MapCar(it.first, it.second, null, 0.0) },
             dest = plan.dest?.let { it.lat to it.lon },
             start = plan.start?.let { it.lat to it.lon },
+            cameras = planned?.hits?.map { it.camera.lat to it.camera.lon } ?: emptyList(),
             fitKey = listOf(plan.dest, plan.start, route, here == null),
             onTap = { la, lo ->
                 val p = Place("Dropped pin", "%.5f, %.5f".format(Locale.ROOT, la, lo), la, lo)
@@ -257,12 +272,36 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
                 Text("Go works without a route: it points the way in a straight line (${Fmt.distance(b.distanceM, units)} ${b.compass}).",
                     color = c.muted, style = LbType.bodySmall)
             }
-            route != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(Fmt.distance(route.distanceM, units), color = c.fg, style = LbType.title)
-                Spacer(Modifier.width(12.dp))
-                Text(tripDuration(route.durationS), color = c.muted, style = LbType.title)
-                Spacer(Modifier.width(12.dp))
-                Text("${route.steps.size.coerceAtLeast(2) - 2} turns", color = c.dim, style = LbType.bodySmall)
+            planned != null && route != null -> Column {
+                // The options of an on-device plan; picking one needs no new route.
+                planned.plan?.takeIf { it.options.size > 1 }?.let { pl ->
+                    Segmented(
+                        pl.options.map { o -> optionLabel(o.kind, o.cameras) to o.kind }, planned.kind ?: pl.selected,
+                        { k -> plan.option = k; plan.planned = planned.with(k) },
+                        Modifier.fillMaxWidth(), compact = true, equalWidth = true, wrap = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(Fmt.distance(route.distanceM, units), color = c.fg, style = LbType.title)
+                    Spacer(Modifier.width(12.dp))
+                    Text(tripDuration(route.durationS), color = c.muted, style = LbType.title)
+                    Spacer(Modifier.width(12.dp))
+                    Text("${route.steps.size.coerceAtLeast(2) - 2} turns", color = c.dim, style = LbType.bodySmall)
+                    if (!planned.online || planned.cameras > 0) {
+                        Spacer(Modifier.width(12.dp))
+                        Text(cameraCount(planned.cameras), color = c.dim, style = LbType.bodySmall)
+                    }
+                }
+                if (planned.online) {
+                    Spacer(Modifier.height(8.dp))
+                    val missing = remember(plan.dest, from) { NavEngine.missingRegion(from?.let { LatLon(it.first, it.second) }, plan.dest?.let { LatLon(it.lat, it.lon) }) }
+                    Note(
+                        "Online route, no camera avoidance." + if (missing != null) " Download ${missing.name}${missing.size?.let { " (${Fmt.bytes(it)})" } ?: ""} to route on the phone, offline." else "",
+                        Tone.SLOW,
+                        action = missing?.let { r -> { TextAction("Download ${r.name}", { NavEngine.download(ctx, r) }) } },
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -272,6 +311,11 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
         )
     }
 }
+
+private fun optionLabel(k: OptionKind, cameras: Int): String =
+    when (k) { OptionKind.FASTEST -> "Fastest"; OptionKind.FEWEST -> "Fewest cameras"; OptionKind.BALANCED -> "Balanced" } + " · $cameras"
+
+private fun cameraCount(n: Int) = if (n == 1) "1 camera" else "$n cameras"
 
 @Composable
 private fun Status(text: String, spinner: Boolean = false) {

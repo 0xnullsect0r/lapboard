@@ -99,6 +99,8 @@ fun NavMap(
     car: MapCar? = null,
     dest: Pair<Double, Double>? = null,
     start: Pair<Double, Double>? = null,
+    /** Speed / licence-plate cameras on the route (Blindspot's engine), lat to lon. */
+    cameras: List<Pair<Double, Double>> = emptyList(),
     follow: Boolean = false,
     tilt: Boolean = true,
     /** Where the car sits in follow mode, as a fraction of the height from the top. */
@@ -169,6 +171,10 @@ fun NavMap(
         val pts = listOfNotNull(dest?.let { pointFeature(it.first, it.second, "dest") }, start?.let { pointFeature(it.first, it.second, "start") })
         s.getSourceAs<GeoJsonSource>(SRC_PINS)?.setGeoJson(FeatureCollection.fromFeatures(pts))
     }
+    LaunchedEffect(style, cameras) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>(SRC_CAMS)?.setGeoJson(FeatureCollection.fromFeatures(cameras.map { pointFeature(it.first, it.second, "cam") }))
+    }
     LaunchedEffect(style, car) {
         val s = style ?: return@LaunchedEffect
         val c = car
@@ -235,6 +241,9 @@ private const val SRC_AHEAD = "lb-ahead"
 private const val SRC_BEHIND = "lb-behind"
 private const val SRC_PINS = "lb-pins"
 private const val SRC_CAR = "lb-car"
+private const val SRC_CAMS = "lb-cams"
+/** Cameras on the route: amber with a dark rim, clear of the route blue and the red destination. */
+private const val CAMERA_AMBER = "#FFB020"
 
 /** The bundled style with the configured tiles and fonts filled in. */
 internal fun styleJson(ctx: Context): String {
@@ -259,11 +268,15 @@ private fun addOverlays(s: Style, ctx: Context) {
     s.addSource(GeoJsonSource(SRC_AHEAD))
     s.addSource(GeoJsonSource(SRC_PINS))
     s.addSource(GeoJsonSource(SRC_CAR))
+    s.addSource(GeoJsonSource(SRC_CAMS))
     val round = arrayOf(lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND))
     s.addLayer(LineLayer("lb-behind", SRC_BEHIND).withProperties(*round, lineColor(ROUTE_BEHIND), lineWidth(6f), lineOpacity(0.9f)))
     s.addLayer(LineLayer("lb-ahead-glow", SRC_AHEAD).withProperties(*round, lineColor(ROUTE_GLOW), lineWidth(16f), lineBlur(6f), lineOpacity(0.9f)))
     s.addLayer(LineLayer("lb-ahead", SRC_AHEAD).withProperties(*round, lineColor(ROUTE_BLUE), lineWidth(8f)))
     s.addLayer(LineLayer("lb-ahead-core", SRC_AHEAD).withProperties(*round, lineColor(ROUTE_CORE), lineWidth(2.2f), lineOpacity(0.7f)))
+    s.addLayer(CircleLayer("lb-cams", SRC_CAMS).withProperties(
+        circleRadius(5.5f), circleColor(CAMERA_AMBER), circleStrokeColor("#1A1300"), circleStrokeWidth(2f),
+    ))
     s.addLayer(CircleLayer("lb-pins", SRC_PINS).withProperties(
         circleRadius(7f), circleColor(Expr.pinColor()), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2.5f),
     ))

@@ -9,8 +9,8 @@ import kotlin.math.sqrt
 
 // Navigate mode (docs/spec/navigate.md): a one-off A → B trip on top of a normal recording.
 // Pure logic only (no Android, no network): polyline decoding, the routing and geocoding
-// response parsers, and the follower that turns fixes into guidance (current maneuver, distance
-// to it, remaining distance / time, off-route and arrival).
+// response parsers, the trip's line and maneuvers, and the words for them. Guidance (following
+// the car along the route) is Blindspot's Navigator, through engine.kt.
 
 /** A place from the geocoder or a tap on the map. */
 data class Place(val name: String, val detail: String, val lat: Double, val lon: Double)
@@ -222,7 +222,7 @@ data class TripProgress(
     val sM: Double,
     /** Distance from the line, metres. */
     val offRouteM: Double,
-    /** Away from the line (> [TripFollower.OFF_ROUTE_M]) for ≥ [TripFollower.OFF_ROUTE_NANOS]: reroute. */
+    /** Away from the line for a few fixes in a row (Blindspot's Navigator): reroute. */
     val offRoute: Boolean,
     /** Index into [TripRoute.steps] of the next maneuver (the arrival when nothing else is left). */
     val stepIndex: Int,
@@ -234,67 +234,6 @@ data class TripProgress(
     val roadName: String,
     val arrived: Boolean,
 )
-
-/**
- * Follows the car along a [TripRoute]. Each fix is projected near the last position (window
- * −[BACK_M] … +[AHEAD_M]) so a road driven twice can't jump to the other pass; the whole line is
- * searched at the start and whenever the window loses the car. The next maneuver only moves
- * forward: a step counts as done [PASS_M] after its point.
- */
-class TripFollower(val route: TripRoute) {
-    private var lastS = Double.NaN
-    private var awaySince = 0L
-    private var step = 1
-    var arrived = false; private set
-
-    fun onFix(lat: Double, lon: Double, tNanos: Long, accuracyM: Double? = null): TripProgress {
-        val px = route.xOf(lon); val py = route.yOf(lat)
-        var (d, s) = if (lastS.isNaN()) route.project(px, py) else {
-            val from = route.segmentAt(lastS - BACK_M); val to = route.segmentAt(lastS + AHEAD_M) + 2
-            route.project(px, py, from, to, lastS)
-        }
-        val threshold = (OFF_ROUTE_M + (accuracyM ?: 0.0).coerceAtMost(40.0))
-        if (d > threshold && !lastS.isNaN()) {
-            val (gd, gs) = route.project(px, py)
-            if (gd < d - 5) { d = gd; s = gs }
-        }
-        val away = d > threshold
-        if (!away) lastS = s
-        if (away) { if (awaySince == 0L) awaySince = tNanos } else awaySince = 0L
-        val offRoute = away && tNanos - awaySince >= OFF_ROUTE_NANOS
-        val sNow = if (lastS.isNaN()) s else lastS
-        val steps = route.steps
-        if (steps.isNotEmpty()) {
-            if (step >= steps.size) step = steps.size - 1
-            while (step < steps.size - 1 && sNow > steps[step].startM + PASS_M) step++
-        }
-        val end = route.lengthM
-        val dest = route.destination
-        val toDest = dest?.let { haversine(lat, lon, it.first, it.second) } ?: Double.MAX_VALUE
-        if (!arrived && (toDest < ARRIVE_M || (end - sNow < ARRIVE_M && !away))) arrived = true
-        val target = steps.getOrNull(step)
-        return TripProgress(
-            sM = sNow,
-            offRouteM = d,
-            offRoute = offRoute,
-            stepIndex = if (steps.isEmpty()) -1 else step,
-            toStepM = ((target?.startM ?: end) - sNow).coerceAtLeast(0.0),
-            remainingM = (end - sNow).coerceAtLeast(0.0),
-            remainingS = route.durationFrom(sNow),
-            roadName = steps.getOrNull(step - 1)?.name.orEmpty(),
-            arrived = arrived,
-        )
-    }
-
-    companion object {
-        const val OFF_ROUTE_M = 50.0
-        const val OFF_ROUTE_NANOS = 4_000_000_000L
-        const val BACK_M = 100.0
-        const val AHEAD_M = 600.0
-        const val PASS_M = 12.0
-        const val ARRIVE_M = 30.0
-    }
-}
 
 /** Distance and compass bearing in a straight line: the fallback when there's no route. */
 data class Beeline(val distanceM: Double, val bearingDeg: Double) {
@@ -380,27 +319,6 @@ object TripPhrases {
     }
 }
 
-/**
- * When to speak a maneuver: once early (≈ 25 s out, at least 300 m, not beyond the step's own
- * length), once close (≈ 8 s out, at least 60 m), once at it (< 25 m). [spoken] holds the stages
- * already said for the step.
- */
-object TripVoice {
-    enum class Stage { EARLY, CLOSE, NOW }
-
-    fun due(distM: Double, speedMps: Double, stepLenBeforeM: Double, spoken: Set<Stage>): Stage? {
-        val v = speedMps.coerceAtLeast(5.0)
-        val early = max(300.0, v * 25).coerceAtMost(max(stepLenBeforeM - 50, 0.0).coerceAtLeast(120.0))
-        val close = max(60.0, v * 8)
-        return when {
-            distM < 25 && Stage.NOW !in spoken -> Stage.NOW
-            distM in 25.0..close && Stage.CLOSE !in spoken && Stage.NOW !in spoken -> Stage.CLOSE
-            distM in close..early && spoken.isEmpty() -> Stage.EARLY
-            else -> null
-        }
-    }
-}
-
 /** The trip as saved with the session (sessions/<id>/trip.json; on the phone only). */
 data class TripSummary(
     val startName: String,
@@ -417,6 +335,12 @@ data class TripSummary(
     val reroutes: Int,
     val startedAtUtcMillis: Long,
     val polyline6: String,
+    /** "device" (Blindspot's engine, offline) or "online" (the OSRM fallback); "" in trips saved before. */
+    val engine: String = "",
+    /** The route option driven: "fastest", "fewest", "balanced"; "" for online routes. */
+    val option: String = "",
+    /** Speed cameras on the route driven (the last one planned), when known. */
+    val cameras: Int? = null,
 ) {
     fun toJson(): String {
         fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
@@ -428,6 +352,7 @@ data class TripSummary(
             "\"drivenDistanceM\":${n(drivenDistanceM)}", "\"drivenDurationS\":${n(drivenDurationS)}",
             "\"arrived\":$arrived", "\"reroutes\":$reroutes", "\"startedAt\":$startedAtUtcMillis",
             "\"route\":${q(polyline6)}",
+            "\"engine\":${q(engine)}", "\"option\":${q(option)}", "\"cameras\":${cameras ?: "null"}",
         ).joinToString(",") + "}"
     }
 
@@ -442,6 +367,8 @@ data class TripSummary(
                 num(o["routeDistanceM"]), num(o["routeDurationS"]), num(o["drivenDistanceM"]), num(o["drivenDurationS"]),
                 o["arrived"] as? Boolean ?: false, (o["reroutes"] as? Number)?.toInt() ?: 0,
                 (o["startedAt"] as? Number)?.toLong() ?: 0L, o["route"] as? String ?: "",
+                engine = o["engine"] as? String ?: "", option = o["option"] as? String ?: "",
+                cameras = (o["cameras"] as? Number)?.toInt(),
             )
         }.getOrNull()
     }
