@@ -15,6 +15,8 @@ val keystore = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotEmpty() 
 android {
     namespace = "dev.nullsect0r.lapboard"
     compileSdk = 36
+    // Strips the bundled native libraries' debug symbols (Blindspot's Valhalla is ~130 MB per ABI unstripped).
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "dev.nullsect0r.lapboard"
@@ -23,6 +25,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = appVersionCode
         versionName = appVersion
+        // Phones (arm64, older arm) and the x86_64 emulator; 32-bit x86 has no Android 10+ phones worth
+        // Valhalla's ~20 MB library.
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         // The public service (docs/spec/accounts.md); Settings → About → Version ×7 reveals a custom server.
         buildConfigField("String", "DEFAULT_SERVER", "\"https://lapboard.nullsect0r.dev\"")
     }
@@ -80,6 +85,22 @@ android {
         }
     }
 
+    // GitHub releases: one APK per ABI next to the universal one (the self-updater keeps using the universal
+    // Lapboard-<v>.apk); Play gets an AAB and splits by itself.
+    splits {
+        abi {
+            isEnable = gradle.startParameter.taskNames.let { t -> t.any { it.contains("Github", true) && it.contains("Release", true) } && t.none { it.contains("bundle", true) } }
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    packaging {
+        // Valhalla and MapLibre map their files; keep native libs uncompressed and page-aligned.
+        jniLibs.useLegacyPackaging = false
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -94,6 +115,10 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    // Blindspot's engine from the third_party/blindspot submodule (settings.gradle.kts): on-device routing,
+    // region packs, camera alerts, offline search, and the Android Auto pieces.
+    implementation("dev.nullsect0r.blindspot:navkit:0.1.17")
+    implementation("dev.nullsect0r.blindspot:carkit:0.1.17")
     val bom = platform("androidx.compose:compose-bom:2025.12.00")
     implementation(bom)
     implementation("androidx.compose.material3:material3")

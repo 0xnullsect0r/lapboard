@@ -84,9 +84,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        # Blindspot's engine (third_party/blindspot), built from source.
+        with: { submodules: recursive }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
+      - name: NDK for stripping native libraries (Valhalla's are ~130 MB per ABI unstripped)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
       - name: Build signed APK and Play bundle
         working-directory: apps/android
         env:
@@ -106,10 +110,16 @@ jobs:
           else
             echo "::warning::No release key in secrets; the APK is debug-signed and can't update an installed release."
           fi
-          ./gradlew --no-daemon --console=plain :app:assembleGithubRelease :app:bundlePlayRelease
+          # Separate runs: the GitHub build splits per ABI, the bundle must not (app/build.gradle.kts).
+          ./gradlew --no-daemon --console=plain :app:assembleGithubRelease
+          ./gradlew --no-daemon --console=plain :app:bundlePlayRelease
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          # The self-updater looks for exactly Lapboard-<version>.apk (docs/spec/updates.md): keep the name.
-          cp app/build/outputs/apk/github/release/app-github-release.apk "$GITHUB_WORKSPACE/dist/Lapboard-$v.apk"
+          # The self-updater looks for exactly Lapboard-<version>.apk (docs/spec/updates.md): keep the name
+          # for the universal APK; the per-ABI ones (smaller) are for manual installs.
+          cp app/build/outputs/apk/github/release/app-github-universal-release.apk "$GITHUB_WORKSPACE/dist/Lapboard-$v.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "app/build/outputs/apk/github/release/app-github-$abi-release.apk" "$GITHUB_WORKSPACE/dist/Lapboard-$v-$abi.apk"
+          done
           cp app/build/outputs/bundle/playRelease/app-play-release.aab "$GITHUB_WORKSPACE/dist/Lapboard-$v-play.aab"
           # R8 mapping files (retrace crash stack traces), one per flavour, zipped for the release.
           (cd app/build/outputs/mapping && zip -q -r "$GITHUB_WORKSPACE/dist/Lapboard-$v-mapping.zip" playRelease/mapping.txt githubRelease/mapping.txt)

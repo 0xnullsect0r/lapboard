@@ -1,0 +1,4 @@
+[submodule "third_party/blindspot"]
+	path = third_party/blindspot
+	url = https://github.com/0xnullsect0r/blindspot.git
+	shallow = true

@@ -46,7 +46,12 @@ jobs:
     defaults: { run: { working-directory: apps/android } }
     steps:
       - uses: actions/checkout@v4
+        # Blindspot's engine (third_party/blindspot), built from source.
+        with: { submodules: recursive }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
+      - name: NDK for stripping native libraries (Valhalla's are ~130 MB per ABI unstripped)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
+      - run: ./gradlew --no-daemon --console=plain :core:test :app:testGithubDebugUnitTest
       - run: ./gradlew --no-daemon --console=plain assembleDebug
