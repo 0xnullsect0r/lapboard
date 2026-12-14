@@ -107,6 +107,7 @@ object Routes {
     const val TRACK = "track/{id}"
     const val SETTINGS = "settings"
     const val IMPORT = "import"
+    const val REGIONS = "regions"
 
     fun summary(id: String) = "summary/" + android.net.Uri.encode(id)
     fun review(id: String) = "review/" + android.net.Uri.encode(id)
@@ -190,6 +191,7 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onPair = { nav.navigate(Routes.PAIR) }, onImport = { nav.navigate(Routes.IMPORT) },
+                    onRegions = { nav.navigate(Routes.REGIONS) },
                     onDemo = {
                         val c = RecorderAccess.controller(ctx)
                         if (c != null) {
@@ -200,6 +202,7 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
                 )
             }
             composable(Routes.IMPORT) { ImportScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.review(it)) }) }
+            composable(Routes.REGIONS) { dev.nullsect0r.lapboard.nav.RegionsScreen(onBack = { nav.popBackStack() }) }
         }
     }
 

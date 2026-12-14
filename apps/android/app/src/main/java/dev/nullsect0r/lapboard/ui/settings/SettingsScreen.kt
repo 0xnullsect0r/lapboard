@@ -70,7 +70,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
-fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit = {}) {
+fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit = {}, onRegions: () -> Unit = {}) {
     val ctx = LocalContext.current
     val repo = remember { Repo.get(ctx) }
     val p = repo.prefs
@@ -206,10 +206,31 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit 
             Group("Navigation", "Navigate mode and the street map. Every server is open source and can be self-hosted; leave a field empty for the default.") {
                 ToggleRow("Spoken directions", p.navVoice, { v -> set { p.navVoice = v } }, "\"In 300 metres, turn left onto Main Street\". Music dips; the recording's audio is never paused.")
                 Divider()
+                // Blindspot's engine: offline regions, route options, camera alerts (PLAN-ANDROID-AUTO.md part 1)
+                val regions by dev.nullsect0r.lapboard.nav.NavEngine.packs.installed.collectAsState()
+                SettingRow(
+                    "Offline regions",
+                    sub = if (regions.isEmpty()) "None. Download a state to route on the phone, offline, around cameras."
+                    else regions.joinToString(", ") { it.name },
+                    onClick = onRegions,
+                )
+                Divider()
+                ChoiceRow(
+                    "Route", listOf("Fastest" to "fastest", "Fewest cameras" to "fewest", "Balanced" to "balanced"), p.navRouteOption,
+                    sub = "Chosen first on routes planned offline; the preview shows all three with their cameras.", fill = true,
+                ) { set { p.navRouteOption = it } }
+                Divider()
+                ToggleRow("Camera alerts", p.navCameraAlerts, { v -> set { p.navCameraAlerts = v } }, "\"Camera 400 m\" on the trip pane, and spoken with spoken directions on. From the offline regions' camera data.")
+                Divider()
+                ToggleRow("Online routing and search", p.navOnlineFallback, { v -> set { p.navOnlineFallback = v } }, "Where no offline region covers the trip (outside the US, or before a download), use the servers below. No camera avoidance there.")
+                Divider()
+                ToggleRow("Download regions on Wi-Fi only", p.packWifiOnly, { v -> set { p.packWifiOnly = v } })
+                Divider()
                 var tiles by remember { mutableStateOf(p.mapTiles) }
                 var glyphs by remember { mutableStateOf(p.mapGlyphs) }
                 var routing by remember { mutableStateOf(p.routingServer) }
                 var search by remember { mutableStateOf(p.searchServer) }
+                var packServer by remember { mutableStateOf(p.packServer) }
                 Column(Modifier.padding(vertical = 8.dp)) {
                     dev.nullsect0r.lapboard.ui.theme.LbTextField("Map tiles", tiles, { tiles = it; p.mapTiles = it },
                         placeholder = dev.nullsect0r.lapboard.nav.NavServers.TILES,
@@ -223,6 +244,9 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit 
                     Spacer(Modifier.height(10.dp))
                     dev.nullsect0r.lapboard.ui.theme.LbTextField("Search server", search, { search = it; p.searchServer = it },
                         placeholder = dev.nullsect0r.lapboard.nav.NavServers.SEARCH, hint = "Nominatim.")
+                    Spacer(Modifier.height(10.dp))
+                    dev.nullsect0r.lapboard.ui.theme.LbTextField("Region pack server", packServer, { packServer = it; p.packServer = it },
+                        placeholder = dev.nullsect0r.lapboard.nav.NavEngine.PACK_SERVER, hint = "Blindspot's signed region packs (self-hostable).")
                 }
                 Text(
                     "Privacy: what you search, and the start and end of a route, go to these servers to find places and routes. Lapboard sends no account or device details with them. The trip (start, destination, route, distance, time) is saved only on this phone with the session; it is never uploaded. Map data © OpenStreetMap contributors, tiles © OpenMapTiles.",
