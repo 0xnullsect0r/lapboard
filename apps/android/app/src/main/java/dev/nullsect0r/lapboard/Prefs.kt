@@ -243,6 +243,39 @@ class Prefs(context: Context) {
         get() = bool("packWifiOnly", true)
         set(v) = setBool("packWifiOnly", v)
 
+    // Android Auto (PLAN-ANDROID-AUTO.md part 2). Off by default: then the car only says how to turn it on,
+    // and nothing on the phone changes. The car screen is view-only: recordings start and stop on the phone.
+    var aaEnabled: Boolean
+        get() = bool("aaEnabled", false)
+        set(v) = setBool("aaEnabled", v)
+    /** Track view: sectors coloured by the sector board (purple / green / yellow). */
+    var aaSectorColours: Boolean
+        get() = bool("aaSectorColours", true)
+        set(v) = setBool("aaSectorColours", v)
+    var aaDelta: Boolean
+        get() = bool("aaDelta", true)
+        set(v) = setBool("aaDelta", v)
+    var aaLast: Boolean
+        get() = bool("aaLast", true)
+        set(v) = setBool("aaLast", v)
+    var aaBest: Boolean
+        get() = bool("aaBest", true)
+        set(v) = setBool("aaBest", v)
+    var aaSectors: Boolean
+        get() = bool("aaSectors", true)
+        set(v) = setBool("aaSectors", v)
+    var aaCornerNumbers: Boolean
+        get() = bool("aaCornerNumbers", true)
+        set(v) = setBool("aaCornerNumbers", v)
+    /** Track view map: false = the whole track, true = follow the car. */
+    var aaTrackFollow: Boolean
+        get() = bool("aaTrackFollow", false)
+        set(v) = setBool("aaTrackFollow", v)
+    /** Navigate's turn-by-turn on the car. */
+    var aaNavigate: Boolean
+        get() = bool("aaNavigate", true)
+        set(v) = setBool("aaNavigate", v)
+
     /** Emits on every change, so screens recompose with the new values. */
     fun changes(): Flow<Int> = callbackFlow {
         var n = 0

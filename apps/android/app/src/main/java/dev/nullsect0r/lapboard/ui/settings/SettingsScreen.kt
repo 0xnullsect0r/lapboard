@@ -254,6 +254,28 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit 
                 )
             }
 
+            Group("Android Auto", "Lapboard on the car's screen while the phone records: your laps and sectors on the track map, and Navigate's directions. The car only shows; recordings start and stop on the phone, and the phone's screen stays as it is.") {
+                ToggleRow("Use Android Auto", p.aaEnabled, { v -> set { p.aaEnabled = v } }, "Off: the car shows only how to turn this on.")
+                if (p.aaEnabled) {
+                    Divider()
+                    ToggleRow("Directions on the car", p.aaNavigate, { v -> set { p.aaNavigate = v } }, "Navigate's turn-by-turn on the car screen and its own displays. Spoken directions play through the car either way.")
+                    Divider()
+                    ChoiceRow("Track map", listOf("Whole track" to false, "Follow the car" to true), p.aaTrackFollow, fill = true) { set { p.aaTrackFollow = it } }
+                    Divider()
+                    ToggleRow("Sector colours", p.aaSectorColours, { v -> set { p.aaSectorColours = v } }, "Purple, green or yellow on the track map as you finish each sector.")
+                    Divider()
+                    ToggleRow("Corner numbers", p.aaCornerNumbers, { v -> set { p.aaCornerNumbers = v } })
+                    Divider()
+                    ToggleRow("Delta", p.aaDelta, { v -> set { p.aaDelta = v } })
+                    Divider()
+                    ToggleRow("Last lap", p.aaLast, { v -> set { p.aaLast = v } })
+                    Divider()
+                    ToggleRow("Best lap", p.aaBest, { v -> set { p.aaBest = v } })
+                    Divider()
+                    ToggleRow("Sector times", p.aaSectors, { v -> set { p.aaSectors = v } })
+                }
+            }
+
             Group("Storage", "Sessions on this phone. Uploaded ones can be cleared automatically.") {
                 val free = repo.freeBytes()
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {

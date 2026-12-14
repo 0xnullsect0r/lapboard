@@ -198,8 +198,14 @@ data class SessionMeta(
 /** Implemented by the recorder side. */
 object Recorder {
     @Volatile private var impl: RecorderController? = null
+    private val _current = kotlinx.coroutines.flow.MutableStateFlow<RecorderController?>(null)
+    /**
+     * The recorder once something (the phone's screens, the recording service) has created it; never creates
+     * it. For readers that must not touch recording at all, such as the Android Auto screens.
+     */
+    val current: kotlinx.coroutines.flow.StateFlow<RecorderController?> = _current
     fun controller(context: Context): RecorderController =
-        impl ?: synchronized(this) { impl ?: RecorderFactory.create(context.applicationContext).also { impl = it } }
+        impl ?: synchronized(this) { impl ?: RecorderFactory.create(context.applicationContext).also { impl = it; _current.value = it } }
 }
 
 /** The recorder builder replaces this stub with the real factory in RecorderImpl.kt. */
