@@ -95,9 +95,28 @@ object NavEngine {
 
     fun hasPacks(): Boolean = packs.installed.value.isNotEmpty()
 
+    @Volatile private var index: Map<String, RegionInfo>? = null
+
+    /** The regions the pack server publishes (its index.json: size, cameras, build), cached; empty offline. */
+    suspend fun published(prefs: Prefs, refresh: Boolean = false): Map<String, RegionInfo> {
+        if (!refresh) index?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                packs.json.decodeFromString<dev.nullsect0r.blindspot.packs.RegionList>(http.get(packServer(prefs).trimEnd('/') + "/index.json").decodeToString())
+                    .regions.associateBy { it.id }
+            }.getOrNull()?.also { index = it } ?: index ?: emptyMap()
+        }
+    }
+
+    /** A bundled region with the server's size, cameras and build when known. */
+    fun withPublished(r: RegionInfo): RegionInfo = index?.get(r.id)?.let { p -> r.copy(size = p.size, cameras = p.cameras, build = p.build) } ?: r
+
+    /** Published on the server (true when the index couldn't be read: let the download say why). */
+    fun isPublished(id: String): Boolean = index?.let { id in it } ?: true
+
     /** The region to download for a trip between [a] and [b] (the first end no installed pack covers). */
     fun missingRegion(a: LatLon?, b: LatLon?): RegionInfo? =
-        listOfNotNull(a, b).firstOrNull { packs.installedAt(it) == null }?.let { packs.regionAt(it) }
+        listOfNotNull(a, b).firstOrNull { packs.installedAt(it) == null }?.let { packs.regionAt(it) }?.let { withPublished(it) }?.takeIf { isPublished(it.id) }
 
     fun download(ctx: Context, r: RegionInfo) = PackWorker.start(ctx, r.id, Prefs(ctx).packWifiOnly, r.name)
 

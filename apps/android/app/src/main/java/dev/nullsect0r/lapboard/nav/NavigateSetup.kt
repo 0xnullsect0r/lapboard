@@ -153,7 +153,8 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
         plan.routing = true; plan.routeError = null; plan.planned = null
         val kind = plan.option ?: optionOf(prefs.navRouteOption).also { plan.option = it }
         try {
-            attempt { NavEngine.route(prefs, f, d.lat to d.lon, kind) }
+            // an online route names the region to download: read what the server publishes first
+            attempt { NavEngine.route(prefs, f, d.lat to d.lon, kind).also { if (it.online) NavEngine.published(prefs) } }
                 .onSuccess { plan.planned = it }
                 .onFailure { plan.routeError = it.message ?: "Routing failed" }
         } finally {

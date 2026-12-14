@@ -59,7 +59,11 @@ fun RegionsScreen(onBack: () -> Unit) {
     val work by remember { WorkManager.getInstance(ctx).getWorkInfosByTagFlow("pack") }.collectAsState(emptyList())
     val used = remember(installed, work.count { it.state.isFinished }) { packs.usedBytes() }
     var filter by remember { mutableStateOf("") }
-    val wifiOnly = Prefs(ctx).packWifiOnly
+    val prefs = remember { Prefs(ctx) }
+    val wifiOnly = prefs.packWifiOnly
+    // what the server publishes (sizes, cameras); unknown while offline
+    var published by remember { mutableStateOf<Map<String, RegionInfo>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { published = NavEngine.published(prefs, refresh = true).takeIf { it.isNotEmpty() } }
 
     fun running(id: String) = work.firstOrNull { PackWorker.tag(id) in it.tags && !it.state.isFinished }
     fun failed(id: String) = work.filter { PackWorker.tag(id) in it.tags && it.state == WorkInfo.State.FAILED }.maxByOrNull { it.id.toString() }
@@ -101,10 +105,17 @@ fun RegionsScreen(onBack: () -> Unit) {
                 }
             }
             val ids = installed.map { it.region }.toSet()
-            val list = packs.bundledRegions.filter { it.id !in ids && it.name.contains(filter.trim(), ignoreCase = true) }
+            val pub = published
+            val list = packs.bundledRegions.map { r -> pub?.get(r.id)?.let { p -> r.copy(size = p.size, cameras = p.cameras, build = p.build) } ?: r }
+                .filter { it.id !in ids && it.name.contains(filter.trim(), ignoreCase = true) }
+                .sortedWith(compareBy({ pub != null && it.id !in pub }, { it.name }))
+            if (pub == null) item {
+                Text("Couldn't reach the region server: sizes and availability show when you're online.", color = Lb.c.muted, style = LbType.bodySmall,
+                    modifier = Modifier.padding(horizontal = gutter(), vertical = 6.dp))
+            }
             items(list, key = { it.id }) { r ->
                 Column(Modifier.padding(horizontal = gutter())) {
-                    AvailableRow(r, running(r.id), failed(r.id), onDownload = { PackWorker.start(ctx, r.id, wifiOnly, r.name) }, onPause = { PackWorker.pause(ctx, r.id) })
+                    AvailableRow(r, pub == null || r.id in pub, running(r.id), failed(r.id), onDownload = { PackWorker.start(ctx, r.id, wifiOnly, r.name) }, onPause = { PackWorker.pause(ctx, r.id) })
                     Divider()
                 }
             }
@@ -137,15 +148,15 @@ private fun InstalledRow(m: Manifest, w: WorkInfo?, error: String?, onUpdate: ()
 }
 
 @Composable
-private fun AvailableRow(r: RegionInfo, w: WorkInfo?, error: String?, onDownload: () -> Unit, onPause: () -> Unit) {
+private fun AvailableRow(r: RegionInfo, available: Boolean, w: WorkInfo?, error: String?, onDownload: () -> Unit, onPause: () -> Unit) {
     Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(r.name, color = Lb.c.fg, style = LbType.bodyStrong)
-                val sub = listOfNotNull(r.size?.let { Fmt.bytes(it) }, r.cameras?.let { "$it cameras" }).joinToString(" · ")
-                if (sub.isNotEmpty()) Text(sub, color = Lb.c.muted, style = LbType.bodySmall)
+                val sub = if (!available) "Not available yet" else listOfNotNull(r.size?.let { Fmt.bytes(it) }, r.cameras?.let { "$it cameras" }).joinToString(" · ")
+                if (sub.isNotEmpty()) Text(sub, color = if (available) Lb.c.muted else Lb.c.dim, style = LbType.bodySmall)
             }
-            if (w == null) TextAction("Download", onDownload) else TextAction("Pause", onPause)
+            if (w != null) TextAction("Pause", onPause) else if (available) TextAction("Download", onDownload)
         }
         if (w != null) Progress(w)
         error?.takeIf { w == null }?.let { Text(it, color = Lb.c.slow, style = LbType.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
