@@ -6,12 +6,14 @@ rejected, Android Auto stays in the GitHub build while appealing).
 
 ## Play Console
 
-1. Test and release → Advanced settings → Form factors → Add form factor → **Android Auto**, accept
-   the Android Auto terms. The car app ships in the same AAB as the phone app (no separate track).
-2. The next `vX.Y.Z` tag uploads to Alpha as usual (release.yml `play` job); Play runs the Android Auto
-   review on that release.
-3. Paste the review notes below where Play asks for testing instructions (App content → App access,
-   and the form-factor page if it asks).
+1. Nothing to switch on. Play Console's form factors (Advanced settings → Form factors, checked
+   2026-12-16) list Android TV, Wear OS, Android Automotive OS and Play Games on PC, not Android
+   Auto: Play finds the car app in the bundle's manifest (`com.google.android.gms.car.application`,
+   the `androidx.car.app.CarAppService` with the NAVIGATION category) and reviews it with the release.
+2. The next plain `vX.Y.Z` tag uploads to Alpha (release.yml `play` job). Note that the same tag also
+   cuts the GitHub release (the APK's self-updater) and moves the server images' `:latest`.
+3. If Play asks for testing instructions (App content → App access, or a review message), paste
+   the review notes below.
 
 Car screenshots (DHU, 1280×720): `screenshots/car-1-track.png` … `car-4-idle.png`. Play's listing has
 no Android Auto screenshot slot; they are for the review notes, the website and the changelog.
