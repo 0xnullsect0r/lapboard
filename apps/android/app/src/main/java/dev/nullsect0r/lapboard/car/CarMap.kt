@@ -105,12 +105,12 @@ fun CarMap(scene: CarScene, visible: Rect?, input: CarInput) {
     var style by remember { mutableStateOf<Style?>(null) }
     val view = remember {
         MapLibre.getInstance(ctx.applicationContext)
-        val opts = MapLibreMapOptions.createFromAttributes(ctx).textureMode(true).attributionEnabled(false).logoEnabled(false).compassEnabled(false)
+        val opts = MapLibreMapOptions.createFromAttributes(ctx).pixelRatio(ctx.resources.displayMetrics.density * CAR_SCALE).textureMode(true).attributionEnabled(false).logoEnabled(false).compassEnabled(false)
         MapView(ctx, opts).apply {
             onCreate(null)
             getMapAsync { m ->
                 m.uiSettings.setAllGesturesEnabled(false) // the car's gestures arrive through the surface callback
-                m.setStyle(Style.Builder().fromJson(styleJson(ctx))) { s -> addLayers(s, ctx.resources.displayMetrics.density); style = s }
+                m.setStyle(Style.Builder().fromJson(styleJson(ctx))) { s -> addLayers(s, ctx.resources.displayMetrics.density * CAR_SCALE); style = s }
                 map = m
                 input.map = m
             }
@@ -184,6 +184,9 @@ fun CarMap(scene: CarScene, visible: Rect?, input: CarInput) {
     AndroidView({ view }, Modifier.fillMaxSize())
 }
 
+/** The map is drawn larger on the car than on the phone (read at arm's length), as Blindspot's car map is. */
+private const val CAR_SCALE = 1.45f
+
 private const val SRC_TRACK = "car-track"
 private const val SRC_AHEAD = "car-ahead"
 private const val SRC_BEHIND = "car-behind"
@@ -231,8 +234,10 @@ private fun addLayers(s: Style, d: Float) {
 
 /** The car: Lapboard's blue chevron in a white-rimmed disc (as on the phone), a little larger for the car screen. */
 private fun carBitmap(d: Float): Bitmap {
-    val size = (64 * d).toInt()
+    val size = (44 * d).toInt()
     val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    // MapLibre sizes an icon by the bitmap's density: it must be the map's, not the phone's (that drew it ~1/3 size)
+    b.density = (160 * d).toInt()
     val c = Canvas(b)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     val cx = size / 2f; val r = size * 0.36f

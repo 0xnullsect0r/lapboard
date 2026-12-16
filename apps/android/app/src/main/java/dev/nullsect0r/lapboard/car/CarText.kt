@@ -8,11 +8,13 @@ import dev.nullsect0r.lapboard.data.Tone
 
 /** Row text with the sector colours as colour spans (the only styling a row allows besides distances and durations). */
 object CarText {
+    // The host drops a custom colour that is not contrast-safe on its card (#242629 at night, white by day),
+    // so each pair here clears 5:1 on both: the phone's red (#F2555A, 4.5:1) is lightened, the day green darkened.
     fun color(t: Tone): CarColor? = when (t) {
         Tone.PB -> CarColor.createCustom(0xFFB57BFF.toInt(), 0xFF7A3FD1.toInt())
-        Tone.OK -> CarColor.createCustom(0xFF3DD68C.toInt(), 0xFF138A52.toInt())
+        Tone.OK -> CarColor.createCustom(0xFF3DD68C.toInt(), 0xFF0F7A47.toInt())
         Tone.SLOW -> CarColor.createCustom(0xFFF2C94C.toInt(), 0xFF8A6A00.toInt())
-        Tone.CRIT -> CarColor.createCustom(0xFFF2555A.toInt(), 0xFFB3262B.toInt())
+        Tone.CRIT -> CarColor.createCustom(0xFFFF7A7F.toInt(), 0xFFB3262B.toInt())
         else -> null
     }
 
