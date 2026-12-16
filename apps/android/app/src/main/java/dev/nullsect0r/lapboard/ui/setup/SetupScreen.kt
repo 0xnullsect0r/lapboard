@@ -126,6 +126,8 @@ enum class HomeMode(val label: String, val record: RecordMode) {
 /** The Record tab's last mode, for the app's lifetime (see SetupScreen: survives rotation). */
 object RecordTabMemory {
     @Volatile var home: HomeMode? = null
+    /** Bumped when Android Auto's navigate intent filled in the Navigate plan ([home] is then NAVIGATE). */
+    val carRequests = kotlinx.coroutines.flow.MutableStateFlow(0)
 }
 
 /** One line under the mode picker: what the mode times. */
@@ -155,6 +157,11 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
     var modeNote by remember { mutableStateOf<String?>(null) }
     var navigate by rememberSaveable { mutableStateOf(RecordTabMemory.home == HomeMode.NAVIGATE) }
     val plan = dev.nullsect0r.lapboard.nav.TripPlans.current
+    // a destination from the car (Android Auto connected and on): show it on the Navigate page
+    val carRequest by RecordTabMemory.carRequests.collectAsState()
+    LaunchedEffect(carRequest) {
+        if (carRequest > 0 && RecordTabMemory.home == HomeMode.NAVIGATE) { mode = HomeMode.NAVIGATE.record; navigate = true; modeNote = null }
+    }
     val home = HomeMode.of(mode, navigate)
     var auto by rememberSaveable { mutableStateOf(prefs.autoDetectTrack) }
     var chosen by rememberSaveable { mutableStateOf(prefs.selectedTrack) }

@@ -59,6 +59,15 @@ object CarNav {
         return b.build()
     }
 
+    /** The coming maneuver in words ("Turn left onto Baker Street"), or null without a route. */
+    fun nextTurn(s: TripNavigator.State): String? {
+        val p = s.progress ?: return null
+        val pl = s.planned ?: return null
+        if (s.phase == TripNavigator.Phase.ARRIVED || p.stepIndex < 0) return null
+        val (st, w) = maneuver(pl.engine.steps, p.stepIndex) ?: return null
+        return w ?: st.instruction.ifBlank { null }
+    }
+
     fun estimate(s: TripNavigator.State, metric: Boolean) = s.progress?.let { CarNavInfo.estimate(it.remainingM, it.remainingS, metric) }
 
     /** For NavigationManager.updateTrip: the next maneuver and the destination with their estimates. */

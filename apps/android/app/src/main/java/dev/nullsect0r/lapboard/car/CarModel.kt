@@ -64,8 +64,8 @@ class CarModel(private val ctx: Context) {
         overview.value = !prefs.aaTrackFollow
         val rec = Recorder.current.flatMapLatest { it?.state ?: flowOf(RecordingState()) }
         scope.launch {
-            combine(rec, TripNavigator.state, idleFix, combine(zoomSteps, recenters, overview, prefs.changes()) { z, r, o, _ -> Triple(z, r, o) }, yielded) { st, trip, idle, ui, y ->
-                Inputs(st, trip, idle, ui.first, ui.second, ui.third, y)
+            combine(rec, TripNavigator.state, idleFix, combine(zoomSteps, recenters, overview, prefs.changes()) { z, r, o, _ -> Triple(z, r, o) }, combine(yielded, CarDestination.note) { y, n -> y to n }) { st, trip, idle, ui, yn ->
+                Inputs(st, trip, idle, ui.first, ui.second, ui.third, yn.first, yn.second)
             }.collect { update(it) }
         }
     }
@@ -73,6 +73,7 @@ class CarModel(private val ctx: Context) {
     private data class Inputs(
         val st: RecordingState, val trip: TripNavigator.State, val idle: MapCar?,
         val zoom: Int, val recenter: Int, val overview: Boolean, val yielded: Long?,
+        val note: CarDestination.Note? = null,
     )
 
     private fun recording(st: RecordingState) = st.phase == RecordingPhase.STARTING || st.phase == RecordingPhase.RECORDING
@@ -85,6 +86,8 @@ class CarModel(private val ctx: Context) {
         val fix = st.gps.lastFix?.takeIf { live }
         val car = fix?.let { MapCar(it.lat, it.lon, it.headingDeg, it.speedMps) } ?: i.idle
         speedMps = car?.speedMps ?: 0.0
+        CarDestination.near = car?.let { it.lat to it.lon }
+        if (live) CarDestination.clear()
         val mode = st.config?.mode
         canOverview = false
         val trip = i.trip
@@ -94,7 +97,7 @@ class CarModel(private val ctx: Context) {
         val opts = trackOptions()
         val card = if (trackOn) CarTrack.card(st, opts) else null
         _content.value = when {
-            !live -> CarContent(CarView.IDLE, "Not recording", "Start a recording on the phone.")
+            !live -> i.note?.let { CarContent(CarView.IDLE, it.title, it.text) } ?: CarContent(CarView.IDLE, "Not recording", "Start a recording on the phone.")
             navOn -> CarContent(CarView.NAVIGATE, trip.dest?.name ?: "Navigate", key = CarNav.key(trip, metric))
             card != null -> CarContent(CarView.TRACK, st.config?.track?.name ?: "Track", key = card.title + card.rows.joinToString("|") { it.text }, track = card)
             else -> CarContent(CarView.OTHER, "Recording", modeName(mode))

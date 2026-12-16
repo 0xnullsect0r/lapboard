@@ -71,6 +71,8 @@ class CarMainScreen(car: CarContext) : Screen(car) {
                 navManager.setNavigationManagerCallback(object : NavigationManagerCallback {
                     // another navigation app started: hand the car's navigation over (the phone's trip carries on)
                     override fun onStopNavigation() { navigating = false; yielded = true; model.yieldNavigation() }
+                    // the host's test-drive mode (NF-7): Lapboard's demo drive (simulated, nothing recorded), unless recording
+                    override fun onAutoDriveEnabled() { CarDemo.start(carContext) }
                 })
                 model.start(lifecycleScope)
                 lifecycleScope.launch { model.scene.collect { scene.value = it } }
@@ -88,7 +90,22 @@ class CarMainScreen(car: CarContext) : Screen(car) {
                 }
             }
 
+            // another app on the car screen during a trip: turn notifications on the car (NF-3)
+            private var notify: kotlinx.coroutines.Job? = null
+            override fun onStart(owner: LifecycleOwner) { notify?.cancel(); notify = null; CarNotify.cancel(carContext) }
+            override fun onStop(owner: LifecycleOwner) {
+                notify?.cancel()
+                notify = lifecycleScope.launch {
+                    while (true) {
+                        if (model.content.value.view == CarView.NAVIGATE && !yielded) CarNotify.update(carContext, TripNavigator.state.value, model.metric)
+                        else CarNotify.cancel(carContext)
+                        kotlinx.coroutines.delay(2000)
+                    }
+                }
+            }
+
             override fun onDestroy(owner: LifecycleOwner) {
+                notify?.cancel(); CarNotify.cancel(carContext)
                 if (navigating) runCatching { navManager.navigationEnded() }
                 runCatching { navManager.clearNavigationManagerCallback() }
                 model.stop()

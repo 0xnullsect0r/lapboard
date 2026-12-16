@@ -30,9 +30,19 @@ class LapboardCarSession : Session() {
         })
         val off = OffScreen(carContext)
         if (!Prefs(carContext).aaEnabled) return off
+        CarDestination.handle(carContext, intent)
         // the "off" screen stays underneath, so turning the setting off later just pops back to it
         carContext.getCarService(androidx.car.app.ScreenManager::class.java).push(off)
         return CarMainScreen(carContext)
+    }
+
+    /** Voice ("navigate to … with Lapboard") and other apps' destinations while the car shows Lapboard. */
+    override fun onNewIntent(intent: Intent) {
+        if (!Prefs(carContext).aaEnabled) return
+        CarDestination.handle(carContext, intent)
+        val sm = carContext.getCarService(androidx.car.app.ScreenManager::class.java)
+        // back to the main screen if something sits on top of it
+        if (sm.top !is CarMainScreen && sm.stackSize > 1) runCatching { sm.popToRoot(); sm.push(CarMainScreen(carContext)) }
     }
 }
 

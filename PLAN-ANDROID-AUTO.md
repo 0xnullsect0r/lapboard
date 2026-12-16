@@ -218,6 +218,18 @@ If rejected: Android Auto ships in the GitHub build only while appealing. Sidelo
    - screenshots
    - the Play declaration for Android Auto, closed track first
 
+## Progress (2026-12-16)
+
+| Phase | State |
+|---|---|
+| 1 Blindspot library split | Done on Blindspot's `navkit-split` branch (draft PR #1), tagged `lib-0.1.17-pre.1`. Released as 0.1.17 only after 0.1.16 clears Play review (any `v*` tag uploads to the alpha track) |
+| 2 Lapboard consumes it | Done (submodule pinned to `lib-0.1.17-pre.1`; bump to `v0.1.17` when it ships) |
+| 3 Navigate on navkit | Done |
+| 4 Skeleton | Done |
+| 5 Navigate on the car | Done, checked on the DHU (turn card, next step, ETA, reroute; trip to NavigationManager) |
+| 6 Track view on the car | Done, checked on the DHU with Demo drive (sector colours as each sector ends, PB purple, delta colour, corner calls on the host's turn card) |
+| 7 Polish | In progress. Done: yielding to other navigation apps (NF-5); navigate intents (NF-6) fill in the phone's Navigate plan and the car says to tap Go on the phone (view-only); test-drive mode (NF-7) runs Demo drive, checked on the DHU; turn notifications on the car while another app has the screen (NF-3; Coolwalk keeps Lapboard in its side panel, so they rarely show). Open: day-mode contrast pass, screenshots, Play declaration |
+
 ## Acceptance checks
 - With AA disconnected, or connected with the toggle off: screenshots of every phone screen match
   the previous release (instrumented screenshot diff), and a recording's files are identical in
