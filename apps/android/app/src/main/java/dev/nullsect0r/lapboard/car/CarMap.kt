@@ -231,7 +231,7 @@ private fun addLayers(s: Style, d: Float) {
 
 /** The car: Lapboard's blue chevron in a white-rimmed disc (as on the phone), a little larger for the car screen. */
 private fun carBitmap(d: Float): Bitmap {
-    val size = (52 * d).toInt()
+    val size = (64 * d).toInt()
     val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val c = Canvas(b)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)

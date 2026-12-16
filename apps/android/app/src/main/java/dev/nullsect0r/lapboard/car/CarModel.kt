@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 enum class CarView { IDLE, TRACK, NAVIGATE, OTHER }
 
 /** The template's words; a change here (and only here) asks the car for a new template. */
-data class CarContent(val view: CarView, val title: String, val text: String? = null)
+data class CarContent(val view: CarView, val title: String, val text: String? = null, val key: String = "", val track: TrackCard? = null)
 
 /**
  * Everything the car screen shows, from the phone's state. It only reads: the recorder through
@@ -45,21 +45,34 @@ class CarModel(private val ctx: Context) {
 
     /** The Track view can switch between the whole track and following the car. */
     var canOverview = false; private set
+    private val _corner = MutableStateFlow<CornerCall?>(null)
+    /** The next corner on a track with a planned route (for the car's own next-turn displays). */
+    val corner: StateFlow<CornerCall?> = _corner
+
+    private fun trackOptions() = TrackOptions(prefs.aaSectorColours, prefs.aaCornerNumbers, prefs.aaDelta, prefs.aaLast, prefs.aaBest, prefs.aaSectors)
+
+    /** Another navigation app took over the car's navigation (NF-5): no directions until the next trip. */
+    private val yielded = MutableStateFlow<Long?>(null)
+    val metric: Boolean get() = prefs.units == dev.nullsect0r.lapboard.data.Units.KMH
+    @Volatile var speedMps = 0.0; private set
+
+    /** The car asked Lapboard to stop navigating (another app started): hide this trip's directions. */
+    fun yieldNavigation() { yielded.value = TripNavigator.state.value.let { it.dest?.hashCode()?.toLong() ?: 0L } }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun start(scope: CoroutineScope) {
         overview.value = !prefs.aaTrackFollow
         val rec = Recorder.current.flatMapLatest { it?.state ?: flowOf(RecordingState()) }
         scope.launch {
-            combine(rec, TripNavigator.state, idleFix, combine(zoomSteps, recenters, overview) { z, r, o -> Triple(z, r, o) }) { st, trip, idle, ui ->
-                Inputs(st, trip, idle, ui.first, ui.second, ui.third)
+            combine(rec, TripNavigator.state, idleFix, combine(zoomSteps, recenters, overview, prefs.changes()) { z, r, o, _ -> Triple(z, r, o) }, yielded) { st, trip, idle, ui, y ->
+                Inputs(st, trip, idle, ui.first, ui.second, ui.third, y)
             }.collect { update(it) }
         }
     }
 
     private data class Inputs(
         val st: RecordingState, val trip: TripNavigator.State, val idle: MapCar?,
-        val zoom: Int, val recenter: Int, val overview: Boolean,
+        val zoom: Int, val recenter: Int, val overview: Boolean, val yielded: Long?,
     )
 
     private fun recording(st: RecordingState) = st.phase == RecordingPhase.STARTING || st.phase == RecordingPhase.RECORDING
@@ -71,13 +84,49 @@ class CarModel(private val ctx: Context) {
         if (live) stopLocation() else startLocation()
         val fix = st.gps.lastFix?.takeIf { live }
         val car = fix?.let { MapCar(it.lat, it.lon, it.headingDeg, it.speedMps) } ?: i.idle
+        speedMps = car?.speedMps ?: 0.0
         val mode = st.config?.mode
         canOverview = false
+        val trip = i.trip
+        val navOn = live && trip.active && prefs.aaNavigate && i.yielded != (trip.dest?.hashCode()?.toLong() ?: 0L)
+        if (i.yielded != null && !trip.active) yielded.value = null
+        val trackOn = live && !navOn && CarTrack.applies(st)
+        val opts = trackOptions()
+        val card = if (trackOn) CarTrack.card(st, opts) else null
         _content.value = when {
             !live -> CarContent(CarView.IDLE, "Not recording", "Start a recording on the phone.")
+            navOn -> CarContent(CarView.NAVIGATE, trip.dest?.name ?: "Navigate", key = CarNav.key(trip, metric))
+            card != null -> CarContent(CarView.TRACK, st.config?.track?.name ?: "Track", key = card.title + card.rows.joinToString("|") { it.text }, track = card)
             else -> CarContent(CarView.OTHER, "Recording", modeName(mode))
         }
-        _scene.value = CarScene(car = car, follow = true, zoomSteps = i.zoom, recenter = i.recenter)
+        _corner.value = card?.corner
+        _scene.value = when {
+            navOn -> navScene(trip, car, i)
+            trackOn -> {
+                canOverview = true
+                val pieces = CarTrack.pieces(st, opts)
+                val marks = CarTrack.marks(st, opts)
+                CarScene(car = car, follow = !i.overview, fit = CarTrack.fit(pieces, marks), track = pieces, marks = marks, zoomSteps = i.zoom, recenter = i.recenter)
+            }
+            else -> CarScene(car = car, follow = true, zoomSteps = i.zoom, recenter = i.recenter)
+        }
+    }
+
+    /** Navigate: the route ahead in blue and driven in slate, cameras still ahead, the destination; follow the car. */
+    private fun navScene(trip: TripNavigator.State, car: MapCar?, i: Inputs): CarScene {
+        val r = trip.route
+        val p = trip.progress
+        val lines = when {
+            r == null -> dev.nullsect0r.lapboard.nav.GeoLine.EMPTY to dev.nullsect0r.lapboard.nav.GeoLine.EMPTY
+            p == null -> dev.nullsect0r.lapboard.nav.GeoLine.EMPTY to dev.nullsect0r.lapboard.nav.GeoLine(r.lat, r.lon)
+            else -> dev.nullsect0r.lapboard.ui.record.splitLine(r.lat, r.lon, r.cumM, p.sM)
+        }
+        val along = p?.sM ?: 0.0
+        return CarScene(
+            car = car, follow = true, ahead = lines.second, behind = lines.first,
+            cameras = trip.planned?.hits?.filter { it.alongM > along - 30 }?.map { it.camera.lat to it.camera.lon } ?: emptyList(),
+            dest = trip.dest?.let { it.lat to it.lon }, zoomSteps = i.zoom, recenter = i.recenter,
+        )
     }
 
     private fun modeName(m: RecordMode?) = when (m) {
