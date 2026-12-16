@@ -228,7 +228,7 @@ If rejected: Android Auto ships in the GitHub build only while appealing. Sidelo
 | 4 Skeleton | Done |
 | 5 Navigate on the car | Done, checked on the DHU (turn card, next step, ETA, reroute; trip to NavigationManager) |
 | 6 Track view on the car | Done, checked on the DHU with Demo drive (sector colours as each sector ends, PB purple, delta colour, corner calls on the host's turn card) |
-| 7 Polish | In progress. Done: yielding to other navigation apps (NF-5); navigate intents (NF-6) fill in the phone's Navigate plan and the car says to tap Go on the phone (view-only); test-drive mode (NF-7) runs Demo drive, checked on the DHU; turn notifications on the car while another app has the screen (NF-3; Coolwalk keeps Lapboard in its side panel, so they rarely show). Open: day-mode contrast pass, screenshots, Play declaration |
+| 7 Polish | In progress. Done: yielding to other navigation apps (NF-5); navigate intents (NF-6) fill in the phone's Navigate plan and the car says to tap Go on the phone (view-only); test-drive mode (NF-7) runs Demo drive, checked on the DHU; turn notifications on the car while another app has the screen (NF-3; Coolwalk keeps Lapboard in its side panel, so they rarely show). Car screenshots in `apps/android/store/`; review notes in `apps/android/store/android-auto.md`. **v0.18.0 released 2026-12-16** (GitHub + Play Alpha; Play reviews the car app from the manifest, no console switch). Open: Play's Android Auto verdict, a real-car check (a freeze seen only on the software-rendered emulator), day-mode check on a real head unit |
 
 ## Acceptance checks
 - With AA disconnected, or connected with the toggle off: screenshots of every phone screen match
