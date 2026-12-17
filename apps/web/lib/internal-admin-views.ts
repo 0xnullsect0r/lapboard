@@ -2,7 +2,7 @@ import "server-only";
 import { type AdminUserRow, type AuditRow, userActivity } from "@/lib/admin";
 import { one } from "@/lib/db";
 import { workerLastSeen } from "@/lib/jobs";
-import { configuredPublicUrl, smtpConfigured } from "@/lib/mail";
+import { configuredPublicUrl, hourlyCap, outboxStats, smtpConfigured } from "@/lib/mail";
 import { disk } from "@/lib/quota";
 import { iso } from "@/lib/internal-admin";
 
@@ -80,13 +80,21 @@ export function healthJson() {
   const jobs = one<{ queued: number | null; running: number | null; failed: number | null }>(
     "SELECT SUM(status = 'queued') AS queued, SUM(status = 'running') AS running, SUM(status = 'failed' AND updated_at >= strftime('%s','now') - 86400) AS failed FROM jobs",
   )!;
-  const out = one<{ pending: number | null }>("SELECT SUM(sent_at IS NULL AND failed_at IS NULL) AS pending FROM outbox")!;
+  const out = outboxStats();
   const lastError = one<{ e: string }>("SELECT last_error AS e FROM outbox WHERE last_error IS NOT NULL AND last_error != '' ORDER BY id DESC LIMIT 1")?.e ?? null;
   const d = disk();
   return {
     version: appVersion(),
     worker: { queued: jobs.queued ?? 0, running: jobs.running ?? 0, failed: jobs.failed ?? 0, lastSeenAt: iso(workerLastSeen()) },
     disk: { freeBytes: d.free, totalBytes: d.total },
-    mail: { configured: smtpConfigured() && configuredPublicUrl() != null, pending: out.pending ?? 0, lastError },
+    mail: {
+      configured: smtpConfigured() && configuredPublicUrl() != null,
+      pending: out.pending ?? 0,
+      lastError,
+      // the abuse cap ("Mail abuse"): held mail waits for POST /internal/admin/mail/release or /drop
+      held: out.held ?? 0,
+      sentLastHour: out.lastHour ?? 0,
+      hourlyCap: hourlyCap(),
+    },
   };
 }

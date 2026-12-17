@@ -372,10 +372,10 @@ describe("forgot and reset", () => {
     expect(unknown.status).toBe(200);
     expect(await known.json()).toEqual(await unknown.json());
     const mails = await outbox();
-    expect(mails.map((m) => m.to_addr)).toEqual(["me@x.test", "nobody@x.test"]);
+    // nothing goes to an address without a confirmed account ("Mail abuse")
+    expect(mails.map((m) => m.to_addr)).toEqual(["me@x.test"]);
     const token = /reset\?token=([A-Za-z0-9_-]+)/.exec(mails[0].text)![1];
     expect(mails[0].text).toContain("https://lapboard.example/reset?token=");
-    expect(mails[1].text).not.toContain("token=");
 
     const reset = await import("@/app/api/auth/reset/route");
     // A weak password doesn't spend the link.
@@ -410,7 +410,8 @@ describe("forgot and reset", () => {
     const answers = [];
     for (let i = 0; i < 5; i++) answers.push(await (await forgot.POST(post({ email: "me@x.test" }, { ip: `10.3.0.${i}` }))).json());
     expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1);
-    expect((await outbox()).filter((m) => m.subject.startsWith("Reset")).length).toBe(3);
+    // MAIL_PER_ADDRESS_HOUR (2) resets an hour at most, whatever the client address
+    expect((await outbox()).filter((m) => m.subject.startsWith("Reset")).length).toBe(2);
   });
 });
 

@@ -98,9 +98,44 @@ AES-256-GCM under `SECRET_KEY` (new env var; derived sub-key).
 `lib/mail.ts`: `queueMail()` writes `outbox`; a loop in the web process sends due rows via
 nodemailer (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM env), backoff 1 m → 6 h, gives
 up after 24 h and shows in admin health. Mails: verify, reset, email-changed notice to the old
-address, 2FA turned on/off, new passkey, account deleted, storage at 90 %.
+address, 2FA turned on/off, new passkey, account deleted, storage at 90 %. Limits: "Mail abuse"
+below.
 Without SMTP configured (self-host/dev), mails are logged and verification links printed to the
 server log; admin can mark a user verified.
+
+### Mail abuse (2026-12-17)
+
+From 2026-12-16 bots on Tor exits (and two VPS addresses) used the open sign-up and "forgot
+password" forms to make Lapboard mail strangers: about 107 confirmation and reset mails to 59
+addresses, including carriers' email-to-SMS gateways and dotted Gmail variants, about 6 an
+hour, which hurt nullsect0r.dev's sender reputation. What stops it now:
+
+- **The forms** (`lib/abuse.ts`, `lib/pow.ts`, `lib/tor.ts`): sign-up and forgot refuse Tor
+  exits (the Tor Project's bulk exit list, hourly, kept in DATA_DIR; `TOR_BLOCK=false` turns it
+  off), allow 3/h and 6/day (sign-up) or 5/h and 10/day (forgot) per client address, and need a
+  solved proof-of-work challenge (`GET /api/auth/pow?for=signup|forgot`; the browser finds a
+  nonce for `POW_BITS` zero bits, default 18, in `public/pow-worker.js`; single use, 10 minutes;
+  `POW_BITS=0` turns it off).
+- **Addresses** (`lib/maildomains.ts`): sign-up and email change refuse email-to-SMS gateways
+  and throwaway inboxes, and the outbox drops anything addressed to them.
+- **Confirmation first**: an address that belongs to an unconfirmed account gets its
+  confirmation link (at most 2 a day) and nothing else. Forgot mails a reset link only to a
+  confirmed, enabled account; an unknown or unconfirmed address gets nothing (the old "no
+  account with this address" mail is gone). A second sign-up with an unconfirmed address mails
+  nothing; with a confirmed one, the "someone tried to sign up" note. The form's answer is the
+  same in every case. Changing the email needs a confirmed current address.
+- **Per address** (`queueMail`, `outbox.to_canon`): mail a stranger can cause (verify, reset,
+  signup-exists, email-taken, email-change) is limited to `MAIL_PER_ADDRESS_HOUR` (2) and
+  `MAIL_PER_ADDRESS_DAY` (4) per mailbox; Gmail dots and `+tags` count as one mailbox. The key is
+  a SHA-256, kept (with the text blanked) when an account is deleted, so deleting doesn't reset it.
+- **Hourly cap**: once `MAIL_HOURLY_CAP` (20) mails went out in the last hour, further mail is
+  held, not sent; the server log, the audit log (`mail.cap_reached`) and `MAIL_ALERT_TO` get one
+  alert an hour. Admin health shows `held`, `sentLastHour` and `hourlyCap`;
+  `POST /internal/admin/mail/release` or `/drop` decides.
+- **Tidy-up** (hourly): an account never confirmed in 7 days that holds nothing (no recordings,
+  no paired phone) is deleted; outbox rows go after 30 days.
+- At the proxy (Nginx Proxy Manager, proxy host 61) requests whose User-Agent starts with a
+  literal `"` (every abusive request had one) get 403.
 
 ## Storage, quota and retention
 

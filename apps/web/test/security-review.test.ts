@@ -298,7 +298,7 @@ describe("3 · the client address is never the spoofable leftmost X-Forwarded-Fo
   it("a fresh fake leftmost entry per request doesn't get around the sign-up limit, and last_ip is the real hop", async () => {
     const { POST } = await import("@/app/api/auth/signup/route");
     const go = (i: number) => POST(post({ email: `u${i}@b.cd`, password: "a fine passphrase" }, { ip: `10.${i}.${i}.${i}, 203.0.113.9` }));
-    for (let i = 0; i < 5; i++) expect((await go(i)).status).toBe(200);
+    for (let i = 0; i < 3; i++) expect((await go(i)).status).toBe(200);
     expect((await go(9)).status).toBe(429);
 
     const { createUser } = await import("@/lib/users");

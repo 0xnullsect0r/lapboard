@@ -227,6 +227,26 @@ export const MIGRATIONS: Migration[] = [
     used_at    INTEGER
   );
   `,
+  // 11: mail abuse (docs/spec/accounts.md, "Mail abuse"). outbox.held_at marks mail the hourly
+  // cap stopped (sent only when an admin releases it); outbox.kind names the message;
+  // outbox.to_canon is the SHA-256 of the mailbox the per-address limits count (Gmail dots and
+  // +tags removed), kept when an account is deleted and its mail is blanked; pow_used holds
+  // spent proof-of-work challenges until they expire.
+  (d) => {
+    d.exec(`
+    ALTER TABLE outbox ADD COLUMN held_at INTEGER;
+    ALTER TABLE outbox ADD COLUMN kind TEXT NOT NULL DEFAULT '';
+    ALTER TABLE outbox ADD COLUMN to_canon TEXT NOT NULL DEFAULT '';
+    CREATE INDEX outbox_to ON outbox(to_canon, created_at);
+    CREATE INDEX outbox_sent ON outbox(sent_at);
+    CREATE TABLE pow_used (
+      id         TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    );
+    `);
+    const up = d.prepare("UPDATE outbox SET to_canon = ? WHERE id = ?");
+    for (const r of d.prepare("SELECT id, to_addr FROM outbox").all() as { id: number; to_addr: string }[]) up.run(canonHash(r.to_addr), r.id);
+  },
 ];
 
 /** Columns of users as migrations 7 and 8 left them (migration 9 copies exactly these). */
@@ -461,6 +481,21 @@ function accountsMigration(d: DatabaseSync) {
     t: number;
   }[];
   for (const r of rows) ins.run(r.user_id, hashToken(r.share_token), r.id, r.t);
+}
+
+/**
+ * The outbox's per-address key: SHA-256 of the mailbox an address reaches (lowercased; for
+ * Gmail without dots and +tags, googlemail.com = gmail.com; elsewhere without a +tag).
+ */
+export function canonHash(email: string): string {
+  const a = email.trim().toLowerCase();
+  const i = a.lastIndexOf("@");
+  let local = i > 0 ? a.slice(0, i) : a;
+  let dom = i > 0 ? a.slice(i + 1) : "";
+  if (dom === "googlemail.com") dom = "gmail.com";
+  local = local.split("+")[0];
+  if (dom === "gmail.com") local = local.replace(/\./g, "");
+  return createHash("sha256").update(`${local}@${dom}`).digest("hex");
 }
 
 /** SHA-256 hex of a token (share link, email link): only the hash is stored. */

@@ -28,7 +28,7 @@ const outbox = async () => (await import("@/lib/db")).all<{ to_addr: string; sub
 describe("sign-up, verify, sign-in", () => {
   beforeEach(fresh);
 
-  it("sign-up makes an unverified account and mails a link; the same address again gets the same answer and a different mail", async () => {
+  it("sign-up makes an unverified account and mails a link; the same address again gets the same answer and no more mail", async () => {
     const { POST } = await import("@/app/api/auth/signup/route");
     const r1 = await POST(post({ email: "New@Example.com", password: "correct horse battery" }));
     expect(r1.status).toBe(200);
@@ -38,10 +38,8 @@ describe("sign-up, verify, sign-in", () => {
     expect(await r2.json()).toEqual(b1); // no enumeration
     expect(cookieOf(r1)).toBeUndefined();
     const mails = await outbox();
-    expect(mails.map((m) => [m.to_addr, m.subject])).toEqual([
-      ["new@example.com", "Confirm your email for Lapboard"],
-      ["new@example.com", "Someone tried to sign up to Lapboard with your email"],
-    ]);
+    // the address isn't confirmed, so the second sign-up mails nothing ("Mail abuse")
+    expect(mails.map((m) => [m.to_addr, m.subject])).toEqual([["new@example.com", "Confirm your email for Lapboard"]]);
     const { findUserByEmail } = await import("@/lib/users");
     const u = findUserByEmail("NEW@example.com")!;
     expect(u.email_verified_at).toBeNull();
@@ -61,7 +59,7 @@ describe("sign-up, verify, sign-in", () => {
     const { POST } = await import("@/app/api/auth/signup/route");
     expect((await POST(post({ email: "a@b.cd", password: "short" }))).status).toBe(400);
     expect((await POST(post({ email: "a@b.cd", password: "password123" }))).status).toBe(400);
-    for (let i = 0; i < 5; i++) expect((await POST(post({ email: `u${i}@b.cd`, password: "a fine passphrase" }, "10.9.9.9"))).status).toBe(200);
+    for (let i = 0; i < 3; i++) expect((await POST(post({ email: `u${i}@b.cd`, password: "a fine passphrase" }, "10.9.9.9"))).status).toBe(200);
     expect((await POST(post({ email: "u9@b.cd", password: "a fine passphrase" }, "10.9.9.9"))).status).toBe(429);
   });
 

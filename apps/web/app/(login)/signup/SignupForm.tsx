@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { powSupply } from "@/components/pow";
 import { AuthForm, postJson } from "@/components/AuthForm";
 
 export function SignupForm() {
+  // the anti-spam check (lib/pow.ts) starts as the form appears, so it is usually done by Submit
+  const [nextPow] = useState(() => (typeof window === "undefined" ? null : powSupply("signup")));
   const [sent, setSent] = useState<string | null>(null);
   return (
     <AuthForm
@@ -33,7 +36,13 @@ export function SignupForm() {
         </>
       }
       onSubmit={async (v) => {
-        const { ok, data } = await postJson("/api/auth/signup", { email: v.email, password: v.password, name: v.name || undefined });
+        let pow;
+        try {
+          pow = await (nextPow ?? powSupply("signup"))();
+        } catch (e) {
+          return e instanceof Error ? e.message : "The form's anti-spam check failed. Reload the page and try again.";
+        }
+        const { ok, data } = await postJson("/api/auth/signup", { ...pow, email: v.email, password: v.password, name: v.name || undefined });
         if (!ok) return String(data.error ?? "Sign-up failed.");
         setSent(v.email);
         return null;

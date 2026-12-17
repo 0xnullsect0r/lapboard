@@ -164,7 +164,7 @@ export function resendVerification(actor: Actor, id: number, req?: Request, ip?:
   if (!u) throw new AdminError("not found", 404);
   if (u.email_verified_at != null) throw new AdminError("That address is already verified.");
   const token = issueEmailToken(id, "verify");
-  queueMail(verifyMail(u.email, `${publicUrl(req)}/verify?token=${token}`));
+  queueMail(verifyMail(u.email, `${publicUrl(req)}/verify?token=${token}`), "verify");
   audit("admin.resend_verification", { ...actorFields(actor), target: id, ip });
 }
 

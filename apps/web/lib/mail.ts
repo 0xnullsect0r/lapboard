@@ -1,5 +1,6 @@
 import "server-only";
-import { all, now, one, run } from "@/lib/db";
+import { all, canonHash, now, one, run } from "@/lib/db";
+import { blockedDomain } from "@/lib/maildomains";
 
 /**
  * Mail (docs/spec/accounts.md, "Mail"). Everything goes through the `outbox`
@@ -10,6 +11,13 @@ import { all, now, one, run } from "@/lib/db";
  * SMTP comes from SMTP_HOST, SMTP_PORT (587 = STARTTLS), SMTP_USER, SMTP_PASS
  * and MAIL_FROM. Without SMTP_HOST (self-host, dev) each mail is written to the
  * server log instead, links included, and marked sent.
+ *
+ * Abuse limits ("Mail abuse" in the spec), enforced here for every message whatever
+ * queued it: nothing goes to a text-message gateway or a throwaway inbox; at most
+ * MAIL_PER_ADDRESS_HOUR (2) and MAIL_PER_ADDRESS_DAY (4) mails a stranger could cause to
+ * one address; nothing but its confirmation link to an unconfirmed address; and
+ * once MAIL_HOURLY_CAP (20) mails have gone out in the last hour, the rest are held,
+ * not sent, and the admin is alerted (log, audit, admin health, MAIL_ALERT_TO).
  */
 
 export interface Mail {
@@ -27,17 +35,76 @@ const BATCH = 20;
 /** Header-safe: no line breaks in an address or subject. */
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
-export function queueMail(m: Mail): number {
+const envInt = (name: string, dflt: number) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : dflt;
+};
+export const perAddressHour = () => envInt("MAIL_PER_ADDRESS_HOUR", 2);
+export const perAddressDay = () => envInt("MAIL_PER_ADDRESS_DAY", 4);
+export const hourlyCap = () => envInt("MAIL_HOURLY_CAP", 20);
+
+/**
+ * Mail that someone other than the address's owner can cause (a logged-out form, or another
+ * account typing the address in): the per-address limits count and apply to these. Notices
+ * to a signed-in owner about their own account (password changed, passkey added…) don't.
+ */
+const STRANGER_KINDS = new Set(["verify", "reset", "signup-exists", "email-taken", "email-change"]);
+
+/** Kinds that may go to an address that is not confirmed yet: the confirmation links themselves. */
+const FIRST_CONTACT = new Set(["verify", "email-change"]);
+
+/**
+ * Why a message to `to` would not be queued now, or null when it may go. Besides the domain and
+ * per-address limits: an address that belongs to an account but isn't confirmed gets nothing
+ * except its confirmation link, and at most 2 of those a day.
+ */
+export function mailRefusal(to: string, kind = "", t = now()): string | null {
+  const addr = oneLine(to).toLowerCase();
+  const blocked = blockedDomain(addr);
+  if (blocked) return blocked === "sms" ? "text-message gateway" : "throwaway inbox";
+  const canon = canonHash(addr);
+  const c = one<{ h: number; d: number; v: number }>(
+    `SELECT SUM(created_at > ?) AS h, COUNT(*) AS d, SUM(kind = 'verify') AS v FROM outbox
+     WHERE to_canon = ? AND created_at > ? AND kind IN (${[...STRANGER_KINDS].map(() => "?").join(",")})`,
+    t - 3600,
+    canon,
+    t - 86400,
+    ...STRANGER_KINDS,
+  );
+  if (STRANGER_KINDS.has(kind)) {
+    if ((c?.h ?? 0) >= perAddressHour()) return "per-address hourly limit";
+    if ((c?.d ?? 0) >= perAddressDay()) return "per-address daily limit";
+  }
+  const acct = one<{ v: number | null }>("SELECT email_verified_at AS v FROM users WHERE email = ? COLLATE NOCASE", addr);
+  if (acct && acct.v == null) {
+    if (!FIRST_CONTACT.has(kind)) return "address not confirmed";
+    if (kind === "verify" && (c?.v ?? 0) >= 2) return "confirmation daily limit";
+  }
+  return null;
+}
+
+/**
+ * Queues a mail. Returns its outbox id, or 0 when the abuse limits refused it (the caller
+ * answers the same either way: a form never learns whether a mail went).
+ */
+export function queueMail(m: Mail, kind = ""): number {
   const t = now();
+  const why = mailRefusal(m.to, kind, t);
+  if (why) {
+    console.warn(`[mail] not queued (${why}): ${JSON.stringify(m.subject)} to ${maskAddr(m.to)}`);
+    return 0;
+  }
   const id = Number(
     run(
-      "INSERT INTO outbox (to_addr, subject, text, html, created_at, next_at) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO outbox (to_addr, to_canon, subject, text, html, created_at, next_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       oneLine(m.to).slice(0, 254),
+      canonHash(oneLine(m.to)),
       oneLine(m.subject).slice(0, 200),
       m.text,
       m.html ?? null,
       t,
       t,
+      kind,
     ).lastInsertRowid,
   );
   startMailer();
@@ -88,11 +155,18 @@ export async function sendDue(t = now()): Promise<number> {
   let sent = 0;
   try {
     const rows = all<{ id: number; to_addr: string; subject: string; text: string; html: string | null; attempts: number; created_at: number }>(
-      "SELECT id, to_addr, subject, text, html, attempts, created_at FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL AND next_at <= ? ORDER BY id LIMIT ?",
+      "SELECT id, to_addr, subject, text, html, attempts, created_at FROM outbox WHERE sent_at IS NULL AND failed_at IS NULL AND held_at IS NULL AND next_at <= ? ORDER BY id LIMIT ?",
       t,
       BATCH,
     );
+    let lastHour = one<{ n: number }>("SELECT COUNT(*) AS n FROM outbox WHERE sent_at > ?", t - 3600)?.n ?? 0;
     for (const r of rows) {
+      if (lastHour >= hourlyCap()) {
+        run("UPDATE outbox SET held_at = ? WHERE id = ?", t, r.id);
+        capAlert(t, lastHour);
+        continue;
+      }
+      lastHour++;
       try {
         await (st.send ?? defaultSend)({ from: fromAddr(), to: r.to_addr, subject: r.subject, text: r.text, html: r.html ?? undefined });
         run("UPDATE outbox SET sent_at = ?, attempts = attempts + 1, last_error = NULL WHERE id = ?", now(), r.id);
@@ -111,18 +185,93 @@ export async function sendDue(t = now()): Promise<number> {
   return sent;
 }
 
-/** Starts the once-a-minute send loop (idempotent). */
+/**
+ * Hourly tidy-up ("Mail abuse" in the spec): outbox rows go after 30 days (blanked ones, from
+ * deleted accounts, after 2), and an account whose address was never confirmed is deleted
+ * after 7 days if it holds nothing (no recordings, no paired phone). Returns what it removed.
+ */
+export function mailHousekeeping(t = now()): { outbox: number; accounts: number } {
+  const outbox =
+    Number(run("DELETE FROM outbox WHERE created_at < ? AND (sent_at IS NOT NULL OR failed_at IS NOT NULL)", t - 30 * 86400).changes) +
+    Number(run("DELETE FROM outbox WHERE to_addr = '' AND created_at < ?", t - 2 * 86400).changes);
+  const accounts = Number(
+    run(
+      `DELETE FROM users WHERE email_verified_at IS NULL AND role = 'user' AND created_at < ?
+         AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id)
+         AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.user_id = users.id)`,
+      t - 7 * 86400,
+    ).changes,
+  );
+  if (accounts) {
+    console.log(`[mail] removed ${accounts} account(s) never confirmed in 7 days`);
+    run("INSERT INTO audit (at, action, detail) VALUES (?, 'account.purged_unconfirmed', ?)", t, `${accounts} account(s)`);
+  }
+  return { outbox, accounts };
+}
+
+/** Starts the once-a-minute send loop and the hourly tidy-up (idempotent). */
 export function startMailer() {
   const st = state();
   if (st.timer || process.env.VITEST) return;
-  st.timer = setInterval(() => void sendDue().catch((e) => console.error("[mail] loop", e)), 60_000);
+  let ticks = 0;
+  st.timer = setInterval(() => {
+    void sendDue().catch((e) => console.error("[mail] loop", e));
+    if (ticks++ % 60 === 0) {
+      try {
+        mailHousekeeping();
+      } catch (e) {
+        console.error("[mail] housekeeping", e);
+      }
+    }
+  }, 60_000);
   st.timer.unref?.();
 }
 
 export const outboxStats = () =>
-  one<{ pending: number; failed: number }>(
-    "SELECT SUM(sent_at IS NULL AND failed_at IS NULL) AS pending, SUM(failed_at IS NOT NULL) AS failed FROM outbox",
-  ) ?? { pending: 0, failed: 0 };
+  one<{ pending: number; failed: number; held: number; lastHour: number }>(
+    "SELECT SUM(sent_at IS NULL AND failed_at IS NULL AND held_at IS NULL) AS pending, SUM(failed_at IS NOT NULL) AS failed, SUM(held_at IS NOT NULL AND sent_at IS NULL AND failed_at IS NULL) AS held, SUM(sent_at > ?) AS lastHour FROM outbox",
+    now() - 3600,
+  ) ?? { pending: 0, failed: 0, held: 0, lastHour: 0 };
+
+/** "a***@example.com": enough to recognise a pattern in the log, not the whole address. */
+export const maskAddr = (a: string) => {
+  const i = a.lastIndexOf("@");
+  return i > 0 ? `${a[0]}***${a.slice(i)}` : "***";
+};
+
+declare global {
+  var __lapMailAlert: number | undefined;
+}
+
+/**
+ * The hourly cap was reached: held mail waits for an admin (releaseHeld). Alerts at most once
+ * an hour: the server log, the audit log, and a plain mail to MAIL_ALERT_TO sent straight
+ * through SMTP (it is the one message the cap lets past).
+ */
+function capAlert(t: number, n: number) {
+  if (globalThis.__lapMailAlert && t - globalThis.__lapMailAlert < 3600) return;
+  globalThis.__lapMailAlert = t;
+  const msg = `Lapboard mail: ${n} mails went out in the last hour (cap ${hourlyCap()}). Further mail is held, not sent. Check the outbox and the audit log for abuse, then release held mail from the admin (or POST /internal/admin/mail/release).`;
+  console.error(`[mail] HOURLY CAP REACHED: ${msg}`);
+  try {
+    run("INSERT INTO audit (at, action, detail) VALUES (?, 'mail.cap_reached', ?)", t, `${n} in the last hour; cap ${hourlyCap()}`);
+  } catch {
+    /* audit is best effort here */
+  }
+  const to = process.env.MAIL_ALERT_TO;
+  if (to && smtpConfigured() && !state().send) void defaultSend({ from: fromAddr(), to, subject: "Lapboard: outbound mail cap reached", text: msg }).catch(() => {});
+}
+
+/** Releases held mail (an admin decided it is legitimate): it goes out on the next send. Returns how many. */
+export function releaseHeld(): number {
+  globalThis.__lapMailAlert = undefined;
+  return Number(run("UPDATE outbox SET held_at = NULL, next_at = ? WHERE held_at IS NOT NULL AND sent_at IS NULL AND failed_at IS NULL", now()).changes);
+}
+
+/** Drops held mail (it was abuse). Returns how many. */
+export function dropHeld(): number {
+  return Number(run("UPDATE outbox SET failed_at = ?, last_error = 'dropped by admin (held by the hourly cap)' WHERE held_at IS NOT NULL AND sent_at IS NULL AND failed_at IS NULL", now()).changes);
+}
 
 /* ---------------------------------------------------------------- links and messages */
 

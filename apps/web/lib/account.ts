@@ -179,11 +179,12 @@ export function requestEmailChange(uid: number, newEmail: string, base: string):
   const email = normEmail(newEmail);
   const other = findUserByEmail(email);
   if (other) {
-    if (other.id !== uid) queueMail(emailTakenMail(email, base));
+    // Only a confirmed address hears about it; an unconfirmed one gets no mail ("Mail abuse").
+    if (other.id !== uid && other.email_verified_at != null && other.disabled_at == null) queueMail(emailTakenMail(email, base), "email-taken");
     return;
   }
   const token = issueEmailToken(uid, "email_change", email);
-  queueMail(emailChangeMail(email, `${base}/confirm-email?token=${token}`));
+  queueMail(emailChangeMail(email, `${base}/confirm-email?token=${token}`), "email-change");
 }
 
 /** Spends an email-change link. Returns the user id on success, or a reason. */
@@ -242,8 +243,11 @@ export function deleteAccount(uid: number, o: { ip?: string; actor?: number } = 
   }
   // In-memory state keyed by the user or their ids: live sessions and video, watchers.
   forgetLiveUser(uid, liveIds);
-  run("DELETE FROM outbox WHERE to_addr = ? COLLATE NOCASE", u.email);
+  // Older mail to the address loses its address and text; its row (with only the address's hash)
+  // stays until it is 2 days old, so deleting an account doesn't reset the per-address limits.
+  run("UPDATE outbox SET to_addr = '', subject = '', text = '', html = NULL, failed_at = COALESCE(sent_at, failed_at, ?) WHERE to_addr = ? COLLATE NOCASE", now(), u.email);
   audit("account.deleted", { actor: o.actor ?? uid, target: uid, detail: `email_sha256:${hashToken(normEmail(u.email))}`, ip: o.ip });
-  queueMail(accountDeletedMail(u.email));
+  // Only a confirmed address is told (an unconfirmed one gets nothing but its confirmation link).
+  if (u.email_verified_at != null) queueMail(accountDeletedMail(u.email), "deleted");
   return true;
 }

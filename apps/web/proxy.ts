@@ -33,7 +33,7 @@ const OPEN_PREFIXES = ["/api/auth/", "/api/device/", "/api/worker/"];
 const SHARE_PREFIXES = ["/s/", "/api/s/"];
 const OPEN_EXACT = new Set([
   "/api/health", "/.well-known/webauthn", "/admin-view", "/manifest.webmanifest", "/icon.svg", "/favicon.svg", "/favicon.ico",
-  "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png",
+  "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/pow-worker.js",
 ]);
 /**
  * Logged-out pages. The sign-in ones send a signed-in user on to the app; /terms, /privacy, /app

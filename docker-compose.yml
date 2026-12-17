@@ -35,6 +35,10 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_HOURLY_CAP: ${MAIL_HOURLY_CAP:-20}
+      MAIL_ALERT_TO: ${MAIL_ALERT_TO:-}
+      POW_BITS: ${POW_BITS:-18}
+      TOR_BLOCK: ${TOR_BLOCK:-true}
       TRUST_PROXY: ${TRUST_PROXY:-true}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       TZ: ${TZ:-America/Los_Angeles}

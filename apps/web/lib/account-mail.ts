@@ -13,13 +13,6 @@ export const resetMail = (to: string, link: string): Mail => ({
   text: `Someone (hopefully you) asked to reset the password for this Lapboard account.\n\nChoose a new password here (the link works once, for 1 hour):\n\n${link}\n\nIf you didn't ask, ignore this mail; your password stays as it is.`,
 });
 
-/** /forgot for an address with no account: says so to that address only, never to the form. */
-export const resetNoAccountMail = (to: string, base: string): Mail => ({
-  to,
-  subject: "Lapboard password reset",
-  text: `Someone asked to reset a Lapboard password for this email address, but there is no Lapboard account with it.\n\nIf it was you, maybe you signed up with another address. You can also make a free account: ${base}/signup\n\nIf it wasn't you, ignore this mail.`,
-});
-
 export const passwordChangedMail = (to: string, base: string, how: "changed" | "reset"): Mail => ({
   to,
   subject: "Your Lapboard password was " + how,
