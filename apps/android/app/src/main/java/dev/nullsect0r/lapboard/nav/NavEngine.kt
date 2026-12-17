@@ -75,7 +75,12 @@ object NavEngine {
     val packs: PackStore by lazy { PackStore(app) }
     val http: Http by lazy { Http("Lapboard/${BuildConfig.VERSION_NAME}") }
     val routing: RoutingService by lazy { RoutingService(app, packs) }
-    val search: SearchRepo by lazy { SearchRepo(packs) }
+    /**
+     * The regions' offline search. SearchRepo opens pack databases with SQLCipher's SQLite (the platform's
+     * has no FTS5), whose native library the app must load first: Blindspot's app does it in its Db,
+     * Lapboard here (without it the first offline search crashed with UnsatisfiedLinkError).
+     */
+    val search: SearchRepo by lazy { System.loadLibrary("sqlcipher"); SearchRepo(packs) }
     @Volatile private var camerasBuilt = false
     /** Cameras from the installed packs (Lapboard has no marks of its own). */
     val cameras: CameraRepo by lazy { CameraRepo(app, packs, { emptyList() }, scope).also { camerasBuilt = true; it.reload() } }
