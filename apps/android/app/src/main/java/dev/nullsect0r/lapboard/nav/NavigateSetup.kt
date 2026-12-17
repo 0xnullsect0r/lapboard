@@ -307,7 +307,10 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "Your recording works as in every mode: video, GPS and sensors. Navigation is drawn on top. Searches and routes go to the map servers (OpenStreetMap-based, set in Settings); the trip is saved only on this phone with the session.",
+            "Your recording works as in every mode: video, GPS and sensors. Navigation is drawn on top. " +
+                (if (planned != null && !planned.online) "This route was planned on the phone from your offline regions; searches there stay on the phone too."
+                else "Searches and routes outside your offline regions go to the map servers (OpenStreetMap-based, set in Settings).") +
+                " The trip is saved only on this phone with the session.",
             color = c.dim, style = LbType.bodySmall,
         )
     }

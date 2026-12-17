@@ -18,6 +18,11 @@ rejected, Android Auto stays in the GitHub build while appealing).
 Car screenshots (DHU, 1280×720): `screenshots/car-1-track.png` … `car-4-idle.png`. Play's listing has
 no Android Auto screenshot slot; they are for the review notes, the website and the changelog.
 
+Day and night (checked on the DHU 2026-12-16, `isDarkMode` false then true): Android Auto draws its
+cards dark in both, and picks the contrast-safe colour of each `CarColor.createCustom` pair, so the
+sector, PB and delta colours (`CarText`) show in both modes and no "contrast safe" warnings appear.
+The car map is Lapboard's dark style in both.
+
 ## Category and permissions
 
 - Category `androidx.car.app.category.NAVIGATION`; `NAVIGATION_TEMPLATES`, `ACCESS_SURFACE`;

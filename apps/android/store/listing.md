@@ -27,6 +27,9 @@ ON THE PHONE
 • A recording screen you set up yourself: a cluster-style view, a heading-up nav view with the
   next corner called out ("Hairpin left, 400 ft"), an overview of the whole track, the camera or
   gauges, alone or side by side.
+• Navigate: turn-by-turn to any destination while you record. Download a US state (Settings →
+  Navigation → Offline regions) to route on the phone, offline, and pick the fastest route or the
+  one past the fewest speed and licence-plate cameras; elsewhere it routes online.
 • Video from the phone's camera at 1080p or 4K, with the telemetry saved next to it.
 • Optional spoken lap times, sector deltas and turn calls, and tones for a new best.
 • Session review: laps and sectors, a speed-coloured map with a replay you can scrub, corner by
@@ -100,5 +103,7 @@ brand repository (0xnullsect0r/nullsector-brand, `logos/lapboard/`): `scripts/sy
 Screenshots, in order: 1 recording screen (nav + overview), 2 cluster view (during a Demo drive,
 its banner visible), 3 session laps and sectors, 4 speed map and replay, 5 lap compare graphs,
 6 video with the live overlay (the emulator's test-pattern camera: replace with a real mount
-shot when there is one), 7 share sheet. No Live page shot: it needs a paired account on the
+shot when there is one; not uploaded), 7 share sheet, 8 Navigate's route preview (Oregon offline
+region, Portland: Fastest past 2 cameras or Fewest cameras with none). `car-*.png` are Android Auto
+screens from the desktop head unit (Play has no slot for them; see android-auto.md). No Live page shot: it needs a paired account on the
 server, and screenshots must not use the owner's account; add one from a demo account later.
