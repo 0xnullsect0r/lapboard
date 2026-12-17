@@ -259,6 +259,8 @@ strong {
 .crossnav__link[data-to="enclave"]:hover { color: var(--accent-enclave-bright); }
 .crossnav__link[data-to="multiforge"]:hover { color: var(--accent-multiforge-bright); }
 .crossnav__link[data-to="inis"]:hover { color: var(--accent-inis-bright); }
+.crossnav__link[data-to="blindspot"]:hover { color: var(--accent-blindspot-bright); }
+.crossnav__link[data-to="obelisk"]:hover { color: var(--accent-obelisk-bright); }
 .crossnav__mark {
   display: inline-block;
   width: 6px;
@@ -273,6 +275,8 @@ strong {
 .crossnav__link[data-to="enclave"] .crossnav__mark { background: var(--accent-enclave-bright); }
 .crossnav__link[data-to="multiforge"] .crossnav__mark { background: var(--accent-multiforge-bright); }
 .crossnav__link[data-to="inis"] .crossnav__mark { background: var(--accent-inis-bright); }
+.crossnav__link[data-to="blindspot"] .crossnav__mark { background: var(--accent-blindspot-bright); }
+.crossnav__link[data-to="obelisk"] .crossnav__mark { background: var(--accent-obelisk-bright); }
 
 /* ---- the site header (each site's own) ------------------------------------ */
 .site-header {

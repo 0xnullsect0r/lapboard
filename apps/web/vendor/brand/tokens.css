@@ -1,6 +1,6 @@
 /*
   The ONLY token source for every site of Ari's (www, admin, Slate Rain, Lapboard, Enclave,
-  MultiForge, Aetheris, INIS Online). Dark only: no light palette, no toggle. Rules and measured ratios:
+  MultiForge, Aetheris, INIS Online, Blindspot, Obelisk). Dark only: no light palette, no toggle. Rules and measured ratios:
   design-system/shared/MASTER.md. scripts/tokens.mjs re-measures every pair and writes
   tokens.json; it fails if any accent pair drops under 4.5:1.
 
@@ -56,6 +56,12 @@
   --accent-multiforge-bright: #ff7a52;
   --accent-inis: #a77bf3;
   --accent-inis-bright: #c4a8f8;
+  --accent-blindspot: #2fb36a;
+  --accent-blindspot-bright: #6bd69a;
+  --accent-obelisk: #d9469a;
+  --accent-obelisk-bright: #f07ab8;
+  --accent-ghost-kit: #5fd62b;
+  --accent-ghost-kit-bright: #9cf26b;
 
   /* this page's one loud colour: a fill (--ink on it) and its text/link/hover/focus form */
   --accent: var(--accent-main);
@@ -100,3 +106,6 @@
 [data-project="enclave"]    { --accent: var(--accent-enclave);    --accent-bright: var(--accent-enclave-bright); }
 [data-project="multiforge"] { --accent: var(--accent-multiforge); --accent-bright: var(--accent-multiforge-bright); }
 [data-project="inis"]       { --accent: var(--accent-inis);       --accent-bright: var(--accent-inis-bright); }
+[data-project="blindspot"]  { --accent: var(--accent-blindspot);  --accent-bright: var(--accent-blindspot-bright); }
+[data-project="obelisk"]    { --accent: var(--accent-obelisk);    --accent-bright: var(--accent-obelisk-bright); }
+[data-project="ghost-kit"]  { --accent: var(--accent-ghost-kit);  --accent-bright: var(--accent-ghost-kit-bright); }
