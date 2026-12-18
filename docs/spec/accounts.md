@@ -136,6 +136,10 @@ hour, which hurt nullsect0r.dev's sender reputation. What stops it now:
   no paired phone) is deleted; outbox rows go after 30 days.
 - At the proxy (Nginx Proxy Manager, proxy host 61) requests whose User-Agent starts with a
   literal `"` (every abusive request had one) get 403.
+- **Own sender** (2026-12-18): production mail goes out as `Lapboard <noreply@lapboard.nullsect0r.dev>` with
+  its own Proton SMTP token (Pass: "SMTP Lapboard (noreply@lapboard.nullsect0r.dev)"); the subdomain has its own
+  SPF, DKIM (three Proton CNAMEs), DMARC (p=quarantine) and MX in Constellix, so Lapboard's reputation is
+  separate from nullsect0r.dev's and every other project's. The old lapboard@nullsect0r.dev token is revoked.
 
 ## Storage, quota and retention
 
