@@ -1,6 +1,6 @@
 /** Share link kinds and options (docs/spec/accounts.md, "Sharing"). No server imports: the share sheet uses these. */
 
-export const SHARE_KINDS = ["lap", "session", "track", "profile", "live", "live_always"] as const;
+export const SHARE_KINDS = ["lap", "session", "track", "profile", "live", "live_always", "simcompare"] as const;
 export type ShareKind = (typeof SHARE_KINDS)[number];
 
 export interface ShareOptions {
@@ -27,6 +27,7 @@ export const KIND_LABEL: Record<ShareKind, string> = {
   profile: "Everything",
   live: "Live drive",
   live_always: "Always live",
+  simcompare: "Sim vs real",
 };
 
 /** What a link of each kind lets people see, for the share sheet. */
@@ -37,4 +38,5 @@ export const KIND_SCOPE: Record<ShareKind, string> = {
   profile: "all your tracks and sessions, including new ones",
   live: "this drive while it's live, and for 24 hours after it ends",
   live_always: "whatever you're driving live right now, with one link that never changes",
+  simcompare: "this comparison of a sim lap and a real lap: times, sectors, corners, lines and g-g",
 };

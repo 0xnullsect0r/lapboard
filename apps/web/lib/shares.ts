@@ -108,6 +108,21 @@ function describeTarget(uid: number, kind: ShareKind, target: string): { target:
       const l = one<{ track_name: string }>("SELECT track_name FROM live_sessions WHERE id = ? AND user_id = ?", target, uid);
       return l ? { target, label: `Live · ${l.track_name || "drive"}` } : null;
     }
+    case "simcompare": {
+      // "<sim session>:<lap>|<real session>:<lap>", both the user's
+      const [a, b] = target.split("|");
+      const ps = splitLap(a ?? "");
+      const pr = splitLap(b ?? "");
+      if (!ps || !pr) return null;
+      const s = one<{ name: string | null }>(
+        "SELECT st.name FROM sessions s LEFT JOIN sim_tracks st ON st.id = s.sim_track_id WHERE s.id = ? AND s.user_id = ? AND s.kind = 'sim'",
+        ps.sid,
+        uid,
+      );
+      const r = ownedSessionRow(uid, pr.sid);
+      if (!s || !r) return null;
+      return { target: `${ps.sid}:${ps.lap}|${pr.sid}:${pr.lap}`, label: `Sim vs real · ${r.track ?? s.name ?? "lap"}` };
+    }
     case "profile":
       return { target: "", label: "Everything" };
     case "live_always":

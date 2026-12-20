@@ -155,7 +155,7 @@ describe("sim sessions", () => {
     return s.id;
   }
 
-  async function simSession(uid: number, name: string, a = simAnalysis([{ num: 0, t: null }, { num: 1, t: 700 }, { num: 2, t: 650, valid: false }, { num: 3, t: 690 }])) {
+  async function simSession(uid: number, name: string, a: ReturnType<typeof simAnalysis> = simAnalysis([{ num: 0, t: null }, { num: 1, t: 700 }, { num: 2, t: 650, valid: false }, { num: 3, t: 690 }])) {
     const { startUpload, completeUpload, setReceived, storeAnalysis } = await import("@/lib/ingest");
     const { rawPath } = await import("@/lib/storage");
     const { mkdirSync, writeFileSync } = await import("node:fs");
@@ -249,6 +249,51 @@ describe("sim sessions", () => {
     expect(getLink(1, st)?.method).toBe("georef");
     expect(getLink(2, st)).toBeUndefined();
     expect("error" in linkGeoref(2, st, trackId)).toBe(true); // not their track
+  });
+
+  it("fit-links a track without georef to a real track recorded elsewhere on the globe (<15 m)", async () => {
+    const { linkFit, getLink, geoTrace } = await import("@/lib/sim-link");
+    const { one, run } = await import("@/lib/db");
+    const { sessionTrace } = await import("@/lib/data");
+    // a Kunos-like circuit in world metres, ~3.2 km, driven twice
+    const x: number[] = [], z: number[] = [], t: number[] = [];
+    for (let i = 0; i < 4000; i++) {
+      const a = (i / 2000) * 2 * Math.PI;
+      const r = 420 + 140 * Math.sin(3 * a) + 60 * Math.cos(5 * a);
+      x.push(r * Math.cos(a) + 0.25 * r * Math.sin(2 * a));
+      z.push(-r * Math.sin(a));
+      t.push(i * 0.1);
+    }
+    const a = simAnalysis([{ num: 0, t: null }, { num: 1, t: 200 }]);
+    a.sim = { ...a.sim, geo: false, track: { key: "ks_fake", layout: "", name: "Fake Kunos", lengthM: 3200, sectorCount: 2 } };
+    a.laps = [
+      { num: 0, start_t: 0, end_t: 0.1, time_s: null, vmax: 1, valid: false },
+      { num: 1, start_t: 0.1, end_t: 199.9, time_s: 199.8, vmax: 30, valid: true },
+    ];
+    a.trace = { hz: 10, t, lat: z.map((v) => -v / 111320), lon: x.map((v) => v / 111320), spd: t.map(() => 60), x, y: t.map(() => 0), z, geo: false, ch: { thr: [] as number[] } };
+    const { id: sid } = await simSession(1, "Sim-20261220-093523-aaaa0008", a);
+    // the "real" road: the same shape rotated 37°, scaled 1.02, near Willamina, with GPS noise
+    const realId = await realSession();
+    const ang = (37 * Math.PI) / 180;
+    const k = Math.cos((45.1 * Math.PI) / 180);
+    const lat: number[] = [], lon: number[] = [];
+    for (let i = 0; i < 2000; i += 2) {
+      const e = 1.02 * (Math.cos(ang) * x[i] - Math.sin(ang) * -z[i]) + (Math.random() - 0.5) * 6;
+      const n = 1.02 * (Math.sin(ang) * x[i] + Math.cos(ang) * -z[i]) + (Math.random() - 0.5) * 6;
+      lat.push(45.1 + n / 111320);
+      lon.push(-123.4 + e / (111320 * k));
+    }
+    run("UPDATE traces SET data = ? WHERE session_id = ?", JSON.stringify({ hz: 1, t: lat.map((_, i) => 40 + i * 0.766), lat, lon, spd: lat.map(() => 50) }), realId);
+    const trackId = one<{ track_id: number }>("SELECT track_id FROM sessions WHERE id = ?", realId)!.track_id;
+    const st = one<{ id: number }>("SELECT id FROM sim_tracks WHERE key = 'ks_fake'")!.id;
+    const l = linkFit(1, st, trackId);
+    expect("error" in l).toBe(false);
+    const link = getLink(1, st)!;
+    expect(link.method).toBe("fit");
+    expect(link.residual_m!).toBeLessThan(15);
+    // the sim trace now has real coordinates on the real road
+    const g = geoTrace(sessionTrace(1, sid) as never, link)!;
+    expect(Math.abs(g.lat[0] - 45.1)).toBeLessThan(0.02);
   });
 
   it("the migration rebuilt shares with the simcompare kind and kept rows", async () => {
