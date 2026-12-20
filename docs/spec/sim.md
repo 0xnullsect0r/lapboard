@@ -216,8 +216,9 @@ Settings → **Sim racing**: the user's upload policy, which the companion follo
 stamped), `LapboardSim-windows-x64.exe` (PyInstaller on windows-latest, BtbN ffmpeg/ffprobe bundled,
 unsigned, smoke test) and `LapboardSim-x86_64.AppImage` (PyInstaller + appimagetool, smoke test),
 attached to the GitHub Release; `/sim/download` links to `releases/latest/download/<asset>`. The
-course zip (`willamina_loop.zip`, `packaging/build_course_zip.sh`) is attached by hand: its source
-repo isn't on GitHub. The companion checks the latest release on start (`updater.py`).
+course zips (`willamina_loop.zip`, `packaging/build_course_zip.sh`; its source repo isn't on GitHub)
+live on the `courses` release (not marked latest) and the release job copies them into every
+release, so `releases/latest/download/willamina_loop.zip` keeps working. The companion checks the latest release on start (`updater.py`).
 
 The Android app lists sim sessions (`GET /api/device/sessions?kind=all`) with a SIM badge and an
 All / Real / Sim filter; they open like real sessions. Older apps get real sessions only.

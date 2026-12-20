@@ -2,8 +2,8 @@
 # signed Android APK (github flavour, self-updating) and Play bundle (play flavour), upload the
 # bundle to Google Play's closed "alpha" track (docs/spec/play.md), and cut a GitHub Release with
 # the APK, the bundle, the R8 mapping files, the compose file and the Lapboard Sim kit
-# (docs/spec/sim.md). The course zip (willamina_loop.zip) is attached by hand:
-# apps/sim/packaging/build_course_zip.sh, then `gh release upload <tag> …`.
+# (docs/spec/sim.md), plus the course zips from the "courses" release (made by hand once:
+# apps/sim/packaging/build_course_zip.sh, then `gh release upload courses …`).
 # A plain tag (v1.2.3) also moves :latest, which the server's updater follows.
 # A pre-release tag (v1.2.3-rc.1) is published under its version only.
 name: release
@@ -266,6 +266,11 @@ jobs:
         with: { name: sim-linux, path: dist }
       - uses: actions/download-artifact@v4
         with: { name: sim-windows, path: dist }
+      # Lapboard Courses (docs/spec/sim.md): the track zips live on the "courses" release and are
+      # copied into every release, so /sim/courses can link to releases/latest/download/<zip>.
+      - name: Course zips
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download courses -R "$GITHUB_REPOSITORY" -p '*.zip' -D dist || echo "::notice::no courses release yet"
       - name: Compose file and checksums
         run: |
           cp docker-compose.yml .env.example dist/
