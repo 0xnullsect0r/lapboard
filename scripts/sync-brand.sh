@@ -5,10 +5,15 @@
 # CI can't fetch it. Rules: design-system/shared/MASTER.md in that repository (docs/spec/design.md).
 #
 #   scripts/sync-brand.sh <commit> [<aricummings.com checkout>]   copy that commit, write PINNED
-#   scripts/sync-brand.sh --check                                  fail if the copy drifted from PINNED
+#   scripts/sync-brand.sh --check                                  fail if the copy drifted from PINNED,
+#                                                                  or is behind the current brand
 #
 # The checkout defaults to $BRAND_REPO, else ../aricummings.com next to this repository.
 # Never edit the copy by hand: change packages/brand there, commit, and sync again.
+# The current brand's hash is published at https://www.aricummings.com/brand.json ($BRAND_URL); --check
+# (CI and every release) fails when PINNED's differs, so a stale copy can't ship. There,
+# deploy/tools/brand-sync-all.sh re-syncs and redeploys every site. SYNC_BRAND_OFFLINE=1 skips the
+# comparison (an unreachable brand.json is only a warning).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,6 +34,18 @@ if [ "${1:-}" = "--check" ]; then
     exit 1
   fi
   echo "sync-brand: vendored brand matches PINNED ($(sed -n 's/^commit=//p' "$dest/PINNED"))"
+  [ "${SYNC_BRAND_OFFLINE:-0}" = 1 ] && exit 0
+  url="${BRAND_URL:-https://www.aricummings.com/brand.json}"
+  current="$(curl -fsS --max-time 20 "$url" 2>/dev/null | sed -n 's/.*"sha256":"\([0-9a-f]*\)".*/\1/p' || true)"
+  if [ -z "$current" ]; then
+    echo "::warning title=sync-brand::couldn't read $url; the copy wasn't compared with the current brand" >&2
+  elif [ "$current" != "$want" ]; then
+    echo "sync-brand: apps/web/vendor/brand is behind the current brand ($url: $current, PINNED: $want)." >&2
+    echo "In aricummings.com: deploy/tools/brand-sync-all.sh (or here: scripts/sync-brand.sh <commit>)." >&2
+    exit 1
+  else
+    echo "sync-brand: vendored brand is the current one ($url)"
+  fi
   exit 0
 fi
 
