@@ -35,7 +35,7 @@ class Settings:
     obs_url: str = "ws://127.0.0.1:4455"
     obs_password: str = ""
     # upload policy: "best" = best valid lap + laps beating your PB + starred; "all" = every lap; "none" = telemetry only
-    upload: str = "best"
+    upload: str = "auto"  # auto = the website's choice (Settings → Sim racing), else best
     keep_days: int = 7
     udp_port: int = 9777
     check_updates: bool = True

@@ -123,9 +123,101 @@ def do_analyze(c, tmp):
     log(f"analysed {c['session']['id']} ({result['mode']}): {what}, render {r.get('render')}")
 
 
+def do_render_sim(c, tmp, hb, simf, video):
+    """Sim session (docs/spec/sim.md): the uploaded video is lap clips joined; each clip gets its own
+    telemetry CSV (Time 0 = its first frame, the session's video offset applied) and is rendered on
+    its own, then the rendered clips are joined again."""
+    import subprocess
+
+    from . import overlay, sim
+
+    rc = c["render"]
+    s = sim.load(fetch(simf, tmp))
+    vpath = fetch(video, tmp)
+    clips = sorted(s["clips"], key=lambda x: x["videoStart"])
+    if not clips:
+        raise RuntimeError("this sim session has no clip table")
+    offset = float((rc.get("sim") or {}).get("offset") or 0.0)
+    channels_path = os.path.join(tmp, "channels.json")
+    with open(channels_path, "w") as f:
+        json.dump({"channels": rc.get("channels", {})}, f)
+    os.environ["RACERENDER_CHANNELS"] = channels_path
+    os.environ.pop("RACERENDER_TRACKDEF", None)
+    overlay.SECTOR_MARGIN = float(rc.get("sectorMargin", 0.03))
+    title = rc.get("track") or s["track"]["name"]
+    encoder = ENCODER
+    if encoder == "auto":
+        encoder = "h264_nvenc" if overlay.has_nvenc() else "libx264"
+    outs = []
+    total = sum(cl["dur"] for cl in clips) or 1
+    done = 0.0
+    for i, cl in enumerate(clips):
+        part = os.path.join(tmp, f"clip{i:02d}.mp4")
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{cl['videoStart'] + 0.02:.4f}", "-i", vpath,
+                            "-t", f"{cl['dur']:.4f}", "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero", part])
+        if r.returncode:
+            raise RuntimeError(f"couldn't cut clip {i}")
+        csvp = os.path.join(tmp, f"clip{i:02d}.csv")
+        sim.clip_csv(s, cl, csvp, offset=offset)
+        tel = overlay.Telemetry(csvp)
+        hist_path = os.path.join(tmp, f"history{i}.json")
+        with open(hist_path, "w") as f:
+            json.dump({f"{title}|{tel.layout_key}": {"track": title, "sectors": {k: [{"t": x} for x in v] for k, v in rc.get("history", {}).items()}}}, f)
+        os.environ["RACERENDER_HISTORY"] = hist_path
+        out = os.path.join(tmp, f"render{i:02d}.mp4")
+
+        def progress(p, base=done, dur=cl["dur"]):
+            hb.progress = 0.95 * (base + p * dur) / total
+            if hb.gone:
+                raise Gone("render cancelled")
+
+        log(f"rendering {c['session']['id']} lap {cl['lap']} with {encoder}")
+        overlay.render(part, csvp, out, title=f"{title} · lap {cl['lap']}", jobs=JOBS, encoder=encoder, quality=rc["quality"], progress=progress)
+        outs.append(out)
+        done += cl["dur"]
+    final = os.path.join(tmp, "overlay.mp4")
+    if len(outs) == 1:
+        os.replace(outs[0], final)
+    else:
+        lst = os.path.join(tmp, "renders.txt")
+        with open(lst, "w") as f:
+            for o in outs:
+                f.write("file '" + o.replace("'", "'\\''") + "'\n")
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy",
+                            "-movflags", "+faststart", final])
+        if r.returncode:
+            raise RuntimeError("joining rendered clips failed")
+    _deliver(c, rc, final, hb)
+
+
+def _deliver(c, rc, out, hb):
+    shared = bool(DATA) and os.path.isdir(os.path.join(DATA, "sessions"))
+    if shared:
+        dest = os.path.join(DATA, rc["output"]["local"])
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copyfile(out, dest + ".part")
+        os.replace(dest + ".part", dest)
+    else:
+        size = os.path.getsize(out)
+        with open(out, "rb") as f:
+            off = 0
+            while off < size:
+                buf = f.read(CHUNK)
+                final = off + len(buf) >= size
+                api("PUT", f"{rc['output']['upload']}?offset={off}{'&final=1' if final else ''}", data=buf,
+                    headers={"content-type": "application/octet-stream"}, timeout=600)
+                off += len(buf)
+                hb.progress = 0.97 + 0.03 * off / size
+    api("POST", f"/api/worker/jobs/{c['job']['id']}/done", {})
+    log(f"rendered {c['session']['id']}")
+
+
 def do_render(c, tmp, hb):
     rc = c["render"]
     video = next((f for f in c["files"] if f["kind"] == "video"), None)
+    simf = next((f for f in c["files"] if f["kind"] == "sim"), None)
+    if simf and video:
+        return do_render_sim(c, tmp, hb, simf, video)
     csv = next(f for f in c["files"] if f["kind"] == "csv")
     if not video:
         raise RuntimeError("no video in this session")

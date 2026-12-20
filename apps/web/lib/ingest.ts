@@ -37,6 +37,9 @@ export const StartBody = z.object({
   trackId: z.number().int().positive().nullable().optional(),
   // The recording mode the app used; wins over the CSV's "# Lapboard Mode:" line.
   mode: ModeEnum.optional(),
+  // Send every file again from the start even when the sizes match (the Lapboard Sim companion
+  // re-uploading a session with more lap video: its .lbsim can change without changing size).
+  replace: z.boolean().optional(),
 });
 
 export interface FileRow {
@@ -80,7 +83,7 @@ export function startUpload(uid: number, body: z.infer<typeof StartBody>, source
       if (f.size > MAX_FILE[kind]) throw new UploadError(`${f.name} is too large.`);
       const row = one<FileRow>("SELECT kind, name, size, received FROM files WHERE session_id = ? AND kind = ?", id, kind);
       const onDisk = fileSize(rawPath(id, kind));
-      if (row && row.size === f.size) {
+      if (row && row.size === f.size && !body.replace) {
         const received = Math.min(onDisk, f.size);
         // A resume counts as contact: the phone is back, its next chunk is on the way.
         // A deliberate re-send of a video the server dropped brings it back.

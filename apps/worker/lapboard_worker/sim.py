@@ -265,7 +265,7 @@ def g_forces(s):
         if a is not None and np.ptp(a) > 0.05 and np.std(ref) > 1e-3:
             c = np.corrcoef(a, ref)[0, 1]
             if np.isfinite(c) and abs(c) > 0.5:
-                out.append(a * np.sign(c))
+                out.append(np.clip(a * np.sign(c), -6, 6))
                 continue
         out.append(np.clip(ref, -5, 5))
     return out[0], out[1]
@@ -362,11 +362,12 @@ def analyze_sim(path):
 
 # ---------------------------------------------------------------- overlay CSV for one clip
 
-def clip_csv(s, clip, out_path, offset=0.0, hz=20.0):
+def clip_csv(s, clip, out_path, offset=0.0, hz=20.0, base=None):
     """Writes a TrackAddict-style CSV covering `clip` (Time 0 = the clip's first video frame), so
     overlay.Telemetry can draw it. `offset` (session.video_offset_s) shifts telemetry against video:
     positive = telemetry later. Lap boundary rows are written at their exact times, so the overlay's
-    lap and sector timing matches the sim's."""
+    lap and sector timing matches the sim's. `base`: write Time on the joined video's clock instead
+    (Time = base at the clip's first frame), so one CSV per clip renders that span of the video."""
     t = s["t"]
     lat, lon, alt_m, _ = _geo(s)
     hd = np.degrees(_heading(_smooth(s["x"], 5), _smooth(s["z"], 5))) % 360
@@ -401,9 +402,12 @@ def clip_csv(s, clip, out_path, offset=0.0, hz=20.0):
     if s["laps"]:
         after = ts >= s["laps"][-1]["endT"] - eps
         lapn[after] = len(s["laps"]) + 1
+    # The tail of the lap before the clip's lap counts as an out lap (0), so the overlay doesn't
+    # time a one-second "lap" from the clip's padding.
+    lapn[(lapn > 0) & (lapn < int(clip["lap"]))] = 0
     cols = ["Time", "UTC Time", "Lap", "Sector", "GPS_Update", "Latitude", "Longitude", "Altitude (ft)",
             "Speed (KPH)", "Heading", "Brake (calculated)"]
-    data = [ts - a, (s["startedAt"] or 0) + ts, lapn, secn, np.ones(len(ts)), ip(lat), ip(lon), ip(alt_m) * 3.28084,
+    data = [ts - a + (base or 0.0), (s["startedAt"] or 0) + ts, lapn, secn, np.ones(len(ts)), ip(lat), ip(lon), ip(alt_m) * 3.28084,
             ip(s["spd"]) * 3.6, np.interp(ts, t, np.unwrap(np.radians(hd))) % (2 * math.pi) * 180 / math.pi,
             (ip(s["ch"]["brk"]) > 0.1).astype(float) if "brk" in s["ch"] else np.zeros(len(ts))]
     for k, (col, scale) in CHANNELS.items():

@@ -514,12 +514,17 @@ class Overlay:
         self.tiles = []
         cfg = load_channels()
         y = 160
+        # Sim sessions (docs/spec/sim.md): an inputs panel and a 4-corner tyre panel of their own.
+        cols = tel.columns
+        self.sim_inputs = "Throttle (%)" in cols and "Brake (%)" in cols
+        self.sim_tyres = all(f"Tyre Temp {w} (C)" in cols for w in ("FL", "FR", "RL", "RR"))
+        tile_limit = 470 if self.sim_tyres else 672
         for name in tel.extra:
             c = cfg.get(name)
             if not c or c.get("widget", "hide") == "hide":
                 continue
             h = WIDGETS.get(c["widget"], 0)
-            if y + h > 672:
+            if y + h > tile_limit:
                 print(f"no room for channel {name!r}; skipped", file=sys.stderr)
                 continue
             vals = tel.columns[name]
@@ -540,6 +545,8 @@ class Overlay:
     MAP = (1520, 30, 360, 330)
     ELEV = (1520, 372, 360, 104)
     HEAD = (40, 30, 520, 110)
+    INPUTS = (1520, 488, 360, 190)
+    TYRES = (40, 482, 300, 196)
 
     def _ctx(self, surf):
         cr = cairo.Context(surf)
@@ -555,6 +562,14 @@ class Overlay:
         self.static = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.W, self.H)
         cr = self._ctx(self.static)
 
+        if self.sim_inputs:
+            x, y, w, h = self.INPUTS
+            panel(cr, x, y, w, h, 16)
+            text(cr, "INPUTS", x + 18, y + 26, 13, DIM, "semibold", spacing=2.5)
+        if self.sim_tyres:
+            x, y, w, h = self.TYRES
+            panel(cr, x, y, w, h, 16)
+            text(cr, "TYRES", x + 18, y + 26, 13, DIM, "semibold", spacing=2.5)
         for name, c, (tx, ty, tw, th) in self.tiles:
             panel(cr, tx, ty, tw, th, 16)
             text(cr, c["label"], tx + 18, ty + 26, 13, DIM, "semibold", spacing=2.5)
@@ -715,6 +730,12 @@ class Overlay:
         for tile in self.tiles:
             cr.new_path()
             self._tile(cr, t, *tile)
+        if self.sim_inputs:
+            cr.new_path()
+            self._inputs(cr, t)
+        if self.sim_tyres:
+            cr.new_path()
+            self._tyres(cr, t)
         surf.flush()
         return bytes(surf.get_data())
 
@@ -781,6 +802,70 @@ class Overlay:
             cr.stroke()
             mono_digits(cr, fmt.format(v) + (" " + c["unit"] if c["unit"] else ""), tx + tw - 18,
                         ty + 26, 18, col, "semibold", "right")
+
+    def _col(self, name, t, default=0.0):
+        return self.tel.value(name, t) if name in self.tel.columns else default
+
+    def _inputs(self, cr, t):
+        """Throttle, brake and clutch bars, the steering angle as a wheel, ABS/TC lights (sim only)."""
+        x, y, w, h = self.INPUTS
+        bars = [("THR", self._col("Throttle (%)", t), GREEN), ("BRK", self._col("Brake (%)", t), RED)]
+        if "Clutch (%)" in self.tel.columns and np.ptp(self.tel.columns["Clutch (%)"]) > 0:
+            bars.append(("CLU", self._col("Clutch (%)", t), ACCENT))
+        bx, by, bh, bw = x + 24, y + 44, h - 78, 26
+        for i, (lab, v, col) in enumerate(bars):
+            cx = bx + i * 44
+            cr.set_source_rgba(1, 1, 1, 0.08)
+            rrect(cr, cx, by, bw, bh, 6)
+            cr.fill()
+            f = max(0.0, min(1.0, v / 100.0))
+            if f > 0.01:
+                cr.set_source_rgba(*col, 0.95)
+                rrect(cr, cx, by + bh * (1 - f), bw, bh * f, 6)
+                cr.fill()
+            text(cr, lab, cx + bw / 2, y + h - 14, 12, DIM, "semibold", "center", spacing=1)
+        # steering wheel
+        st = self._col("Steering (deg)", t)
+        cx, cy, r = x + w - 96, y + 98, 56
+        cr.set_line_width(9)
+        cr.set_source_rgba(1, 1, 1, 0.85)
+        cr.arc(cx, cy, r, 0, 2 * math.pi)
+        cr.stroke()
+        a = math.radians(st)
+        cr.set_line_width(6)
+        for ang in (a - math.pi / 2, a + math.pi / 2, a + math.pi):  # clockwise from straight up
+            cr.move_to(cx, cy)
+            cr.line_to(cx + r * 0.92 * math.sin(ang), cy - r * 0.92 * math.cos(ang))
+        cr.stroke()
+        cr.set_source_rgba(*AMBER, 1)
+        cr.arc(cx + r * math.sin(a), cy - r * math.cos(a), 7, 0, 2 * math.pi)
+        cr.fill()
+        mono_digits(cr, f"{st:+.0f}°", cx, y + h - 12, 18, WHITE, "semibold", "center")
+        # aids
+        for i, (lab, col) in enumerate((("ABS", "ABS Active"), ("TC", "TC Active"))):
+            on = self._col(col, t) > 0.01
+            lx = x + 162
+            ly = y + 52 + i * 34
+            cr.set_source_rgba(*(AMBER if on else (1, 1, 1)), 0.95 if on else 0.10)
+            rrect(cr, lx, ly, 46, 24, 5)
+            cr.fill()
+            text(cr, lab, lx + 23, ly + 17, 13, (0, 0, 0) if on else DIM, "heavy", "center")
+
+    def _tyres(self, cr, t):
+        """Four corners: core temperature (colour, number) and pressure (sim only)."""
+        x, y, w, h = self.TYRES
+        for i, wh in enumerate(("FL", "FR", "RL", "RR")):
+            tmp = self._col(f"Tyre Temp {wh} (C)", t)
+            pr = self._col(f"Tyre Press {wh} (psi)", t, None) if f"Tyre Press {wh} (psi)" in self.tel.columns else None
+            col = lerp_color([(0, (0.30, 0.55, 1.0)), (0.45, GREEN), (0.75, AMBER), (1, RED)], max(0.0, min(1.0, (tmp - 40) / 80)))
+            cx = x + 22 + (i % 2) * 140
+            cy = y + 40 + (i // 2) * 76
+            cr.set_source_rgba(*col, 0.9)
+            rrect(cr, cx, cy, 30, 62, 8)
+            cr.fill()
+            mono_digits(cr, f"{tmp:.0f}°", cx + 42, cy + 28, 24, WHITE, "heavy")
+            if pr is not None:
+                text(cr, f"{pr:.1f} psi", cx + 42, cy + 52, 14, DIM, "semibold")
 
     def _header(self, cr, d):
         x, y, w, h = self.HEAD
@@ -1135,6 +1220,10 @@ def render(video, csv_path, out, title=None, start=0.0, end=None, jobs=None, enc
     # ffmpeg (no frame copies between processes); the segments are then joined
     # without re-encoding and the original audio is added back.
     jobs = max(1, min(jobs, int((end - start) // 20) or 1))
+    if encoder == "h264_nvenc":
+        # GeForce cards open a limited number of NVENC sessions at once (8 on recent ones, fewer
+        # on older drivers); one per segment, so cap the segments.
+        jobs = min(jobs, int(os.environ.get("NVENC_MAX_SESSIONS", "4")))
     edges = np.linspace(start, end, jobs + 1)
     out = os.path.abspath(out)
     tmpdir = out + ".parts"

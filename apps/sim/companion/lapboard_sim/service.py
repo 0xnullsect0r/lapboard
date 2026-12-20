@@ -119,9 +119,16 @@ class Companion:
         os.makedirs(d, exist_ok=True)
         self.cap_error = ""
         self.capture = None
-        if self.s.upload != "none" and self.s.capture != "none":
+        mode = self.s.upload if self.s.upload != "auto" else (self.sim_info.get("upload") or "best")
+        if mode != "none" and self.s.capture != "none" and self.sim_info.get("video", True):
             try:
-                cap = make_capture(self.s, self.log)
+                cs = config.Settings(**{**self.s.__dict__})
+                # the site's limits (admin → sim video), as last fetched
+                if self.sim_info.get("maxHeight"):
+                    cs.resolution = min(cs.resolution, int(self.sim_info["maxHeight"]))
+                if self.sim_info.get("maxFps"):
+                    cs.fps = min(cs.fps, int(self.sim_info["maxFps"]))
+                cap = make_capture(cs, self.log)
                 if cap.name != "none":
                     cap.start(os.path.join(d, "recording.mkv"))
                     self.capture = cap
@@ -134,7 +141,6 @@ class Companion:
 
     def _fetch_info(self, h):
         c = self.client()
-        self.sim_info = {}
         if not c:
             return
         try:
@@ -176,12 +182,13 @@ class Companion:
             try:
                 from .sync import refine_offset
 
-                r = refine_offset(rec, v_t0, s, log=self.log)
+                r = refine_offset(rec, v_t0, s, log=self.log, uncertainty=cap.t0_uncertainty)
                 if r is not None:
                     v_t0 = r
             except Exception as e:
                 self.log(f"video sync check skipped: {e}")
-            pick = choose_laps(laps, self.s.upload, pb=info.get("pb"), max_clips=int(info.get("maxClips") or 5))
+            mode = self.s.upload if self.s.upload != "auto" else (info.get("upload") or "best")
+            pick = choose_laps(laps, mode, pb=info.get("pb"), max_clips=int(info.get("maxClips") or 5))
             if pick:
                 cl, paths = vid.lap_clips(rec, v_t0, [l for l in laps if l["num"] in pick], os.path.join(d, "clips"))
                 if paths:
@@ -232,4 +239,4 @@ class Companion:
         write_lbsim(sim_path, doc)
         meta["clips"] = [c["lap"] for c in cl]
         files = [sim_path, out]
-        self.queue.add(name, files, meta)
+        self.queue.add(name, files, meta, replace=True)

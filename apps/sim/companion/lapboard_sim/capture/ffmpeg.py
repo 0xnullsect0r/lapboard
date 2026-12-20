@@ -1,7 +1,9 @@
 """ffmpeg capture: DXGI desktop duplication on Windows (ddagrab), x11grab on X11 Linux.
 
-ffmpeg reports its progress (`-progress pipe:1`, out_time) ten times a second; the first report
-dates the first frame: t0 = time of report - out_time."""
+Frames are stamped with the wall clock as they are captured (`-use_wallclock_as_timestamps 1`) and
+the stamps kept (`-copyts`), so after recording the file's start time is the first frame's wall-clock
+time; with the companion's wall-to-monotonic offset that dates it on the telemetry clock to a few ms.
+While recording, ffmpeg's progress reports give a rougher t0 (they lag by the encoder's delay)."""
 import os
 import subprocess
 import sys
@@ -53,8 +55,9 @@ class _FFmpegCapture(Capture):
     def start(self, path):
         base, _ = os.path.splitext(path)
         self.path = base + ".mkv"
-        cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", *self.input_args(), *self.encode_args(), "-an",
-               "-progress", "pipe:1", "-stats_period", "0.1", self.path]
+        self.wall_minus_mono = time.time() - time.monotonic()
+        cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-use_wallclock_as_timestamps", "1", *self.input_args(),
+               *self.encode_args(), "-an", "-copyts", "-progress", "pipe:1", "-stats_period", "0.1", self.path]
         self.log("capture: " + " ".join(cmd))
         try:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **NOWIN)
@@ -98,7 +101,18 @@ class _FFmpegCapture(Capture):
         except subprocess.TimeoutExpired:
             p.kill()
         path = self.path
-        return path if path and os.path.exists(path) and os.path.getsize(path) > 0 else None
+        if not (path and os.path.exists(path) and os.path.getsize(path) > 0):
+            return None
+        try:
+            from ..video import probe
+
+            st = probe(path)["start"]
+            if st > 1e9:  # a wall-clock stamp: exact
+                self.t0 = st - self.wall_minus_mono
+                self.t0_uncertainty = 0.01
+        except Exception as e:
+            self.log(f"capture: couldn't read the first frame's time ({e}); using the progress estimate")
+        return path
 
 
 class DDAGrab(_FFmpegCapture):

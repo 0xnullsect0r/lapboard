@@ -31,11 +31,11 @@ class UploadQueue:
         self.wake.set()
 
     # -------------------------------------------------------------- items
-    def add(self, name: str, files: list[str], meta: dict | None = None) -> str:
+    def add(self, name: str, files: list[str], meta: dict | None = None, replace: bool = False) -> str:
         d = os.path.join(self.root, name)
         os.makedirs(d, exist_ok=True)
         man = {"name": name, "files": [os.path.abspath(f) for f in files], "created": time.time(), "status": "queued", "attempts": 0,
-               "error": "", "meta": meta or {}}
+               "error": "", "meta": meta or {}, "replace": replace}
         self._write(d, man)
         self.wake.set()
         self.on_change()
@@ -104,7 +104,8 @@ class UploadQueue:
                     self.progress[n] = (sent, total)
                     self.on_change()
 
-                r = client.upload(m["name"], files, prog)
+                # a re-upload (more laps pushed) replaces what the server has; a resume continues it
+                r = client.upload(m["name"], files, prog, replace=bool(m.get("replace")) and m.get("attempts", 1) <= 1)
                 m["status"], m["error"], m["done_at"], m["url"] = "done", "", time.time(), r.get("url", "")
                 self.log(f"uploaded {m['name']}")
                 backoff = 5.0

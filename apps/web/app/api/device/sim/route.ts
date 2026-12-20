@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { one } from "@/lib/db";
+import { getSettings, one } from "@/lib/db";
 import { simSetting } from "@/lib/sim-settings";
 import { requireDevice } from "@/lib/tokens";
 
@@ -36,5 +36,9 @@ export function GET(req: Request) {
     simTrackId: row?.track_id ?? null,
     maxClips: simSetting("maxClips"),
     video: simSetting("videoEnabled"),
+    upload: getSettings(d.user_id).simUpload,
+    // The companion records at most this (the server renders what it gets).
+    maxHeight: simSetting("maxRenderHeight"),
+    maxFps: simSetting("maxRenderFps"),
   });
 }

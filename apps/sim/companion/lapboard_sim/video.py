@@ -36,6 +36,8 @@ def run(cmd, **kw):
 
 
 def probe(path: str) -> dict:
+    """Video size, frame rate, duration and start time. Recordings keep wall-clock stamps (-copyts),
+    so some containers report the end stamp as the duration: that is corrected here."""
     r = run([ffprobe_bin(), "-v", "error", "-select_streams", "v:0", "-show_entries",
              "stream=width,height,avg_frame_rate,start_time:format=duration,start_time", "-of", "json", path])
     if r.returncode:
@@ -43,8 +45,11 @@ def probe(path: str) -> dict:
     d = json.loads(r.stdout)
     st = (d.get("streams") or [{}])[0]
     num, den = (st.get("avg_frame_rate") or "0/1").split("/")
-    return {"w": int(st.get("width") or 0), "h": int(st.get("height") or 0), "fps": float(num) / float(den or 1),
-            "duration": float(d.get("format", {}).get("duration") or 0), "start": float(st.get("start_time") or d.get("format", {}).get("start_time") or 0)}
+    start = float(st.get("start_time") or d.get("format", {}).get("start_time") or 0)
+    dur = float(d.get("format", {}).get("duration") or 0)
+    if start > 1e9 and dur > 1e9:
+        dur -= start
+    return {"w": int(st.get("width") or 0), "h": int(st.get("height") or 0), "fps": float(num) / float(den or 1), "duration": dur, "start": start}
 
 
 def keyframes(path: str) -> list[float]:
@@ -67,11 +72,19 @@ def cut(src: str, dst: str, start: float, dur: float, kfs: list[float] | None = 
     kfs = kfs if kfs is not None else keyframes(src)
     k = max([x for x in kfs if x <= start + 1e-3] or [0.0])
     end = start + dur
-    r = run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{k:.4f}", "-i", src, "-t", f"{end - k:.4f}",
+    # Seek a hair past the keyframe: asking for exactly its time can land on the one before it
+    # (container timestamps are rounded), which would put the whole clip a second off.
+    r = run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{k + 0.02:.4f}", "-i", src, "-t", f"{end - k:.4f}",
              "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", dst])
     if r.returncode:
         raise RuntimeError(f"cutting {os.path.basename(dst)} failed: {r.stderr.strip()[:300]}")
-    return k, probe(dst)["duration"]
+    d = probe(dst)["duration"]
+    # The copy starts on a keyframe; its length tells which one (it ends where asked).
+    real = end - d
+    if abs(real - k) > 0.25:
+        near = min(kfs, key=lambda x: abs(x - real)) if kfs else real
+        k = near if abs(near - real) < 0.25 else real
+    return k, d
 
 
 def concat(parts: list[str], dst: str) -> list[float]:

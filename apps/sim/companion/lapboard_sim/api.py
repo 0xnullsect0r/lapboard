@@ -76,11 +76,14 @@ class Client:
         return self._req("GET", "/api/device/sim?" + urlencode({"sim": sim, "track": track, "layout": layout, "car": car}))
 
     # -------------------------------------------------------------- uploads
-    def upload(self, name: str, files: list[str], progress=None) -> dict:
+    def upload(self, name: str, files: list[str], progress=None, replace: bool = False) -> dict:
         """Uploads `files` (paths) as one session called `name`; resumes whatever the server already
         has. progress(sent_bytes, total_bytes) after every chunk. Returns the complete response."""
         meta = [{"name": os.path.basename(p), "size": os.path.getsize(p)} for p in files]
-        start = self._req("POST", "/api/device/uploads", {"name": name, "files": meta})
+        body = {"name": name, "files": meta}
+        if replace:
+            body["replace"] = True  # a changed session: send everything again
+        start = self._req("POST", "/api/device/uploads", body)
         sid = start["session"]
         chunk = int(start.get("chunkSize") or 8 * 1024 * 1024)
         by_name = {os.path.basename(p): p for p in files}

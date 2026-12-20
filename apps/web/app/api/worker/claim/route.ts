@@ -6,6 +6,8 @@ import { claim, markWorkerSeen } from "@/lib/jobs";
 import { rawPath, relToData, renderPath } from "@/lib/storage";
 import { isWorker } from "@/lib/tokens";
 import { claimTrack } from "@/lib/tracks";
+import { simSectorRows } from "@/lib/sim";
+import { simChannelConfigs } from "@/lib/sim-channels";
 
 export const runtime = "nodejs";
 
@@ -26,8 +28,22 @@ export async function POST(req: Request) {
   if (!job) return NextResponse.json({ job: null });
 
   // No user in a worker request: the session's owner's settings, channels and history apply.
-  const session = one<{ id: string; title: string; track_id: number | null; layout_id: number | null; started_at: number | null; unit: string; mode: string; mode_set: number; user_id: number }>(
-    "SELECT id, title, track_id, layout_id, started_at, unit, mode, mode_set, user_id FROM sessions WHERE id = ?",
+  const session = one<{
+    id: string;
+    title: string;
+    track_id: number | null;
+    layout_id: number | null;
+    started_at: number | null;
+    unit: string;
+    mode: string;
+    mode_set: number;
+    user_id: number;
+    kind: string;
+    sim_track_id: number | null;
+    sim_car_id: number | null;
+    video_offset_s: number;
+  }>(
+    "SELECT id, title, track_id, layout_id, started_at, unit, mode, mode_set, user_id, kind, sim_track_id, sim_car_id, video_offset_s FROM sessions WHERE id = ?",
     job.session_id,
   )!;
   const uid = session.user_id;
@@ -54,7 +70,10 @@ export async function POST(req: Request) {
   if (job.kind === "render") {
     run("UPDATE sessions SET video_status = 'rendering', updated_at = ? WHERE id = ?", now(), job.session_id);
     const track = t?.name ?? null;
-    const hist = session.layout_id
+    const sim = session.kind === "sim";
+    const hist = sim
+      ? simSectorRows(uid, session.sim_track_id ?? 0, session.sim_car_id).filter((r) => r.session_id !== session.id && r.complete && (r.started_at ?? 0) < (session.started_at ?? 9e18))
+      : session.layout_id
       ? all<{ sector: number; time_s: number }>(
           `SELECT x.sector, x.time_s FROM sectors x JOIN sessions s ON s.id = x.session_id
            WHERE s.layout_id = ? AND s.user_id = ? AND x.complete = 1 AND s.id != ? AND COALESCE(s.started_at, 0) < COALESCE(?, 9e18)`,
@@ -67,10 +86,11 @@ export async function POST(req: Request) {
     const history: Record<string, number[]> = {};
     for (const h of hist) (history[String(h.sector)] ??= []).push(h.time_s);
     out.render = {
-      track,
+      track: sim ? (one<{ name: string }>("SELECT name FROM sim_tracks WHERE id = ?", session.sim_track_id ?? 0)?.name ?? track) : track,
       quality: s.renderQuality,
       sectorMargin: s.sectorMargin,
-      channels: channelConfigs(uid),
+      channels: sim ? { ...simChannelConfigs(), ...channelConfigs(uid) } : channelConfigs(uid),
+      ...(sim ? { sim: { offset: session.video_offset_s } } : {}),
       history,
       output: { local: relToData(renderPath(job.session_id)), upload: `/api/worker/upload/${job.id}` },
     };

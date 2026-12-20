@@ -9,7 +9,9 @@ import time
 
 from .base import Capture, CaptureError
 
-# Measured: from spawn to the first captured frame (KMS capture, RTX 5070). sync.py refines it per session.
+# Without -write-first-frame-ts (gpu-screen-recorder < 5.x): spawn to first frame, roughly. With it
+# (every current version) the .ts file next to the video gives the first frame's CLOCK_MONOTONIC time,
+# the same clock as Python's time.monotonic(): exact.
 SPAWN_LATENCY_S = 0.35
 
 
@@ -38,7 +40,7 @@ class GSR(Capture):
         out = []
         for line in r.stdout.splitlines():
             name = line.split("|")[0].strip()
-            if name and name not in ("window", "focused", "portal", "region"):
+            if name and name not in ("window", "focused", "portal", "region") and not name.startswith("/dev/"):
                 out.append(name)
         return out
 
@@ -54,7 +56,7 @@ class GSR(Capture):
         self.path = base + ".mkv"
         fps = int(self.s.fps or 60)
         cmd = ["gpu-screen-recorder", "-w", self.target(), "-f", str(fps), "-c", "mkv", "-k", "h264", "-bm", "cbr",
-               "-q", str(int(self.s.bitrate_mbps * 1000)), "-keyint", "1", "-cursor", "no", "-o", self.path]
+               "-q", str(int(self.s.bitrate_mbps * 1000)), "-keyint", "1", "-cursor", "no", "-write-first-frame-ts", "yes", "-o", self.path]
         h = int(self.s.resolution or 1080)
         if h in (720, 1080):
             cmd[3:3] = ["-s", f"{h * 16 // 9}x{h}"]
@@ -75,6 +77,26 @@ class GSR(Capture):
             self.proc = None
             self.t0 = None
             raise CaptureError(f"gpu-screen-recorder: {msg[0]}")
+        # the first frame's monotonic time, written once it is captured
+        for _ in range(40):
+            t = self._first_frame_ts()
+            if t is not None:
+                self.t0 = t
+                self.t0_uncertainty = 0.002
+                break
+            time.sleep(0.1)
+
+    def _first_frame_ts(self):
+        for p in (self.path + ".ts", os.path.splitext(self.path)[0] + ".ts"):
+            try:
+                with open(p) as f:
+                    for line in f:
+                        parts = line.split()
+                        if len(parts) >= 2 and parts[0].isdigit():
+                            return int(parts[0]) / 1e6
+            except OSError:
+                continue
+        return None
 
     def stop(self):
         p, self.proc = self.proc, None

@@ -154,8 +154,8 @@ class App:
         self.v_fps = tk.StringVar(value=str(self.s.fps))
         row("Frame rate", ttk.Combobox(f, textvariable=self.v_fps, values=["30", "60"], state="readonly", width=6))
         self.v_upload = tk.StringVar(value=self.s.upload)
-        row("Upload video of", ttk.Combobox(f, textvariable=self.v_upload, values=["best", "all", "none"], state="readonly", width=6),
-            "best = best lap, new PBs and starred laps")
+        row("Upload video of", ttk.Combobox(f, textvariable=self.v_upload, values=["auto", "best", "all", "none"], state="readonly", width=6),
+            "auto = as set on the website; best = best lap, new PBs, starred")
         self.v_keep = tk.StringVar(value=str(self.s.keep_days))
         row("Keep local video (days)", ttk.Entry(f, textvariable=self.v_keep, width=6))
         self.v_obs = tk.StringVar(value=self.s.obs_url)
