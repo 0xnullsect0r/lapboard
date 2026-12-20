@@ -1,0 +1,21 @@
+[project]
+name = "lapboard-sim"
+dynamic = ["version"]
+description = "Lapboard Sim companion: records sim telemetry and lap video, uploads to Lapboard"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+dependencies = []
+
+[project.optional-dependencies]
+tray = ["pystray>=0.19", "pillow>=10"]
+keyring = ["keyring>=24"]
+
+[project.scripts]
+lapboard-sim = "lapboard_sim.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "lapboard_sim.VERSION" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

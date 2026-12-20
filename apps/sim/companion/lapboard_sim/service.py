@@ -1,0 +1,235 @@
+"""The companion's engine, shared by the window and headless mode: adapter → recorder → capture →
+clips → .lbsim → upload queue (docs/spec/sim.md, "Companion")."""
+import os
+import shutil
+import threading
+import time
+import traceback
+from datetime import datetime
+
+from . import config
+from .adapters.ac import ACAdapter
+from .api import ApiError, Client, Offline
+from .capture import CaptureError, make as make_capture
+from .policy import choose_laps
+from .recorder import Recorder, Session, write_lbsim
+from .uploadq import UploadQueue
+from . import video as vid
+
+
+class Companion:
+    def __init__(self, settings: config.Settings | None = None, log=None, adapter_factory=None):
+        self.s = settings or config.load()
+        self.logs: list[str] = []
+        self._log_cb = log
+        self.listeners = []
+        self.root = config.app_dir()
+        os.makedirs(os.path.join(self.root, "sessions"), exist_ok=True)
+        self.queue = UploadQueue(os.path.join(self.root, "queue"), self.client, log=self.log, on_change=self.changed, keep_days=self.s.keep_days)
+        self.recorder = Recorder(on_start=self._on_start, on_end=self._on_end, on_lap=self._on_lap)
+        self.adapter = (adapter_factory or (lambda sink, status: ACAdapter(sink, status, port=self.s.udp_port)))(self.recorder.feed, self.ack)
+        self.capture = None
+        self.cap_error = ""
+        self.sim_info: dict = {}
+        self.last_lap = None
+        self.processing = 0
+        self.stop_ev = threading.Event()
+
+    # -------------------------------------------------------------- plumbing
+    def log(self, msg):
+        line = time.strftime("%H:%M:%S ") + str(msg)
+        self.logs.append(line)
+        del self.logs[:-500]
+        if self._log_cb:
+            self._log_cb(line)
+        self.changed()
+
+    def changed(self):
+        for f in list(self.listeners):
+            try:
+                f()
+            except Exception:
+                pass
+
+    def client(self) -> Client | None:
+        tok = config.get_token(self.s.server)
+        return Client(self.s.server, tok) if tok else None
+
+    @property
+    def paired(self) -> bool:
+        return bool(config.get_token(self.s.server))
+
+    def pair(self, server: str, code: str) -> str:
+        server = server.strip().rstrip("/")
+        if not server.startswith("http"):
+            server = "https://" + server
+        c = Client(server)
+        r = c.pair(code)
+        self.s.server = server
+        self.s.device_name = r.get("device", "")
+        config.save(self.s)
+        config.set_token(server, r["token"])
+        self.queue.wake.set()
+        self.log(f"paired with {server} as {self.s.device_name}")
+        return self.s.device_name
+
+    def unpair(self):
+        config.set_token(self.s.server, None)
+        self.log("unpaired")
+
+    def ack(self) -> dict:
+        cur = self.recorder.cur
+        msg = ""
+        if not self.paired:
+            msg = "Lapboard: pair the companion"
+        elif self.cap_error:
+            msg = "Video off: " + self.cap_error[:22]
+        return {"rec": cur is not None, "paired": self.paired, "video": bool(self.capture and self.capture.recording), "msg": msg}
+
+    # -------------------------------------------------------------- lifecycle
+    def start(self):
+        self.adapter.start()
+        self.queue.start()
+        threading.Thread(target=self._ticker, daemon=True).start()
+        self.log(f"listening for Assetto Corsa on UDP 127.0.0.1:{self.s.udp_port}")
+
+    def stop(self):
+        self.stop_ev.set()
+        self.recorder.close()
+        self.adapter.stop()
+        # let a session that just ended finish cutting before the process goes
+        for _ in range(600):
+            if not self.processing:
+                break
+            time.sleep(0.1)
+        self.queue.stop()
+
+    def _ticker(self):
+        while not self.stop_ev.wait(1.0):
+            self.recorder.tick()
+
+    # -------------------------------------------------------------- recorder callbacks
+    def _session_dir(self, s: Session) -> str:
+        return os.path.join(self.root, "sessions", s.uuid)
+
+    def _on_start(self, s: Session):
+        h = s.hello
+        self.log(f"session started: {h.get('trackName') or h.get('track')} · {h.get('carName') or h.get('car')}")
+        d = self._session_dir(s)
+        os.makedirs(d, exist_ok=True)
+        self.cap_error = ""
+        self.capture = None
+        if self.s.upload != "none" and self.s.capture != "none":
+            try:
+                cap = make_capture(self.s, self.log)
+                if cap.name != "none":
+                    cap.start(os.path.join(d, "recording.mkv"))
+                    self.capture = cap
+                    self.log(f"recording video with {cap.label}")
+            except CaptureError as e:
+                self.cap_error = str(e)
+                self.log(f"video capture failed: {e}")
+        threading.Thread(target=self._fetch_info, args=(h,), daemon=True).start()
+        self.changed()
+
+    def _fetch_info(self, h):
+        c = self.client()
+        self.sim_info = {}
+        if not c:
+            return
+        try:
+            self.sim_info = c.sim_info(h.get("sim", "ac"), h.get("track", ""), h.get("layout", ""), h.get("car", ""))
+        except (ApiError, Offline) as e:
+            self.log(f"couldn't fetch your PB ({e}): every lap clip is kept locally")
+
+    def _on_lap(self, s: Session, lap):
+        self.last_lap = lap
+        self.log(f"lap {lap.num}: {lap.timeS:.3f}{'' if lap.valid else ' (invalid)'}{' ★' if lap.starred else ''}")
+
+    def _on_end(self, s: Session):
+        cap, self.capture = self.capture, None
+        self.processing += 1
+        threading.Thread(target=self._finish, args=(s, cap, dict(self.sim_info)), daemon=True).start()
+
+    def _finish(self, s: Session, cap, info: dict):
+        try:
+            self._finish_inner(s, cap, info)
+        except Exception as e:
+            self.log(f"session processing failed: {e}")
+            self.log(traceback.format_exc())
+        finally:
+            self.processing -= 1
+            self.changed()
+
+    def session_name(self, s: Session) -> str:
+        return "Sim-" + datetime.fromtimestamp(s.started_at).strftime("%Y%m%d-%H%M%S") + "-" + s.uuid[:8]
+
+    def _finish_inner(self, s: Session, cap, info: dict):
+        d = self._session_dir(s)
+        name = self.session_name(s)
+        rec = cap.stop() if cap else None
+        video_meta, clips, files = {}, [], []
+        laps = [{"num": l.num, "startT": l.startT, "endT": l.endT, "timeS": l.timeS, "valid": l.valid, "starred": l.starred} for l in s.laps]
+        self.log(f"session over: {len(s.laps)} laps, {s.t[-1]:.0f} s")
+        if rec and laps:
+            v_t0 = cap.t0 - s.t0  # first video frame in session seconds
+            try:
+                from .sync import refine_offset
+
+                r = refine_offset(rec, v_t0, s, log=self.log)
+                if r is not None:
+                    v_t0 = r
+            except Exception as e:
+                self.log(f"video sync check skipped: {e}")
+            pick = choose_laps(laps, self.s.upload, pb=info.get("pb"), max_clips=int(info.get("maxClips") or 5))
+            if pick:
+                cl, paths = vid.lap_clips(rec, v_t0, [l for l in laps if l["num"] in pick], os.path.join(d, "clips"))
+                if paths:
+                    out = os.path.join(d, name + ".mp4")
+                    starts = vid.concat(paths, out)
+                    for c, st in zip(cl, starts):
+                        c["videoStart"] = st
+                    clips = cl
+                    pr = vid.probe(out)
+                    video_meta = {"fps": round(pr["fps"], 3), "w": pr["w"], "h": pr["h"], "backend": cap.name, "t0": round(v_t0, 4)}
+                    files.append(out)
+            self.log(f"lap video: {', '.join('lap %d' % c['lap'] for c in clips) or 'none'}")
+        sim_path = os.path.join(d, name + ".lbsim")
+        write_lbsim(sim_path, s.to_lbsim(clips, video_meta))
+        files.insert(0, sim_path)
+        # the full recording stays for `keep_days` so other laps can be pushed later
+        meta = {"session_dir": d, "recording": rec, "video_t0": video_meta.get("t0"), "laps": laps, "track": s.hello.get("trackName"),
+                "car": s.hello.get("carName"), "clips": [c["lap"] for c in clips]}
+        self.queue.add(name, files, meta)
+        self.log(f"queued {name} for upload")
+
+    # -------------------------------------------------------------- later pushes
+    def push_laps(self, name: str, lap_nums: list[int]):
+        """Adds laps' video to an already uploaded (or queued) session and uploads it again."""
+        m = next((x for x in self.queue.items() if x["name"] == name), None)
+        if not m:
+            raise ValueError("no such session")
+        meta = m.get("meta") or {}
+        rec = meta.get("recording")
+        if not rec or not os.path.exists(rec):
+            raise ValueError("the local recording is gone")
+        import gzip
+        import json
+
+        sim_path = next(f for f in m["files"] if f.endswith(".lbsim"))
+        with gzip.open(sim_path, "rt") as f:
+            doc = json.load(f)
+        want = sorted(set(meta.get("clips", [])) | set(lap_nums))
+        laps = [l for l in doc["laps"] if l["num"] in want]
+        d = meta["session_dir"]
+        shutil.rmtree(os.path.join(d, "clips"), ignore_errors=True)
+        cl, paths = vid.lap_clips(rec, meta["video_t0"], laps, os.path.join(d, "clips"))
+        out = os.path.join(d, name + ".mp4")
+        starts = vid.concat(paths, out)
+        for c, st in zip(cl, starts):
+            c["videoStart"] = st
+        doc["clips"] = cl
+        write_lbsim(sim_path, doc)
+        meta["clips"] = [c["lap"] for c in cl]
+        files = [sim_path, out]
+        self.queue.add(name, files, meta)

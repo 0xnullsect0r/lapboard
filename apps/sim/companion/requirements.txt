@@ -1,0 +1,5 @@
+# Runtime: the standard library only. Optional extras (bundled in the frozen builds):
+pystray>=0.19
+pillow>=10
+certifi
+# keyring  # optional: store the device token in the OS keyring

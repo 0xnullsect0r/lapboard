@@ -124,6 +124,40 @@ track is linked.
 * Settings → Devices: **Pair a sim PC** next to Pair a phone.
 * `SessionList` links sim rows to `/sim/sessions/…` with a SIM tag.
 
+## Assetto Corsa app and UDP protocol
+
+`apps/sim/ac-app/lapboard/` (Python 3.3, no CSP needed). AC's embedded Python lacks `_socket`, so the
+app ships CPython 3.3.5's `_socket.pyd` in `stdlib64/`; it also aliases the `idna` codec to ASCII
+(socket encodes every host with idna, whose `unicodedata` dependency AC lacks). It reads the `ac` API
+(position, speed, inputs, gear, rpm, g, lap count, current lap time, splits, LapInvalidated) and the
+`acpmf_physics/graphics/static` shared memory with `mmap` + `struct` (tyres, brakes, fuel, aids,
+damage, sector count, AC version), and sends JSON datagrams to `127.0.0.1:9777`:
+
+| `m` | When | Fields |
+| --- | --- | --- |
+| `hello` | every 2 s (heartbeat) | `v sid app sim simVersion track layout trackName lengthM car carName sectors` |
+| `f` | 20 Hz while live | `sid q lap lt pos inv x y z spd ch{…}` (`lt` = ms since the line) |
+| `lap` | lap completed | `sid num timeS sectors valid lt` |
+| `star` | "Keep this lap" button | `sid lap` |
+| `end` | app shutdown | `sid` |
+
+The companion answers each hello with `{"m":"ack","rec","paired","video","msg"}`; the in-game widget
+shows "Companion not running" without one. A lap is invalid if the app's flag or any sample of the
+lap carried AC's invalid flag. Tested live on AriPC (Proton GE 11, CSP 0.3.1, Magione): lap times on
+Lapboard equal AC's to the millisecond (90.186 / 89.802), sector splits sum exactly.
+
+Test-only: `apps/sim/ac-app/test/lapboard_autotest` (CSP Lua) turns on CSP autopilot so a session
+drives itself; AC can run in an isolated KWin session with `PROTON_ENABLE_WAYLAND=1`.
+
+## Companion
+
+`apps/sim/companion` (Python 3.12, standard library plus optional pystray/pillow/keyring): adapter →
+`Recorder` (sessions start on the first sample after a hello, end on `end`, a new `sid`/car/track,
+or 20 s of silence) → capture → lap clips → `.lbsim` → `UploadQueue` (one folder per session under
+the data dir, resumable, backs off to 5 min while offline, 4xx shown as failed, folders and the
+local recording deleted `keep_days` after upload). Window: Status (pair, sim, recording, last lap,
+★), Sessions (queue, open on Lapboard, push other laps' video, retry), Settings. `--headless` for no window.
+
 ## Privacy
 
 Sim sessions are private like real ones; share links work (session kind; `simcompare` for the

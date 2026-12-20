@@ -1,0 +1,155 @@
+"""ffmpeg capture: DXGI desktop duplication on Windows (ddagrab), x11grab on X11 Linux.
+
+ffmpeg reports its progress (`-progress pipe:1`, out_time) ten times a second; the first report
+dates the first frame: t0 = time of report - out_time."""
+import os
+import subprocess
+import sys
+import threading
+import time
+
+from ..video import NOWIN, ffmpeg_bin, run
+from .base import Capture, CaptureError
+
+
+def encoders() -> set[str]:
+    r = run([ffmpeg_bin(), "-hide_banner", "-encoders"])
+    return {line.split()[1] for line in r.stdout.splitlines() if line.startswith(" V")}
+
+
+def _works(args: list[str]) -> bool:
+    r = run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", *args, "-t", "0.2", "-f", "null", "-"], timeout=20)
+    return r.returncode == 0
+
+
+class _FFmpegCapture(Capture):
+    def __init__(self, settings, log=print):
+        super().__init__(settings, log)
+        self.proc: subprocess.Popen | None = None
+        self.reader: threading.Thread | None = None
+
+    def input_args(self) -> list[str]:
+        raise NotImplementedError
+
+    def encode_args(self) -> list[str]:
+        fps = int(self.s.fps or 60)
+        br = f"{self.s.bitrate_mbps}M"
+        enc = getattr(self, "_enc", None) or self.pick_encoder()
+        self._enc = enc
+        common = ["-g", str(fps), "-keyint_min", str(fps), "-b:v", br, "-maxrate", br, "-bufsize", f"{self.s.bitrate_mbps * 2}M"]
+        if enc == "h264_nvenc":
+            return ["-c:v", enc, "-preset", "p4", "-rc", "cbr", *common]
+        if enc in ("h264_amf", "h264_qsv"):
+            return ["-c:v", enc, *common]
+        return ["-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", *common]
+
+    def pick_encoder(self) -> str:
+        have = encoders()
+        for e in ("h264_nvenc", "h264_amf", "h264_qsv"):
+            if e in have and _works(["-f", "lavfi", "-i", "color=s=640x360", "-c:v", e]):
+                return e
+        return "libx264"
+
+    def start(self, path):
+        base, _ = os.path.splitext(path)
+        self.path = base + ".mkv"
+        cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", *self.input_args(), *self.encode_args(), "-an",
+               "-progress", "pipe:1", "-stats_period", "0.1", self.path]
+        self.log("capture: " + " ".join(cmd))
+        try:
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **NOWIN)
+        except OSError as e:
+            raise CaptureError(f"ffmpeg didn't start: {e}") from None
+        got = threading.Event()
+
+        def read():
+            for line in self.proc.stdout:
+                if line.startswith("out_time_us=") and self.t0 is None:
+                    try:
+                        us = int(line.split("=", 1)[1])
+                    except ValueError:
+                        continue
+                    if us > 0:
+                        self.t0 = self.now() - us / 1e6
+                        got.set()
+
+        self.reader = threading.Thread(target=read, daemon=True)
+        self.reader.start()
+        if not got.wait(8):
+            err = ""
+            if self.proc.poll() is not None:
+                err = (self.proc.stderr.read() or "").strip().splitlines()[-1:] or [""]
+                err = err[0]
+            self.stop()
+            raise CaptureError(f"ffmpeg capture didn't start{': ' + err if err else ''}")
+
+    def stop(self):
+        p, self.proc = self.proc, None
+        if p is None:
+            return None
+        try:
+            p.stdin.write("q")
+            p.stdin.flush()
+            p.stdin.close()
+        except OSError:
+            pass
+        try:
+            p.wait(20)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        path = self.path
+        return path if path and os.path.exists(path) and os.path.getsize(path) > 0 else None
+
+
+class DDAGrab(_FFmpegCapture):
+    """Windows 8+: Desktop Duplication through ffmpeg's ddagrab (frames stay on the GPU with NVENC)."""
+
+    name = "ddagrab"
+    label = "Windows desktop duplication (ffmpeg)"
+    t0_uncertainty = 0.08
+
+    def available(self):
+        if sys.platform != "win32":
+            return False, "Windows only"
+        try:
+            ok = _works(["-f", "lavfi", "-i", "ddagrab=0:framerate=5,hwdownload,format=bgra"])
+        except (OSError, subprocess.TimeoutExpired):
+            return False, "ffmpeg missing"
+        return (True, "") if ok else (False, "ddagrab not available (ffmpeg 6.1+ with D3D11 needed)")
+
+    def input_args(self):
+        fps = int(self.s.fps or 60)
+        idx = 0
+        t = self.s.capture_target
+        if t and t != "auto" and t.isdigit():
+            idx = int(t)
+        h = int(self.s.resolution or 1080)
+        enc = self.pick_encoder()
+        self._enc = enc
+        if enc == "h264_nvenc":
+            return ["-init_hw_device", "d3d11va", "-filter_complex", f"ddagrab={idx}:framerate={fps},scale_d3d11=-2:{h}"]
+        return ["-filter_complex", f"ddagrab={idx}:framerate={fps},hwdownload,format=bgra,scale=-2:{h}"]
+
+
+class X11Grab(_FFmpegCapture):
+    name = "x11grab"
+    label = "X11 screen (ffmpeg)"
+    t0_uncertainty = 0.08
+
+    def available(self):
+        if sys.platform.startswith("win") or sys.platform == "darwin":
+            return False, "X11 only"
+        if os.environ.get("XDG_SESSION_TYPE") == "wayland" or os.environ.get("WAYLAND_DISPLAY"):
+            return False, "Wayland session: use gpu-screen-recorder or OBS"
+        if not os.environ.get("DISPLAY"):
+            return False, "no X display"
+        return True, ""
+
+    def input_args(self):
+        fps = int(self.s.fps or 60)
+        h = int(self.s.resolution or 1080)
+        return ["-f", "x11grab", "-framerate", str(fps), "-i", os.environ.get("DISPLAY", ":0"), "-vf", f"scale=-2:{h}"]
+
+
+def _sleep(s):
+    time.sleep(s)
