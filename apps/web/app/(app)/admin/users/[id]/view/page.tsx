@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/db";
 export default async function ViewAsSessions({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ n?: string }> }) {
   const { target, base } = await viewAs((await params).id, "sessions");
   const limit = Math.min(5000, Math.max(100, Number((await searchParams).n) || 100));
-  const { rows, total } = searchSessions(target.id, { sort: "newest", limit });
+  const { rows, total } = searchSessions(target.id, { sort: "newest", limit, kind: "all" });
   return (
     <>
       <ViewAsBanner target={target} base={base} />

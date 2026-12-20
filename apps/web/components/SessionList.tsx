@@ -1,4 +1,5 @@
 import { ModeTag } from "@/components/ModeTag";
+import { SimTag } from "@/components/sim/SimTag";
 import { UploadRow } from "@/components/UploadStatus";
 import { STATUS_LABEL, Status, VIDEO_LABEL, statusTone, videoTone } from "@/components/ui";
 import { isTimed } from "@/lib/modes";
@@ -35,11 +36,12 @@ export function SessionList({ uid, sessions, showTrack = false }: { uid: number;
           return (
             <tr key={x.id} className="relative">
               <td className="py-2.5">
-                <a href={`/sessions/${encodeURIComponent(x.id)}`} className="font-medium text-bone after:absolute after:inset-0 hover:underline">
+                <a href={`${x.kind === "sim" ? "/sim/sessions" : "/sessions"}/${encodeURIComponent(x.id)}`} className="font-medium text-bone after:absolute after:inset-0 hover:underline">
                   {fmtDate(when, s.timezone)}
                   <span className="font-normal text-paper"> · {fmtDate(when, s.timezone, { hour: "numeric", minute: "2-digit" })}</span>
                 </a>
                 {x.mode !== "circuit" && <ModeTag mode={x.mode} className="ml-2" />}
+                {x.kind === "sim" && <SimTag className="ml-2" />}
                 <div className="mt-0.5 text-xs text-paper md:hidden">
                   {showTrack && x.track ? `${x.track} · ` : ""}
                   {timed ? `${x.laps_done} ${x.laps_done === 1 ? lapWord : `${lapWord}s`} · ` : ""}

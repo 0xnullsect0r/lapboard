@@ -247,7 +247,89 @@ export const MIGRATIONS: Migration[] = [
     const up = d.prepare("UPDATE outbox SET to_canon = ? WHERE id = ?");
     for (const r of d.prepare("SELECT id, to_addr FROM outbox").all() as { id: number; to_addr: string }[]) up.run(canonHash(r.to_addr), r.id);
   },
+  // 12: sim racing (docs/spec/sim.md). A sim session is an ordinary session with kind = 'sim': it never
+  // has a track_id/layout_id (those are real roads), so real boards, PBs and theoretical bests never
+  // see it. sim_tracks/sim_cars are game content shared by every user (georef comes only from the
+  // curated registry in lib/sim-georef.ts); track_links is per user: "this sim track is my real
+  // track". traces.enc says how traces.data is stored ('json', or 'gzip' = base64 of gzipped JSON).
+  // laps.valid (the sim's own cut detection; real laps are always 1) and laps.starred (kept by the driver).
+  // devices.kind / pair_codes.kind: 'phone' or 'sim' (a PC running the Lapboard Sim companion).
+  // shares is rebuilt to allow the 'simcompare' kind (its CHECK lists the kinds).
+  (d) => simMigration(d),
 ];
+
+/** Migration 12. */
+function simMigration(d: DatabaseSync) {
+  d.exec(`
+  ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'real';
+  ALTER TABLE sessions ADD COLUMN sim TEXT;
+  ALTER TABLE sessions ADD COLUMN sim_track_id INTEGER REFERENCES sim_tracks(id) ON DELETE SET NULL;
+  ALTER TABLE sessions ADD COLUMN sim_car_id INTEGER REFERENCES sim_cars(id) ON DELETE SET NULL;
+  ALTER TABLE sessions ADD COLUMN video_offset_s REAL NOT NULL DEFAULT 0;
+  CREATE INDEX sessions_kind ON sessions(user_id, kind, sim_track_id, started_at);
+
+  CREATE TABLE sim_tracks (
+    id         INTEGER PRIMARY KEY,
+    sim        TEXT NOT NULL,
+    key        TEXT NOT NULL,
+    layout     TEXT NOT NULL DEFAULT '',
+    name       TEXT NOT NULL DEFAULT '',
+    length_m   REAL,
+    sectors    INTEGER,
+    georef     TEXT,
+    centerline TEXT,
+    created_at INTEGER NOT NULL,
+    UNIQUE (sim, key, layout)
+  );
+  CREATE TABLE sim_cars (
+    id         INTEGER PRIMARY KEY,
+    sim        TEXT NOT NULL,
+    key        TEXT NOT NULL,
+    name       TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    UNIQUE (sim, key)
+  );
+  CREATE TABLE track_links (
+    id           INTEGER PRIMARY KEY,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    sim_track_id INTEGER NOT NULL REFERENCES sim_tracks(id) ON DELETE CASCADE,
+    track_id     INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    method       TEXT NOT NULL CHECK (method IN ('georef','fit')),
+    transform    TEXT NOT NULL DEFAULT '{}',
+    residual_m   REAL,
+    created_at   INTEGER NOT NULL,
+    UNIQUE (user_id, sim_track_id)
+  );
+  CREATE INDEX track_links_track ON track_links(track_id);
+
+  ALTER TABLE traces ADD COLUMN enc TEXT NOT NULL DEFAULT 'json';
+  ALTER TABLE laps ADD COLUMN valid INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE laps ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE devices ADD COLUMN kind TEXT NOT NULL DEFAULT 'phone';
+  ALTER TABLE pair_codes ADD COLUMN kind TEXT NOT NULL DEFAULT 'phone';
+
+  CREATE TABLE shares_new (
+    id             INTEGER PRIMARY KEY,
+    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash     TEXT NOT NULL UNIQUE,
+    kind           TEXT NOT NULL CHECK (kind IN ('lap','session','track','profile','live','live_always','simcompare')),
+    target         TEXT NOT NULL DEFAULT '',
+    options        TEXT NOT NULL DEFAULT '{}',
+    label          TEXT NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL,
+    expires_at     INTEGER,
+    revoked_at     INTEGER,
+    views          INTEGER NOT NULL DEFAULT 0,
+    last_viewed_at INTEGER,
+    legacy         INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO shares_new (id, user_id, token_hash, kind, target, options, label, created_at, expires_at, revoked_at, views, last_viewed_at, legacy)
+    SELECT id, user_id, token_hash, kind, target, options, label, created_at, expires_at, revoked_at, views, last_viewed_at, legacy FROM shares;
+  DROP TABLE shares;
+  ALTER TABLE shares_new RENAME TO shares;
+  CREATE INDEX shares_user ON shares(user_id, kind);
+  `);
+}
 
 /** Columns of users as migrations 7 and 8 left them (migration 9 copies exactly these). */
 const USER_COLS =
@@ -509,8 +591,8 @@ export const dataDir = () => process.env.DATA_DIR ?? path.resolve(process.cwd(),
 
 /** The schema version that moved to accounts: an older file is copied aside before it runs. */
 export const ACCOUNTS_VERSION = 7;
-/** Migrations that rebuild tables (7: accounts, 9: users): a file older than one is copied aside first. */
-const REBUILDS = [ACCOUNTS_VERSION, 9];
+/** Migrations that rebuild tables (7: accounts, 9: users, 12: shares): a file older than one is copied aside first. */
+const REBUILDS = [ACCOUNTS_VERSION, 9, 12]; // 12 rebuilds shares (sim racing)
 /** Parent tables migration 7 rebuilt or added: a dangling reference to one of these fails it. */
 const CHECKED_PARENTS = new Set(["users", "tracks", "layouts"]); // 9 rebuilds users again
 

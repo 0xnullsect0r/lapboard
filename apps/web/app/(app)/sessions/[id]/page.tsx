@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ChannelSetup } from "@/components/ChannelSetup";
 import { DragChart } from "@/components/DragChart";
 import { DragRuns, fmtDrag, fmtMps } from "@/components/DragRuns";
@@ -34,6 +34,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   if (!isSafeId(id)) notFound();
   const data = sessionPageData(uid, id);
   if (!data) notFound();
+  // Sim sessions have their own page (docs/spec/sim.md).
+  if (data.x.kind === "sim") redirect(`/sim/sessions/${encodeURIComponent(id)}`);
   const { x, s, laps, sectors, trace, files, jobs, zones, mode, timedMode, segment, lapWord, trail, dragRuns, bestDrag, elevation, finish, splits, timed, pb, hasRaw, series, reference, speedMap, theoretical } = data;
 
   const extra = JSON.parse(x.extra) as { col: string; min: number; max: number }[];

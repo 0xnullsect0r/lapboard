@@ -2,6 +2,7 @@ import "server-only";
 import { all, getSettings, one } from "@/lib/db";
 import { sessionModeData } from "@/lib/modes";
 import { colorSession, type SectorColor, type SectorRow } from "@/lib/sectors";
+import { decodeTrace } from "@/lib/trace-store";
 
 export interface Track {
   id: number;
@@ -40,13 +41,23 @@ export interface SessionRow {
   source: string;
   mode: string;
   created_at: number;
+  /** 'real' | 'sim' (docs/spec/sim.md). */
+  kind: string;
+  sim_track_id: number | null;
+  video_offset_s: number;
 }
 
-/** Leaderboards, sector stats and lap trends use timed sessions only (no drag, trail or raw). */
-const TIMED = "s.mode IN ('circuit','segment')";
+/**
+ * Leaderboards, sector stats and lap trends use timed real sessions only (no drag, trail or raw,
+ * and never a sim session: docs/spec/sim.md). Sim sessions have no track_id anyway; the kind test
+ * keeps it that way even if one ever got a track.
+ */
+const TIMED = "s.mode IN ('circuit','segment') AND s.kind = 'real'";
 
-const SESSION_SELECT = `SELECT s.*, t.name AS track, c.name AS car FROM sessions s
-  LEFT JOIN tracks t ON t.id = s.track_id LEFT JOIN cars c ON c.id = s.car_id`;
+// A sim session shows its sim track and car names in the track/car columns.
+const SESSION_SELECT = `SELECT s.*, COALESCE(t.name, st.name) AS track, COALESCE(c.name, sc.name) AS car FROM sessions s
+  LEFT JOIN tracks t ON t.id = s.track_id LEFT JOIN cars c ON c.id = s.car_id
+  LEFT JOIN sim_tracks st ON st.id = s.sim_track_id LEFT JOIN sim_cars sc ON sc.id = s.sim_car_id`;
 
 /**
  * Every function here takes the user's id first and only ever reads that
@@ -59,14 +70,23 @@ export const listTracks = (uid: number) =>
 
 export function listSessions(uid: number, trackId?: number, limit = 200) {
   return trackId
-    ? all<SessionRow>(`${SESSION_SELECT} WHERE s.user_id = ? AND s.track_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, uid, trackId, limit)
-    : all<SessionRow>(`${SESSION_SELECT} WHERE s.user_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, uid, limit);
+    ? all<SessionRow>(`${SESSION_SELECT} WHERE s.user_id = ? AND s.track_id = ? AND s.kind = 'real' ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, uid, trackId, limit)
+    : all<SessionRow>(`${SESSION_SELECT} WHERE s.user_id = ? AND s.kind = 'real' ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, uid, limit);
 }
 
 /** The Sessions page: filter by track, search title and notes, newest or fastest first. */
-export function searchSessions(uid: number, o: { trackId?: number; q?: string; sort?: "newest" | "fastest"; limit: number }): { rows: SessionRow[]; total: number } {
+export function searchSessions(
+  uid: number,
+  o: { trackId?: number; q?: string; sort?: "newest" | "fastest"; limit: number; kind?: "real" | "sim" | "all" },
+): { rows: SessionRow[]; total: number } {
+  // Real sessions by default: sim sessions live under /sim (docs/spec/sim.md).
   const where: string[] = ["s.user_id = ?"];
   const p: (string | number)[] = [uid];
+  const kind = o.kind ?? "real";
+  if (kind !== "all") {
+    where.push("s.kind = ?");
+    p.push(kind);
+  }
   if (o.trackId) {
     where.push("s.track_id = ?");
     p.push(o.trackId);
@@ -245,8 +265,8 @@ export interface Trace {
 }
 
 export function sessionTrace(uid: number, id: string): Trace | null {
-  const r = one<{ data: string }>("SELECT tr.data FROM traces tr JOIN sessions s ON s.id = tr.session_id WHERE tr.session_id = ? AND s.user_id = ?", id, uid);
-  return r ? (JSON.parse(r.data) as Trace) : null;
+  const r = one<{ data: string; enc: string }>("SELECT tr.data, tr.enc FROM traces tr JOIN sessions s ON s.id = tr.session_id WHERE tr.session_id = ? AND s.user_id = ?", id, uid);
+  return r ? decodeTrace<Trace>(r.data, r.enc) : null;
 }
 
 /** A layout's reference shape: the trace of its fastest lap. */

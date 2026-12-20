@@ -12,7 +12,7 @@ export function sessionDir(id: string): string {
   return path.join(dataDir(), "sessions", id);
 }
 
-const EXT: Record<string, string> = { csv: "csv", video: "mp4", tad: "tad", txt: "txt" };
+const EXT: Record<string, string> = { csv: "csv", video: "mp4", tad: "tad", txt: "txt", sim: "lbsim" };
 
 export function rawPath(id: string, kind: string): string {
   if (!(kind in EXT)) throw new Error("unknown kind");

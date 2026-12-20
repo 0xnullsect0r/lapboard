@@ -15,11 +15,14 @@ export const SessionPatch = z.object({
 
 /** Validates and applies a Details edit to one of the user's sessions (server id). A different track re-times the session. */
 export function patchSession(uid: number, id: string, json: unknown): { status: number; body: Record<string, unknown> } {
-  const cur = one<{ track_id: number | null }>("SELECT track_id FROM sessions WHERE id = ? AND user_id = ?", id, uid);
+  const cur = one<{ track_id: number | null; kind: string }>("SELECT track_id, kind FROM sessions WHERE id = ? AND user_id = ?", id, uid);
   if (!cur) return { status: 404, body: { error: "not found" } };
   const body = SessionPatch.safeParse(json);
   if (!body.success) return { status: 400, body: { error: body.error.issues[0]?.message } };
   const d = body.data;
+  // A sim session never gets a real track or car (docs/spec/sim.md): link its sim track instead.
+  if (cur.kind === "sim" && ((d.track_id !== undefined && d.track_id !== null) || (d.car_id !== undefined && d.car_id !== null)))
+    return { status: 400, body: { error: "A sim session can't be assigned to a real track or car." } };
   if (d.car_id != null && !one("SELECT 1 FROM cars WHERE id = ? AND user_id = ?", d.car_id, uid)) return { status: 400, body: { error: "No such car." } };
   if (d.track_id != null && !one("SELECT 1 FROM tracks WHERE id = ? AND user_id = ?", d.track_id, uid)) return { status: 400, body: { error: "No such track." } };
   if (d.title !== undefined) run("UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?", d.title, id, uid);
@@ -45,6 +48,8 @@ export function serveSessionFile(req: Request, uid: number, id: string, kind: st
       return serveFile(req, rawPath(id, "video"), "video/mp4", dl ? `${base}.mp4` : undefined);
     case "csv":
       return serveFile(req, rawPath(id, "csv"), "text/csv", `${base}.csv`);
+    case "sim":
+      return serveFile(req, rawPath(id, "sim"), "application/gzip", `${base}.lbsim`);
     case "tad":
       return serveFile(req, rawPath(id, "tad"), "application/octet-stream", `${base}.tad`);
     default:

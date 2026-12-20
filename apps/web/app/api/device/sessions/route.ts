@@ -11,7 +11,8 @@ export const runtime = "nodejs";
 /**
  * The server's sessions for the app's Sessions tab: what it already has (so phone recordings show
  * as uploaded / rendered) plus the list fields the website's Sessions page shows. Optional query,
- * the same as /sessions: `track`, `q` (title or notes), `sort` (newest | fastest), `n` (default 500).
+ * the same as /sessions: `track`, `q` (title or notes), `sort` (newest | fastest), `n` (default 500),
+ * `kind` (real | sim | all; default real, so older apps never see sim sessions: docs/spec/sim.md).
  * The device's user's sessions only; `id` is the client id (the phone's name for it).
  *
  * Retention (docs/spec/accounts.md): once the server deleted a session's complete raw video
@@ -29,7 +30,9 @@ export function GET(req: Request) {
   const q = (sp.get("q") ?? "").slice(0, 100);
   const sort = sp.get("sort") === "fastest" ? "fastest" : "newest";
   const limit = Math.min(5000, Math.max(1, Number(sp.get("n")) || 500));
-  const { rows, total } = searchSessions(uid, { trackId, q, sort, limit });
+  const k = sp.get("kind");
+  const kind = k === "sim" || k === "all" ? k : "real";
+  const { rows, total } = searchSessions(uid, { trackId, q, sort, limit, kind });
 
   const ids = new Set(rows.map((r) => r.id));
   const files = all<{ session_id: string; kind: string; size: number; received: number; deleted_at: number | null; drop_reason: string | null }>(
@@ -79,6 +82,7 @@ export function GET(req: Request) {
       started_at: r.started_at,
       created_at: r.created_at,
       mode: r.mode,
+      kind: r.kind,
       source: r.source,
       duration_s: r.duration_s,
       distance_m: r.distance_m,

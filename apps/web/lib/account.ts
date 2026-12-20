@@ -147,6 +147,8 @@ export function exportZip(uid: number): ReadableStream<Uint8Array> {
   for (const s of meta.sessions.sessions as { id: string; client_id: string | null }[]) {
     const p = rawPath(s.id, "csv");
     if (fileSize(p) > 0) steps.push(addFile(`csv/${(s.client_id ?? s.id).replace(/[^A-Za-z0-9._-]/g, "_")}.csv`, p));
+    const sp = rawPath(s.id, "sim");
+    if (fileSize(sp) > 0) steps.push(addFile(`sim/${(s.client_id ?? s.id).replace(/[^A-Za-z0-9._-]/g, "_")}.lbsim`, sp));
   }
 
   return new ReadableStream<Uint8Array>({

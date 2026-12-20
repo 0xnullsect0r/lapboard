@@ -82,7 +82,7 @@ export function Uploader({ tracks }: { tracks: { id: number; name: string }[] })
         }}
         className={`grid cursor-pointer place-items-center border-2 border-dashed px-6 py-14 text-center text-sm leading-relaxed transition-colors focus-within:border-accent-bright ${drag ? "border-accent-bright bg-ink-3 text-bone" : "border-line-strong bg-ink-2 text-paper hover:border-label"}`}
       >
-        <input type="file" multiple accept=".csv,.mp4,.mov,.tad,.txt" className="sr-only" onChange={(e) => add(e.target.files)} />
+        <input type="file" multiple accept=".csv,.mp4,.mov,.tad,.txt,.lbsim" className="sr-only" onChange={(e) => add(e.target.files)} />
         <span className="grid justify-items-center gap-3">
           <span className="grid size-10 place-items-center bg-ink-3 text-bone">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -94,7 +94,7 @@ export function Uploader({ tracks }: { tracks: { id: number; name: string }[] })
           </span>
           <span className="max-w-md text-[13px]">
             The <b className="font-medium text-bone">.csv</b> is required; add the <b className="font-medium text-bone">.mp4</b> for an overlay video. Large videos resume if
-            the connection drops.
+            the connection drops. A Lapboard Sim <b className="font-medium text-bone">.lbsim</b> file uploads the same way.
           </span>
         </span>
       </label>
@@ -119,7 +119,7 @@ export function Uploader({ tracks }: { tracks: { id: number; name: string }[] })
               </a>
             )}
             {it.error && <span role="alert" className="text-danger">{it.error}</span>}
-            {!it.files.some((f) => f.name.toLowerCase().endsWith(".csv")) && <span className="text-danger">Missing the .csv for this recording.</span>}
+            {!it.files.some((f) => /\.(csv|lbsim)$/i.test(f.name)) && <span className="text-danger">Missing the .csv for this recording.</span>}
           </div>
         );
       })}

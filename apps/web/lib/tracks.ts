@@ -1,4 +1,5 @@
 import "server-only";
+import { decodeTrace } from "@/lib/trace-store";
 import { closeSync, openSync, readSync } from "node:fs";
 import { all, getSettings, now, one, run, setSettings, tx } from "@/lib/db";
 import { enqueue } from "@/lib/jobs";
@@ -154,15 +155,15 @@ interface TraceData {
 
 /** Driven lines of the newest sessions on a track; the newest keeps full rate plus time and speed for the preview. */
 export function referenceLines(uid: number, trackId: number, n = 5): RefLine[] {
-  const rows = all<{ id: string; started_at: number | null; unit: string; data: string }>(
-    `SELECT s.id, s.started_at, s.unit, tr.data FROM sessions s JOIN traces tr ON tr.session_id = s.id
+  const rows = all<{ id: string; started_at: number | null; unit: string; data: string; enc: string }>(
+    `SELECT s.id, s.started_at, s.unit, tr.data, tr.enc FROM sessions s JOIN traces tr ON tr.session_id = s.id
      WHERE s.track_id = ? AND s.user_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`,
     trackId,
     uid,
     Math.max(1, Math.min(10, n)),
   );
   return rows.map((r, k) => {
-    const tr = JSON.parse(r.data) as TraceData;
+    const tr = decodeTrace<TraceData>(r.data, r.enc);
     const len = tr.lat?.length ?? 0;
     const newest = k === 0;
     const step = newest ? 1 : Math.max(1, Math.ceil(len / 1500));
@@ -280,8 +281,8 @@ export function trackLine(uid: number, trackId: number): TrackLine | null {
   if (!best) return { trackId, sessionId: null, lap: null, lapTimeS: null, layoutKey: null, points: [], t: [], sectorHistory: {} };
 
   // Trace t is session seconds, the same base as laps.start_t/end_t and sectors (the CSV's Time column).
-  const raw = one<{ data: string }>("SELECT data FROM traces WHERE session_id = ?", best.session_id);
-  const tr = (raw ? JSON.parse(raw.data) : {}) as Partial<TraceData>;
+  const raw = one<{ data: string; enc: string }>("SELECT data, enc FROM traces WHERE session_id = ?", best.session_id);
+  const tr = (raw ? decodeTrace(raw.data, raw.enc) : {}) as Partial<TraceData>;
   const tt = tr.t ?? [];
   const lat: number[] = [];
   const lon: number[] = [];

@@ -13,7 +13,10 @@ export interface Device {
   name: string;
   created_at: number;
   last_seen: number | null;
+  /** 'phone' or 'sim' (a PC running the Lapboard Sim companion, docs/spec/sim.md). */
+  kind?: string;
 }
+export type DeviceKind = "phone" | "sim";
 
 /** A device as the API sees it: whose it is and whether that account may upload. */
 export interface DeviceAuth extends Device {
@@ -21,14 +24,14 @@ export interface DeviceAuth extends Device {
   verified: boolean;
 }
 
-export function createDevice(uid: number, name: string): { token: string; device: Device } {
+export function createDevice(uid: number, name: string, kind: DeviceKind = "phone"): { token: string; device: Device } {
   const token = "lbd_" + randomBytes(32).toString("base64url");
   const t = now();
-  const r = run("INSERT INTO devices (user_id, name, token_hash, created_at) VALUES (?, ?, ?, ?)", uid, name.slice(0, 80), sha(token), t);
-  return { token, device: { id: Number(r.lastInsertRowid), name, created_at: t, last_seen: null } };
+  const r = run("INSERT INTO devices (user_id, name, token_hash, created_at, kind) VALUES (?, ?, ?, ?, ?)", uid, name.slice(0, 80), sha(token), t, kind);
+  return { token, device: { id: Number(r.lastInsertRowid), name, created_at: t, last_seen: null, kind } };
 }
 
-export const listDevices = (uid: number) => all<Device>("SELECT id, name, created_at, last_seen FROM devices WHERE user_id = ? ORDER BY created_at DESC", uid);
+export const listDevices = (uid: number) => all<Device>("SELECT id, name, created_at, last_seen, kind FROM devices WHERE user_id = ? ORDER BY created_at DESC", uid);
 /** Revokes one of the user's devices; false when it isn't theirs. */
 export const revokeDevice = (uid: number, id: number) => Number(run("DELETE FROM devices WHERE id = ? AND user_id = ?", id, uid).changes) > 0;
 /** Every device of the user (account disabled or deleted). */
@@ -107,26 +110,26 @@ export async function uploaderFromRequest(req: Request): Promise<Uploader | Next
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /** An 8-character code for the user's phone (typed in, or carried by the lapboard:// link), valid 10 minutes, single use. */
-export function createPairCode(uid: number, name: string): { code: string; expiresAt: number } {
+export function createPairCode(uid: number, name: string, kind: DeviceKind = "phone"): { code: string; expiresAt: number } {
   run("DELETE FROM pair_codes WHERE expires_at < ?", now());
   let code = "";
   for (let i = 0; i < 8; i++) code += ALPHABET[randomInt(ALPHABET.length)];
   const expiresAt = now() + 600;
-  run("INSERT INTO pair_codes (code_hash, name, expires_at, user_id) VALUES (?, ?, ?, ?)", sha(code), name.slice(0, 80), expiresAt, uid);
+  run("INSERT INTO pair_codes (code_hash, name, expires_at, user_id, kind) VALUES (?, ?, ?, ?, ?)", sha(code), name.slice(0, 80), expiresAt, uid, kind);
   return { code, expiresAt };
 }
 
 /** Trades a code for a device token of the code's user (who must still be enabled and confirmed). */
 export function redeemPairCode(code: string): { token: string; device: Device; userId: number } | "unverified" | null {
   const norm = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const row = one<{ name: string; expires_at: number; user_id: number }>("SELECT name, expires_at, user_id FROM pair_codes WHERE code_hash = ?", sha(norm));
+  const row = one<{ name: string; expires_at: number; user_id: number; kind: string }>("SELECT name, expires_at, user_id, kind FROM pair_codes WHERE code_hash = ?", sha(norm));
   if (!row) return null;
   if (Number(run("DELETE FROM pair_codes WHERE code_hash = ?", sha(norm)).changes) !== 1) return null;
   if (row.expires_at < now()) return null;
   const u = one<{ verified: number | null }>("SELECT email_verified_at AS verified FROM users WHERE id = ? AND disabled_at IS NULL", row.user_id);
   if (!u) return null;
   if (u.verified == null) return "unverified";
-  return { ...createDevice(row.user_id, row.name), userId: row.user_id };
+  return { ...createDevice(row.user_id, row.name, row.kind === "sim" ? "sim" : "phone"), userId: row.user_id };
 }
 
 /* ---------------------------------------------------------------- the render worker */

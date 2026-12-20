@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionButton, btnGhost } from "@/components/forms";
 
 interface Status {
@@ -26,14 +26,20 @@ export function VideoPanel({
   hasRaw,
   videoUploading = false,
   rawGone = null,
+  chapters = [],
+  noneMessage,
 }: {
   id: string;
   initial: Status;
   hasRaw: boolean;
   videoUploading?: boolean;
   rawGone?: string | null;
+  /** Sim sessions: one clip per lap in the video; buttons jump to each (docs/spec/sim.md). */
+  chapters?: { label: string; start: number }[];
+  noneMessage?: string;
 }) {
   const [st, setSt] = useState<Status>(initial);
+  const vref = useRef<HTMLVideoElement>(null);
   const busy = st.status === "analyzing" || st.video_status === "queued" || st.video_status === "rendering";
   useEffect(() => {
     if (!busy) return;
@@ -51,7 +57,25 @@ export function VideoPanel({
   if (st.video_status === "ready") {
     return (
       <div className="grid content-start gap-3">
-        <video src={src} controls preload="metadata" playsInline className="aspect-video w-full bg-ink" />
+        <video ref={vref} src={src} controls preload="metadata" playsInline className="aspect-video w-full bg-ink" />
+        {chapters.length > 1 && (
+          <div className="flex flex-wrap gap-1.5" aria-label="Laps in this video">
+            {chapters.map((c) => (
+              <button
+                key={c.label}
+                type="button"
+                className="border border-line px-2 py-1 text-xs text-paper hover:border-accent-bright hover:text-bone"
+                onClick={() => {
+                  if (!vref.current) return;
+                  vref.current.currentTime = c.start;
+                  void vref.current.play();
+                }}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <a className={btnGhost} href={`${src}?download`}>
             Download video
@@ -91,7 +115,7 @@ export function VideoPanel({
             ? "Working out laps and sectors…"
             : videoUploading && st.status === "uploading"
               ? "The video is still uploading. The overlay renders after the analysis, once every file is in."
-              : MSG[st.video_status] ?? st.video_status}</p>
+              : (st.video_status === "none" && noneMessage) || (MSG[st.video_status] ?? st.video_status)}</p>
         {busy && (
           <div className="h-1.5 w-full overflow-hidden bg-line" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <div className="h-full bg-accent transition-[width] duration-700" style={{ width: `${Math.max(pct, 2)}%` }} />

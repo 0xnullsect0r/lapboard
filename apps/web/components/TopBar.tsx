@@ -10,12 +10,13 @@ const NAV = [
   { href: "/live", label: "Live", icon: "live" },
   { href: "/tracks", label: "Tracks", icon: "tracks" },
   { href: "/sessions", label: "Sessions", icon: "sessions" },
+  { href: "/sim", label: "Sim Racing", icon: "sim" },
   { href: "/upload", label: "Upload", icon: "upload" },
   { href: "/shares", label: "Shared links", icon: "share" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ] as const;
 /** The phone tab bar keeps five sections (Live sits in its top bar; shared links are reached from the share sheet). */
-const PHONE_HIDDEN = new Set<string>(["/live", "/shares"]);
+const PHONE_HIDDEN = new Set<string>(["/live", "/shares", "/sim"]);
 
 function useActive() {
   const path = usePathname();

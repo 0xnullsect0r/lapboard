@@ -14,5 +14,5 @@ export async function POST(req: Request) {
   const r = redeemPairCode(body.data.code);
   if (r === "unverified") return NextResponse.json({ error: UNVERIFIED_MESSAGE, code: "email_unverified" }, { status: 403 });
   if (!r) return NextResponse.json({ error: "That code is wrong or expired. Make a new one on the website under Settings → Devices." }, { status: 401 });
-  return NextResponse.json({ token: r.token, device: r.device.name });
+  return NextResponse.json({ token: r.token, device: r.device.name, kind: r.device.kind ?? "phone" });
 }

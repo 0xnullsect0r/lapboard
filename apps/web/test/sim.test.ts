@@ -1,0 +1,259 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+
+/* ---------------------------------------------------------------- georef + UTM */
+
+describe("UTM and the Willamina georef", () => {
+  it("inverts UTM 10N to the millimetre on points from willamina-loop/build/gps_avg.csv", async () => {
+    const { utmToLatLon, latLonToUtm } = await import("@/lib/utm");
+    // x,y (UTM E/N), lat, lon rows of gps_avg.csv (the averaged real line)
+    for (const [e, n, lat, lon] of [
+      [466008.034, 4995186.862, 45.1093332, -123.432109],
+      [466007.692, 4995188.825, 45.1093509, -123.4321135],
+    ]) {
+      const [a, b] = utmToLatLon(10, e, n);
+      expect(Math.abs(a - lat)).toBeLessThan(2e-7);
+      expect(Math.abs(b - lon)).toBeLessThan(2e-7);
+      const [e2, n2] = latLonToUtm(10, lat, lon);
+      expect(Math.abs(e2 - e)).toBeLessThan(0.03);
+      expect(Math.abs(n2 - n)).toBeLessThan(0.03);
+    }
+  });
+
+  it("maps AC world (0,0,0) on Willamina Loop to the track's UTM origin", async () => {
+    const { georefFor, worldToGeo, geoToWorld } = await import("@/lib/sim-georef");
+    const { utmToLatLon } = await import("@/lib/utm");
+    const g = georefFor("ac", "willamina_loop")!;
+    expect(g).toBeTruthy();
+    const [lat, lon, alt] = worldToGeo(g, 0, 0, 0);
+    const [elat, elon] = utmToLatLon(10, 463230, 4995500);
+    expect(lat).toBeCloseTo(elat, 9);
+    expect(lon).toBeCloseTo(elon, 9);
+    expect(alt).toBe(63);
+    // AC z points south: z = +100 is 100 m south
+    const [lat2, lon2] = worldToGeo(g, 0, 0, 100);
+    expect((lat - lat2) * 111320).toBeGreaterThan(99);
+    expect((lat - lat2) * 111320).toBeLessThan(101);
+    const [x, z] = geoToWorld(g, lat2, lon2);
+    expect(Math.abs(x)).toBeLessThan(0.01);
+    expect(Math.abs(z - 100)).toBeLessThan(0.01);
+  });
+
+  it("matches the worker's Python registry and channel table", () => {
+    const py = readFileSync(path.resolve(import.meta.dirname, "../../worker/lapboard_worker/sim.py"), "utf8");
+    expect(py).toContain('"ac:willamina_loop:": {"type": "utm", "zone": 10, "e0": 463230.0, "n0": 4995500.0, "h0": 63.0}');
+    return import("@/lib/sim-channels").then(({ SIM_CHANNELS }) => {
+      for (const [k, c] of Object.entries(SIM_CHANNELS)) {
+        if (/FL|FR|RL|RR$/.test(k)) continue; // per-wheel ones are generated in both
+        expect(py, `channel ${k}`).toContain(`"${k}": ("${c.col}", ${c.scale ?? 1})`);
+      }
+    });
+  });
+});
+
+/* ---------------------------------------------------------------- fit link */
+
+describe("fitSimilarity", () => {
+  it("finds a rotated, scaled, shifted copy of a track with a small residual", async () => {
+    const { fitSimilarity } = await import("@/lib/simfit");
+    // a lumpy closed loop, ~3 km
+    const src = { x: [] as number[], y: [] as number[] };
+    for (let i = 0; i < 1500; i++) {
+      const a = (i / 1500) * 2 * Math.PI;
+      const r = 450 + 80 * Math.sin(3 * a) + 40 * Math.cos(5 * a);
+      src.x.push(r * Math.cos(a) + 0.3 * r * Math.sin(2 * a));
+      src.y.push(r * Math.sin(a));
+    }
+    const ang = 1.1, s = 1.03, tx = 1234, ty = -567;
+    const dst = { x: [] as number[], y: [] as number[] };
+    for (let i = 0; i < src.x.length; i += 3) {
+      // the real line: transformed, sampled differently, with 3 m of GPS noise
+      const n = () => (Math.random() - 0.5) * 6;
+      dst.x.push(s * (Math.cos(ang) * src.x[i] - Math.sin(ang) * src.y[i]) + tx + n());
+      dst.y.push(s * (Math.sin(ang) * src.x[i] + Math.cos(ang) * src.y[i]) + ty + n());
+    }
+    const f = fitSimilarity(src, dst);
+    expect(f.residual).toBeLessThan(15);
+    expect(f.residual).toBeLessThan(5);
+    expect(f.s).toBeGreaterThan(0.99);
+    expect(f.s).toBeLessThan(1.07);
+    expect(Math.abs(Math.atan2(f.sin, f.cos) - ang)).toBeLessThan(0.02);
+  });
+});
+
+/* ---------------------------------------------------------------- ingest: sim sessions stay out of real boards */
+
+const simAnalysis = (laps: { num: number; t: number | null; valid?: boolean }[]) => ({
+  track: "Willamina Loop",
+  title: "Willamina Loop · BMW M3 E30",
+  started_at: 1797780000,
+  duration_s: 2000,
+  distance_m: 47000,
+  vmax: 190,
+  unit: "KM/H" as const,
+  layout: { key: "sim", finish: null, splits: [] },
+  laps: laps.map((l, i) => ({ num: l.num, start_t: i * 800, end_t: l.t == null ? null : i * 800 + l.t, time_s: l.t, vmax: 180, valid: l.valid ?? true })),
+  sectors: laps.filter((l) => l.t != null && l.num >= 1).flatMap((l) => [
+    { lap: l.num, sector: 1, start_t: 0, end_t: l.t! / 2, time_s: l.t! / 2, complete: true },
+    { lap: l.num, sector: 2, start_t: l.t! / 2, end_t: l.t!, time_s: l.t! / 2, complete: true },
+  ]),
+  extra: [],
+  trace: { hz: 10, t: [0, 1], lat: [45.1, 45.1001], lon: [-123.4, -123.4], spd: [0, 10], x: [0, 1], y: [0, 0], z: [0, 1], geo: true, ch: { thr: [0, 1] } },
+  meta: {},
+  mode: "circuit" as const,
+  sim: {
+    sim: "ac" as const,
+    track: { key: "willamina_loop", layout: "", name: "Willamina Loop", lengthM: 23142, sectorCount: 2 },
+    car: { key: "bmw_m3_e30", name: "BMW M3 E30" },
+    geo: true,
+    clips: [],
+  },
+});
+
+describe("sim sessions", () => {
+  beforeEach(async () => {
+    process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "lapboard-"));
+    (await import("@/lib/db")).resetDb();
+    (await import("./users")).seedUser(1);
+    (await import("./users")).seedUser(2);
+  });
+
+  async function realSession() {
+    const { startUpload, completeUpload, setReceived, storeAnalysis } = await import("@/lib/ingest");
+    const { rawPath } = await import("@/lib/storage");
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const name = "Log-20261203-192502 Willamina Loop - 12.46.036";
+    const s = startUpload(1, { name, files: [{ name: `${name}.csv`, size: 3 }] }, "device:test");
+    mkdirSync(path.dirname(rawPath(s.id, "csv")), { recursive: true });
+    writeFileSync(rawPath(s.id, "csv"), "abc");
+    setReceived(s.id, "csv", 3);
+    completeUpload(s.id);
+    storeAnalysis(s.id, {
+      track: "Willamina Loop",
+      started_at: 1796267797,
+      duration_s: 1600,
+      distance_m: 47000,
+      vmax: 80,
+      unit: "MPH",
+      layout: { key: "k", finish: [45.1, -123.4], splits: [[45.12, -123.45]] },
+      laps: [
+        { num: 0, start_t: 0, end_t: 40, time_s: null, vmax: 10 },
+        { num: 1, start_t: 40, end_t: 806, time_s: 766.034, vmax: 80 },
+      ],
+      sectors: [
+        { lap: 1, sector: 1, start_t: 40, end_t: 400, time_s: 360, complete: true },
+        { lap: 1, sector: 2, start_t: 400, end_t: 806, time_s: 406.034, complete: true },
+      ],
+      extra: [],
+      trace: { hz: 1, t: [0, 1], lat: [45.1, 45.1001], lon: [-123.4, -123.4], spd: [0, 10] },
+      meta: {},
+    });
+    return s.id;
+  }
+
+  async function simSession(uid: number, name: string, a = simAnalysis([{ num: 0, t: null }, { num: 1, t: 700 }, { num: 2, t: 650, valid: false }, { num: 3, t: 690 }])) {
+    const { startUpload, completeUpload, setReceived, storeAnalysis } = await import("@/lib/ingest");
+    const { rawPath } = await import("@/lib/storage");
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const s = startUpload(uid, { name, files: [{ name: `${name}.lbsim`, size: 4 }] }, "device:test");
+    mkdirSync(path.dirname(rawPath(s.id, "sim")), { recursive: true });
+    writeFileSync(rawPath(s.id, "sim"), "gzip");
+    setReceived(s.id, "sim", 4);
+    expect(completeUpload(s.id).ok).toBe(true);
+    // the worker sends this; the route parses it (zod fills the defaults)
+    const r = storeAnalysis(s.id, (await import("@/lib/ingest")).Analysis.parse(a));
+    return { id: s.id, r };
+  }
+
+  it("stores a sim session with valid-lap best, gzipped trace, shared sim track and car", async () => {
+    const { one, all } = await import("@/lib/db");
+    const { sessionTrace } = await import("@/lib/data");
+    const { id, r } = await simSession(1, "Sim-20261220-093523-aaaa0001");
+    expect(r.render).toBe("none");
+    const s = one<{ kind: string; best_lap_s: number; track_id: number | null; layout_id: number | null; sim_track_id: number; laps_done: number }>("SELECT * FROM sessions WHERE id = ?", id)!;
+    expect(s.kind).toBe("sim");
+    expect(s.best_lap_s).toBe(690); // the 650 was invalid
+    expect(s.track_id).toBeNull();
+    expect(s.layout_id).toBeNull();
+    expect(s.laps_done).toBe(3);
+    expect(one<{ enc: string }>("SELECT enc FROM traces WHERE session_id = ?", id)!.enc).toBe("gzip");
+    expect((sessionTrace(1, id) as unknown as { ch: { thr: number[] } }).ch.thr).toEqual([0, 1]);
+    await simSession(2, "Sim-20261220-093523-aaaa0002");
+    expect(all("SELECT * FROM sim_tracks").length).toBe(1);
+    expect(all("SELECT * FROM sim_cars").length).toBe(1);
+  });
+
+  it("never touches real boards, PBs, theoretical bests or session lists", async () => {
+    const data = await import("@/lib/data");
+    const realId = await realSession();
+    const { one } = await import("@/lib/db");
+    const layout = one<{ layout_id: number; track_id: number }>("SELECT layout_id, track_id FROM sessions WHERE id = ?", realId)!;
+    const before = {
+      board: data.leaderboard(1, layout.layout_id),
+      track: data.trackLeaderboard(1, layout.track_id),
+      stats: data.sectorStats(1, layout.layout_id),
+      trend: data.trackLapTrend(1, layout.track_id),
+      tracks: data.listTracks(1),
+      list: data.searchSessions(1, { limit: 50 }).total,
+    };
+    // A faster sim lap on the same road (and one with a forced track_id, which must still not count).
+    await simSession(1, "Sim-20261220-093523-aaaa0003");
+    const { run } = await import("@/lib/db");
+    run("UPDATE sessions SET track_id = ?, layout_id = ? WHERE kind = 'sim'", layout.track_id, layout.layout_id);
+    expect(data.leaderboard(1, layout.layout_id)).toEqual(before.board);
+    expect(data.trackLeaderboard(1, layout.track_id)).toEqual(before.track);
+    expect(data.sectorStats(1, layout.layout_id)).toEqual(before.stats);
+    expect(data.trackLapTrend(1, layout.track_id)).toEqual(before.trend);
+    expect(data.listTracks(1)[0].best_lap_s).toBe(before.tracks[0].best_lap_s);
+    expect(data.searchSessions(1, { limit: 50 }).total).toBe(before.list);
+    expect(data.searchSessions(1, { limit: 50, kind: "sim" }).total).toBe(1);
+  });
+
+  it("sim boards: valid laps only, per user, theoretical best from sectors", async () => {
+    const { simLeaderboard, simSectorStats, userSimTracks } = await import("@/lib/sim");
+    await simSession(1, "Sim-20261220-093523-aaaa0004");
+    await simSession(2, "Sim-20261220-093523-aaaa0005", simAnalysis([{ num: 1, t: 600 }]));
+    const t = userSimTracks(1)[0];
+    expect(t.best_lap_s).toBe(690);
+    expect(simLeaderboard(1, t.id).map((l) => l.time_s)).toEqual([690, 700]);
+    expect(simLeaderboard(2, t.id).map((l) => l.time_s)).toEqual([600]);
+    expect(simSectorStats(1, t.id).theoretical).toBe(690);
+  });
+
+  it("refuses a sim upload mixed with a TrackAddict csv, or with a real track", async () => {
+    const { startUpload, UploadError } = await import("@/lib/ingest");
+    expect(() => startUpload(1, { name: "Sim-x", files: [{ name: "Sim-x.lbsim", size: 4 }, { name: "Sim-x.csv", size: 3 }] }, "web")).toThrow(UploadError);
+    expect(() => startUpload(1, { name: "Sim-y", files: [{ name: "Sim-y.lbsim", size: 4 }], trackId: 1 }, "web")).toThrow(UploadError);
+  });
+
+  it("a sim session can't be given a real track or car", async () => {
+    const { patchSession } = await import("@/lib/session-edit");
+    const { id } = await simSession(1, "Sim-20261220-093523-aaaa0006");
+    expect(patchSession(1, id, { track_id: 1 }).status).toBe(400);
+    expect(patchSession(1, id, { title: "Hot lap" }).status).toBe(200);
+  });
+
+  it("links a georef sim track exactly, and other users can't see the link", async () => {
+    const { linkGeoref, getLink } = await import("@/lib/sim-link");
+    const realId = await realSession();
+    const { one } = await import("@/lib/db");
+    const trackId = one<{ track_id: number }>("SELECT track_id FROM sessions WHERE id = ?", realId)!.track_id;
+    await simSession(1, "Sim-20261220-093523-aaaa0007");
+    const st = one<{ id: number }>("SELECT id FROM sim_tracks")!.id;
+    const l = linkGeoref(1, st, trackId);
+    expect("error" in l).toBe(false);
+    expect(getLink(1, st)?.method).toBe("georef");
+    expect(getLink(2, st)).toBeUndefined();
+    expect("error" in linkGeoref(2, st, trackId)).toBe(true); // not their track
+  });
+
+  it("the migration rebuilt shares with the simcompare kind and kept rows", async () => {
+    const { run, one } = await import("@/lib/db");
+    run("INSERT INTO shares (user_id, token_hash, kind, target, created_at) VALUES (1, 'h', 'simcompare', 'a:1|b:2', 1)");
+    expect(one<{ kind: string }>("SELECT kind FROM shares")!.kind).toBe("simcompare");
+  });
+});

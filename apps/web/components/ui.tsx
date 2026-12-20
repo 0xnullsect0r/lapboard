@@ -137,6 +137,13 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   sessions: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
+  sim: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M3.5 10.5c3-1 5.5-1.5 8.5-1.5s5.5.5 8.5 1.5M10.5 13.5 7 20M13.5 13.5 17 20" />
+    </>
+  ),
   upload: (
     <>
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />

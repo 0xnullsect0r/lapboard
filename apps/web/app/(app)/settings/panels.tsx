@@ -11,13 +11,15 @@ interface Device {
   name: string;
   created_at: number;
   last_seen: number | null;
+  kind?: string;
 }
 
 /** Pairing from a session older than 15 minutes asks for the password (and a code when `second`). */
 export function DevicesPanel({ initial, verified = true, second = false, server }: { initial: Device[]; verified?: boolean; second?: boolean; server?: string | null }) {
   const [reauth, setReauth] = useState(false);
   const [devices, setDevices] = useState(initial);
-  const [code, setCode] = useState<{ code: string; expiresAt: number; name: string } | null>(null);
+  const [code, setCode] = useState<{ code: string; expiresAt: number; name: string; kind: "phone" | "sim" } | null>(null);
+  const [kind, setKind] = useState<"phone" | "sim">("phone");
   const [err, setErr] = useState<string | null>(null);
   const [name, setName] = useState("Pixel");
   const ago = (t: number | null) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never");
@@ -30,11 +32,11 @@ export function DevicesPanel({ initial, verified = true, second = false, server 
           {devices.map((d) => (
             <li key={d.id} className="flex items-center justify-between gap-4 py-3">
               <span className="flex min-w-0 items-center gap-3">
-                <Icon name="phone" size={18} className="text-paper" />
+                <Icon name={d.kind === "sim" ? "sim" : "phone"} size={18} className="text-paper" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{d.name}</span>
                   <span className="block truncate text-xs text-paper">
-                    Paired {ago(d.created_at)} · last seen {ago(d.last_seen)}
+                    {d.kind === "sim" ? "Sim PC · " : ""}Paired {ago(d.created_at)} · last seen {ago(d.last_seen)}
                   </span>
                 </span>
               </span>
@@ -51,7 +53,7 @@ export function DevicesPanel({ initial, verified = true, second = false, server 
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-paper">No phones paired yet.</p>
+        <p className="text-sm text-paper">No phones or sim PCs paired yet.</p>
       )}
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-60">
@@ -59,21 +61,26 @@ export function DevicesPanel({ initial, verified = true, second = false, server 
             <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
           </Field>
         </div>
-        <button
-          className={btnGhost}
-          disabled={!verified}
-          onClick={async () => {
-            setErr(null);
-            const { ok, data } = await postJson("/api/devices", { name });
-            if (ok) {
-              setReauth(false);
-              setCode({ code: String(data.code), expiresAt: Number(data.expiresAt), name });
-            } else if (data.code === "reauth_required") setReauth(true);
-            else setErr(String(data.error ?? "Couldn't make a code."));
-          }}
-        >
-          Pair a phone
-        </button>
+        {(["phone", "sim"] as const).map((k) => (
+          <button
+            key={k}
+            className={btnGhost}
+            disabled={!verified}
+            onClick={async () => {
+              setErr(null);
+              setKind(k);
+              const n = k === "sim" && name === "Pixel" ? "Sim PC" : name;
+              const { ok, data } = await postJson("/api/devices", { name: n, kind: k });
+              if (ok) {
+                setReauth(false);
+                setCode({ code: String(data.code), expiresAt: Number(data.expiresAt), name: n, kind: k });
+              } else if (data.code === "reauth_required") setReauth(true);
+              else setErr(String(data.error ?? "Couldn't make a code."));
+            }}
+          >
+            {k === "sim" ? "Pair a sim PC" : "Pair a phone"}
+          </button>
+        ))}
       </div>
       {reauth && (
         <form
@@ -83,16 +90,17 @@ export function DevicesPanel({ initial, verified = true, second = false, server 
             e.preventDefault();
             const v = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
             setErr(null);
-            const { ok, data } = await postJson("/api/devices", { name, ...reauthBody(v) });
+            const n = kind === "sim" && name === "Pixel" ? "Sim PC" : name;
+            const { ok, data } = await postJson("/api/devices", { name: n, kind, ...reauthBody(v) });
             if (ok) {
               setReauth(false);
-              setCode({ code: String(data.code), expiresAt: Number(data.expiresAt), name });
+              setCode({ code: String(data.code), expiresAt: Number(data.expiresAt), name: n, kind });
             } else setErr(String(data.error ?? "Couldn't make a code."));
           }}
         >
-          <p className="text-[13px] text-paper">You signed in a while ago: confirm it's you to pair a phone.</p>
+          <p className="text-[13px] text-paper">You signed in a while ago: confirm it's you to pair a {kind === "sim" ? "sim PC" : "phone"}.</p>
           <ReauthInputs second={second} />
-          <button className={`${btnGhost} justify-self-start`}>Pair a phone</button>
+          <button className={`${btnGhost} justify-self-start`}>{kind === "sim" ? "Pair a sim PC" : "Pair a phone"}</button>
         </form>
       )}
       {!verified && <p className="text-[13px] text-paper">Confirm your email address first: pairing a phone needs it.</p>}
@@ -107,13 +115,22 @@ export function DevicesPanel({ initial, verified = true, second = false, server 
           <div className="font-mono text-[32px] font-medium leading-none tracking-[0.2em] text-bone">
             {code.code.slice(0, 4)}-{code.code.slice(4)}
           </div>
-          <p className="text-[13px] leading-relaxed text-paper">
-            Valid for 10 minutes, once. In the Lapboard app, enter <b className="font-medium text-bone">{origin}</b> and this code. On the phone itself, open the link
-            instead.
-          </p>
-          <a className={btnGhost + " justify-self-start"} href={`lapboard://pair?server=${encodeURIComponent(origin)}&code=${code.code}`}>
-            Open in the Lapboard app
-          </a>
+          {code.kind === "sim" ? (
+            <p className="text-[13px] leading-relaxed text-paper">
+              Valid for 10 minutes, once. In the Lapboard Sim companion on your PC, enter <b className="font-medium text-bone">{origin}</b> and this code.{" "}
+              <a href="/sim/download">Get the kit</a> if you don&apos;t have it yet.
+            </p>
+          ) : (
+            <>
+              <p className="text-[13px] leading-relaxed text-paper">
+                Valid for 10 minutes, once. In the Lapboard app, enter <b className="font-medium text-bone">{origin}</b> and this code. On the phone itself, open the link
+                instead.
+              </p>
+              <a className={btnGhost + " justify-self-start"} href={`lapboard://pair?server=${encodeURIComponent(origin)}&code=${code.code}`}>
+                Open in the Lapboard app
+              </a>
+            </>
+          )}
         </div>
       )}
     </div>

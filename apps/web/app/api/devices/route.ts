@@ -27,17 +27,17 @@ export async function POST(req: Request) {
   const u = await requireVerifiedUser();
   if (u instanceof NextResponse) return u;
   if (!allowAttempt(`paircode:${u.id}`, 10, 3600_000)) return NextResponse.json({ error: "Too many pairing codes this hour. Try again later." }, { status: 429 });
-  const body = z.object({ name: z.string().trim().min(1).max(80), ...ReauthFields }).safeParse(await req.json().catch(() => null));
+  const body = z.object({ name: z.string().trim().min(1).max(80), kind: z.enum(["phone", "sim"]).optional(), ...ReauthFields }).safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Name the device." }, { status: 400 });
   if ((await sessionAgeSec()) > PAIR_FRESH_SEC) {
     if (!body.data.password) {
-      return NextResponse.json({ error: "Enter your password to pair a phone (you signed in more than 15 minutes ago).", code: "reauth_required" }, { status: 403 });
+      return NextResponse.json({ error: `Enter your password to pair a ${body.data.kind === "sim" ? "sim PC" : "phone"} (you signed in more than 15 minutes ago).`, code: "reauth_required" }, { status: 403 });
     }
     const denied = await reauthWith(req, u, body.data, clientKey(req), "pair code");
     if (denied) return denied;
   }
   audit("device.pair_code", { actor: u.id, target: u.id, detail: body.data.name, ip: clientKey(req) });
-  return NextResponse.json(createPairCode(u.id, body.data.name));
+  return NextResponse.json(createPairCode(u.id, body.data.name, body.data.kind ?? "phone"));
 }
 
 export async function DELETE(req: Request) {

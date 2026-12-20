@@ -104,7 +104,7 @@ export interface UploadsBody {
   uploads: UploadProgress[];
 }
 
-const KIND_ORDER = ["csv", "video", "tad", "txt"];
+const KIND_ORDER = ["csv", "sim", "video", "tad", "txt"];
 
 export function fileProgress(f: FileInput, nowSec: number): FileProgress {
   const done = f.size > 0 ? f.received >= f.size : true;

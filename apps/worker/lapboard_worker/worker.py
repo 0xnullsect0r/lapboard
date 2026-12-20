@@ -102,6 +102,15 @@ class Heartbeat(threading.Thread):
 def do_analyze(c, tmp):
     from .analyze import analyze
 
+    simf = next((f for f in c["files"] if f["kind"] == "sim"), None)
+    if simf:
+        # A Lapboard Sim session (docs/spec/sim.md): the sim's own laps and sectors, georef applied.
+        from .sim import analyze_sim
+        result = analyze_sim(fetch(simf, tmp))
+        r = api("POST", f"/api/worker/jobs/{c['job']['id']}/analysis", result, timeout=300)
+        log(f"analysed sim {c['session']['id']}: {len([l for l in result['laps'] if l['time_s']])} timed laps, render {r.get('render')}")
+        return
+
     csv = next(f for f in c["files"] if f["kind"] == "csv")
     path = fetch(csv, tmp)
     t = c.get("track") or {}

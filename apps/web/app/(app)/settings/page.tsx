@@ -98,7 +98,7 @@ export default async function SettingsPage() {
           </JsonForm>
         </Group>
 
-        <Group id="devices" title="Devices" description="Phones running the Lapboard app. Each pairs once with a code and uploads with its own key, which you can revoke here.">
+        <Group id="devices" title="Devices" description="Phones running the Lapboard app and PCs running the Lapboard Sim companion. Each pairs once with a code and uploads with its own key, which you can revoke here.">
           <DevicesPanel server={publicBase()} initial={listDevices(uid)} verified={me.email_verified_at != null} second={has2fa(uid)} />
         </Group>
 

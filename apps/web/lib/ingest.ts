@@ -11,6 +11,8 @@ import { getTrackFull, proximityTrack } from "@/lib/tracks";
 import { serverIdFor, sessionOwner } from "@/lib/ids";
 import { clearSamples, recordSample } from "@/lib/upload-status";
 import { dropVideo, recomputeForSession, recomputeUsage, type DropReason } from "@/lib/quota";
+import { writeTrace } from "@/lib/trace-store";
+import { SimBlock, storeSimAnalysis } from "@/lib/sim";
 
 /* ---------------------------------------------------------------- uploads */
 
@@ -21,6 +23,8 @@ const MAX_FILE: Record<FileKind, number> = {
   video: 64 * 1024 * 1024 * 1024,
   tad: 128 * 1024 * 1024,
   txt: 4 * 1024 * 1024,
+  // gzip JSON; 6 hours at 20 Hz with every channel is about 150 MB.
+  sim: 256 * 1024 * 1024,
 };
 
 export const StartBody = z.object({
@@ -98,7 +102,16 @@ export function startUpload(uid: number, body: z.infer<typeof StartBody>, source
         clearSamples(id, kind);
       }
     }
-    if (!files.some((f) => f.kind === "csv")) throw new UploadError("A TrackAddict .csv file is required.");
+    const sim = files.some((f) => f.kind === "sim");
+    if (!sim && !files.some((f) => f.kind === "csv")) throw new UploadError("A TrackAddict .csv file (or a Lapboard Sim .lbsim file) is required.");
+    if (sim && files.some((f) => f.kind === "csv" || f.kind === "tad")) throw new UploadError("A sim session can't be uploaded together with a TrackAddict recording.");
+    if (sim) {
+      // Sim sessions never belong to a real track (docs/spec/sim.md): no trackId, no mode.
+      if (body.trackId != null) throw new UploadError("A sim session can't be assigned to a real track.");
+      run("UPDATE sessions SET kind = 'sim', title = CASE WHEN ? THEN title ELSE ? END WHERE id = ?", existing ? 1 : 0, "Sim session", id);
+    } else if (existing && one("SELECT 1 FROM sessions WHERE id = ? AND kind = 'sim'", id)) {
+      throw new UploadError("That recording name is already a sim session.");
+    }
     if (body.trackId != null) {
       if (!one("SELECT 1 FROM tracks WHERE id = ? AND user_id = ?", body.trackId, uid)) throw new UploadError("That track no longer exists.");
       run("UPDATE sessions SET track_id = ?, track_set = 1 WHERE id = ?", body.trackId, id);
@@ -160,7 +173,18 @@ export const Analysis = z.object({
   unit: z.enum(["MPH", "KM/H"]),
   layout: z.object({ key: z.string().max(2000), finish: Pt.nullable(), splits: z.array(Pt).max(64) }),
   laps: z
-    .array(z.object({ num: z.number().int(), start_t: z.number(), end_t: z.number().nullable(), time_s: z.number().nullable(), vmax: z.number().nullable() }))
+    .array(
+      z.object({
+        num: z.number().int(),
+        start_t: z.number(),
+        end_t: z.number().nullable(),
+        time_s: z.number().nullable(),
+        vmax: z.number().nullable(),
+        // Sim laps only (docs/spec/sim.md): the sim's cut detection and the driver's star.
+        valid: z.boolean().optional(),
+        starred: z.boolean().optional(),
+      }),
+    )
     .max(2000),
   sectors: z
     .array(
@@ -181,6 +205,8 @@ export const Analysis = z.object({
   mode: ModeEnum.optional(),
   drag: DragResult.optional(),
   trail: TrailResult.optional(),
+  // A sim session (a .lbsim file); stored by lib/sim.ts storeSimAnalysis.
+  sim: SimBlock.optional(),
 });
 export type AnalysisT = z.infer<typeof Analysis>;
 
@@ -246,6 +272,7 @@ function layoutFor(uid: number, trackId: number, a: AnalysisT): number {
 export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { render: "queued" | "held" | "none"; requeued?: boolean } {
   const uid = sessionOwner(id);
   if (uid == null) throw new UploadError("No such session.");
+  if (a.sim) return storeSimAnalysis(uid, id, a, opts);
   const s = getSettings(uid);
   return tx(() => {
     const cur = one<{ mode: string; mode_set: number }>("SELECT mode, mode_set FROM sessions WHERE id = ?", id);
@@ -300,7 +327,7 @@ export function storeAnalysis(id: string, a: AnalysisT, opts: JobOpts = {}): { r
         x.complete ? 1 : 0,
       );
     }
-    run("INSERT OR REPLACE INTO traces (session_id, data) VALUES (?, ?)", id, JSON.stringify(a.trace));
+    writeTrace(id, a.trace);
 
     if (requeue) {
       // Matched a defined track by position: time it once more with that

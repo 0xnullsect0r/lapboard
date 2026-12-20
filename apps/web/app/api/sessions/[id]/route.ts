@@ -54,8 +54,11 @@ export async function POST(req: Request, ctx: Ctx) {
       dropRawVideo(id, "user");
       break;
     case "delete":
-      if (!deleteSession(u.id, id)) return notFound();
-      return NextResponse.json({ ok: true, redirect: "/sessions" });
+      {
+        const sim = one("SELECT 1 AS x FROM sessions WHERE id = ? AND user_id = ? AND kind = 'sim'", id, u.id);
+        if (!deleteSession(u.id, id)) return notFound();
+        return NextResponse.json({ ok: true, redirect: sim ? "/sim" : "/sessions" });
+      }
   }
   return NextResponse.json({ ok: true });
 }

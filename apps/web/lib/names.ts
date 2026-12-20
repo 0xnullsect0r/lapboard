@@ -12,7 +12,7 @@ export interface ParsedName {
 const TA = /^(Log-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2}))(?:\s+(.*?))?(?:\s+-\s+([\d:.]+))?$/;
 
 export function parseName(base: string): ParsedName {
-  const clean = base.replace(/\.(mp4|mov|csv|tad|txt)$/i, "").trim();
+  const clean = base.replace(/\.(mp4|mov|csv|tad|txt|lbsim)$/i, "").trim();
   const m = TA.exec(clean);
   if (!m) {
     const id =
@@ -32,7 +32,8 @@ export function parseName(base: string): ParsedName {
   };
 }
 
-export type FileKind = "csv" | "video" | "tad" | "txt";
+/** sim: a Lapboard Sim session file (.lbsim, docs/spec/sim.md). */
+export type FileKind = "csv" | "video" | "tad" | "txt" | "sim";
 
 export function kindOf(filename: string): FileKind | null {
   const ext = filename.toLowerCase().split(".").pop();
@@ -40,6 +41,7 @@ export function kindOf(filename: string): FileKind | null {
   if (ext === "mp4" || ext === "mov") return "video";
   if (ext === "tad") return "tad";
   if (ext === "txt") return "txt";
+  if (ext === "lbsim") return "sim";
   return null;
 }
 
