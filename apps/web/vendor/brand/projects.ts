@@ -2,7 +2,7 @@
 // is content (`site.projects[]` in the CMS, served at GET https://www.aricummings.com/api/projects);
 // this copy is the fallback baked in at build, used when the live one cannot be read.
 
-export type SiteSlug = "main" | "slate-rain" | "lapboard" | "enclave" | "multiforge" | "aetheris" | "inis" | "blindspot" | "obelisk";
+export type SiteSlug = "main" | "slate-rain" | "lapboard" | "enclave" | "multiforge" | "aetheris" | "inis" | "blindspot" | "obelisk" | "ghost-kit";
 
 export interface ProjectEntry {
   /** One of the known sites; anything else is dropped (the accents are keyed on it). */
@@ -26,9 +26,10 @@ export const FALLBACK_PROJECTS: readonly ProjectEntry[] = [
   { slug: "inis", name: "INIS Online", url: "https://inis.aricummings.com", line: "A fan-made digital adaptation of the board game INIS. Unofficial.", status: "closed test" },
   { slug: "blindspot", name: "Blindspot", url: "https://blindspot.aricummings.com", line: "An offline Android route planner that drives around licence-plate cameras.", status: "in development" },
   { slug: "obelisk", name: "Obelisk", url: "https://obelisk.aricummings.com", line: "A self-hosted media system: one native app over Jellyfin, the *arrs, Soulseek and a disc ripper.", status: "closed test" },
+  { slug: "ghost-kit", name: "Ghost Kit", url: "https://ghostkit.aricummings.com", line: "An open-source Android privacy kit: a tracker and surveillance detector, privacy guides and a map.", status: "in development" },
 ];
 
-const KNOWN = new Set<string>(["slate-rain", "lapboard", "enclave", "multiforge", "aetheris", "inis", "blindspot", "obelisk"]);
+const KNOWN = new Set<string>(["slate-rain", "lapboard", "enclave", "multiforge", "aetheris", "inis", "blindspot", "obelisk", "ghost-kit"]);
 
 /**
  * Cleans a list from content: known slugs only, once each, https URLs only, text fields as

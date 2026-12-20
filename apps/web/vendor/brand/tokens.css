@@ -1,6 +1,6 @@
 /*
   The ONLY token source for every site of Ari's (www, admin, Slate Rain, Lapboard, Enclave,
-  MultiForge, Aetheris, INIS Online, Blindspot, Obelisk). Dark only: no light palette, no toggle. Rules and measured ratios:
+  MultiForge, Aetheris, INIS Online, Blindspot, Obelisk, Ghost Kit). Dark only: no light palette, no toggle. Rules and measured ratios:
   design-system/shared/MASTER.md. scripts/tokens.mjs re-measures every pair and writes
   tokens.json; it fails if any accent pair drops under 4.5:1.
 

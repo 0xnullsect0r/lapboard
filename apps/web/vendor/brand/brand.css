@@ -261,6 +261,7 @@ strong {
 .crossnav__link[data-to="inis"]:hover { color: var(--accent-inis-bright); }
 .crossnav__link[data-to="blindspot"]:hover { color: var(--accent-blindspot-bright); }
 .crossnav__link[data-to="obelisk"]:hover { color: var(--accent-obelisk-bright); }
+.crossnav__link[data-to="ghost-kit"]:hover { color: var(--accent-ghost-kit-bright); }
 .crossnav__mark {
   display: inline-block;
   width: 6px;
@@ -277,6 +278,7 @@ strong {
 .crossnav__link[data-to="inis"] .crossnav__mark { background: var(--accent-inis-bright); }
 .crossnav__link[data-to="blindspot"] .crossnav__mark { background: var(--accent-blindspot-bright); }
 .crossnav__link[data-to="obelisk"] .crossnav__mark { background: var(--accent-obelisk-bright); }
+.crossnav__link[data-to="ghost-kit"] .crossnav__mark { background: var(--accent-ghost-kit-bright); }
 
 /* ---- the site header (each site's own) ------------------------------------ */
 .site-header {
