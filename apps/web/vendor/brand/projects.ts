@@ -2,7 +2,7 @@
 // is content (`site.projects[]` in the CMS, served at GET https://www.aricummings.com/api/projects);
 // this copy is the fallback baked in at build, used when the live one cannot be read.
 
-export type SiteSlug = "main" | "slate-rain" | "lapboard" | "enclave" | "multiforge" | "aetheris" | "inis" | "blindspot" | "obelisk" | "ghost-kit";
+export type SiteSlug = "main" | "slate-rain" | "lapboard" | "enclave" | "multiforge" | "aetheris" | "inis" | "blindspot" | "obelisk" | "ghost-kit" | "edex" | "edex-launcher";
 
 export interface ProjectEntry {
   /** One of the known sites; anything else is dropped (the accents are keyed on it). */
@@ -11,7 +11,7 @@ export interface ProjectEntry {
   url: string;
   /** One plain line: what it is. */
   line: string;
-  /** The real status word: beta, closed test, pre-release, in use. */
+  /** The real status word: beta, closed test, pre-release, in use, released. */
   status: string;
 }
 
@@ -27,9 +27,11 @@ export const FALLBACK_PROJECTS: readonly ProjectEntry[] = [
   { slug: "blindspot", name: "Blindspot", url: "https://blindspot.aricummings.com", line: "An offline Android route planner that drives around licence-plate cameras.", status: "in development" },
   { slug: "obelisk", name: "Obelisk", url: "https://obelisk.aricummings.com", line: "A self-hosted media system: one native app over Jellyfin, the *arrs, Soulseek and a disc ripper.", status: "closed test" },
   { slug: "ghost-kit", name: "Ghost Kit", url: "https://ghostkit.aricummings.com", line: "An open-source Android privacy kit: a tracker and surveillance detector, privacy guides and a map.", status: "in development" },
+  { slug: "edex", name: "eDEX-DE", url: "https://edex.aricummings.com", line: "A sci-fi desktop shell for Hyprland, in the style of eDEX-UI. Installs as a session next to your desktop.", status: "released" },
+  { slug: "edex-launcher", name: "eDEX Launcher", url: "https://edex.aricummings.com/launcher", line: "A search-first Android launcher with the eDEX look: themes, live backgrounds, icon packs and Aetheris.", status: "released" },
 ];
 
-const KNOWN = new Set<string>(["slate-rain", "lapboard", "enclave", "multiforge", "aetheris", "inis", "blindspot", "obelisk", "ghost-kit"]);
+const KNOWN = new Set<string>(["slate-rain", "lapboard", "enclave", "multiforge", "aetheris", "inis", "blindspot", "obelisk", "ghost-kit", "edex", "edex-launcher"]);
 
 /**
  * Cleans a list from content: known slugs only, once each, https URLs only, text fields as

@@ -1,6 +1,6 @@
 /*
   The ONLY token source for every site of Ari's (www, admin, Slate Rain, Lapboard, Enclave,
-  MultiForge, Aetheris, INIS Online, Blindspot, Obelisk, Ghost Kit). Dark only: no light palette, no toggle. Rules and measured ratios:
+  MultiForge, Aetheris, INIS Online, Blindspot, Obelisk, Ghost Kit, eDEX-DE). Dark only: no light palette, no toggle. Rules and measured ratios:
   design-system/shared/MASTER.md. scripts/tokens.mjs re-measures every pair and writes
   tokens.json; it fails if any accent pair drops under 4.5:1.
 
@@ -62,6 +62,8 @@
   --accent-obelisk-bright: #f07ab8;
   --accent-ghost-kit: #5fd62b;
   --accent-ghost-kit-bright: #9cf26b;
+  --accent-edex: #00d4ff;
+  --accent-edex-bright: #66e5ff;
 
   /* this page's one loud colour: a fill (--ink on it) and its text/link/hover/focus form */
   --accent: var(--accent-main);
@@ -109,3 +111,4 @@
 [data-project="blindspot"]  { --accent: var(--accent-blindspot);  --accent-bright: var(--accent-blindspot-bright); }
 [data-project="obelisk"]    { --accent: var(--accent-obelisk);    --accent-bright: var(--accent-obelisk-bright); }
 [data-project="ghost-kit"]  { --accent: var(--accent-ghost-kit);  --accent-bright: var(--accent-ghost-kit-bright); }
+[data-project="edex"]       { --accent: var(--accent-edex);       --accent-bright: var(--accent-edex-bright); }

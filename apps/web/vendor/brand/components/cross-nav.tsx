@@ -1,5 +1,5 @@
 // The thin mono bar above every site's own header: Ari Cummings · Slate Rain · Lapboard ·
-// Enclave · MultiForge · Aetheris · INIS Online · Blindspot · Obelisk · Ghost Kit, the current site marked. Each name carries its own site's
+// Enclave · MultiForge · Aetheris · INIS Online · Blindspot · Obelisk · Ghost Kit · eDEX-DE · eDEX Launcher, the current site marked. Each name carries its own site's
 // colour mark; nothing else on a page uses another site's accent.
 
 import type { ReactElement } from "react";
