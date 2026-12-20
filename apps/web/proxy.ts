@@ -102,8 +102,18 @@ export async function proxy(req: NextRequest) {
     res.headers.set("content-security-policy", policy);
     return res;
   };
-  // Redirects are relative: no address is ever built from the request's Host.
-  const to = (path: string, status = 307) => new NextResponse(null, { status, headers: { Location: path } });
+  // Redirects never carry the request's Host. Next 16.5 rejects a relative Location from the proxy
+  // ("Invalid URL": a 500 for every signed-out visit to a page), so they go to PUBLIC_URL (the
+  // canonical address, like every link); in development without it, to the dev server's own origin.
+  // Only with neither (unit tests) is the Location a bare path.
+  const pub = process.env.PUBLIC_URL?.trim().replace(/\/+$/, "");
+  const base = pub && /^https?:\/\/[^/]+$/.test(pub) ? pub : process.env.NODE_ENV === "development" ? req.nextUrl.origin : null;
+  const to = (path: string, status = 307) => {
+    if (base) return NextResponse.redirect(new URL(path, base), status);
+    const res = NextResponse.redirect(new URL(path, "http://localhost"), status);
+    res.headers.set("Location", path);
+    return res;
+  };
   const isApi = pathname.startsWith("/api/");
 
   // The unified admin's API: its handlers check the token. Anything that came through a proxy

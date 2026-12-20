@@ -99,11 +99,15 @@ describe("canonical address", () => {
     expect(r.headers.get("x-middleware-request-x-lb-path")).toBe("/privacy");
   });
 
-  it("redirects are relative: no address from the Host header", async () => {
+  it("redirects never carry the Host header: PUBLIC_URL, or a bare path without one", async () => {
     const { NextRequest } = await import("next/server");
     const { proxy } = await import("@/proxy");
     const r = await proxy(new NextRequest("https://evil.example/account?tab=1", { headers: { host: "evil.example" } }));
     expect(r.status).toBe(307);
     expect(r.headers.get("location")).toBe("/login?next=%2Faccount%3Ftab%3D1");
+    // Next 16.5 needs an absolute Location from the proxy: it comes from PUBLIC_URL, never the Host
+    vi.stubEnv("PUBLIC_URL", "https://lapboard.aricummings.com");
+    const r2 = await proxy(new NextRequest("https://evil.example/account?tab=1", { headers: { host: "evil.example", "x-forwarded-host": "evil.example" } }));
+    expect(r2.headers.get("location")).toBe("https://lapboard.aricummings.com/login?next=%2Faccount%3Ftab%3D1");
   });
 });
