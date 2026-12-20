@@ -98,6 +98,18 @@ export default async function SettingsPage() {
           </JsonForm>
         </Group>
 
+        <Group id="sim" title="Sim racing" description="What the Lapboard Sim companion uploads (unless it's set otherwise on the PC). Telemetry always uploads.">
+          <JsonForm url="/api/settings">
+            <Field label="Lap video to upload" hint="Best: the session's best valid lap, laps that beat your best on that track and car, and starred laps. The rest stays on the PC for 7 days.">
+              <select name="simUpload" defaultValue={s.simUpload} className={inputCls}>
+                <option value="best">Best, new PBs and starred laps</option>
+                <option value="all">Every lap</option>
+                <option value="none">None (telemetry only)</option>
+              </select>
+            </Field>
+          </JsonForm>
+        </Group>
+
         <Group id="devices" title="Devices" description="Phones running the Lapboard app and PCs running the Lapboard Sim companion. Each pairs once with a code and uploads with its own key, which you can revoke here.">
           <DevicesPanel server={publicBase()} initial={listDevices(uid)} verified={me.email_verified_at != null} second={has2fa(uid)} />
         </Group>

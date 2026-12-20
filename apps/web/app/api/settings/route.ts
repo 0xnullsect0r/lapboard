@@ -15,6 +15,7 @@ const Body = z
     renderQuality: z.enum(["fast", "balanced", "high"]),
     autoRender: z.boolean(),
     keepRawVideo: z.boolean(),
+    simUpload: z.enum(["best", "all", "none"]),
     timezone: z.string().min(1).max(64).refine((tz) => {
       try {
         new Intl.DateTimeFormat("en-US", { timeZone: tz });

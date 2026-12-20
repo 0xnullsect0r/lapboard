@@ -701,6 +701,8 @@ export const DEFAULT_SETTINGS = {
   autoRender: true,
   keepRawVideo: true,
   timezone: "America/Los_Angeles",
+  /** Which sim laps' video the Lapboard Sim companion uploads when it's set to follow the website. */
+  simUpload: "best" as "best" | "all" | "none",
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 

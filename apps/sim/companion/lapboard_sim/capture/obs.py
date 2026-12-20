@@ -116,6 +116,7 @@ class OBS(Capture):
     name = "obs"
     label = "OBS Studio (websocket)"
     t0_uncertainty = 0.1
+    display_latency = 0.05  # like gsr: a composited screen capture
 
     def __init__(self, settings, log=print):
         super().__init__(settings, log)

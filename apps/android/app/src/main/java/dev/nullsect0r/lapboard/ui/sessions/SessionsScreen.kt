@@ -64,6 +64,7 @@ import dev.nullsect0r.lapboard.data.UploadChip
 import dev.nullsect0r.lapboard.data.UploadJob
 import dev.nullsect0r.lapboard.data.Tone
 import dev.nullsect0r.lapboard.data.ListSort
+import dev.nullsect0r.lapboard.data.SessionKind
 import dev.nullsect0r.lapboard.data.SessionItem
 import dev.nullsect0r.lapboard.data.SessionMerge
 import dev.nullsect0r.lapboard.data.Source
@@ -134,6 +135,7 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
     val prefsTick by remember { repo.prefs.changes() }.collectAsState(0)
     var filter by rememberSaveable { mutableStateOf(SessionMerge.ALL) }
     var sort by rememberSaveable { mutableStateOf(ListSort.NEWEST) }
+    var kind by rememberSaveable { mutableStateOf(SessionKind.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
@@ -160,7 +162,8 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
     val items = remember(sessions, serverList, jobs) { SessionMerge.merge(sessions, serverList, jobs) }
     val filters = SessionMerge.trackFilters(items)
     if (filter !in filters) filter = SessionMerge.ALL
-    val shown = SessionMerge.apply(items, filter, query, sort)
+    val shown = SessionMerge.apply(items, filter, query, sort, kind)
+    val hasSim = items.any { it.sim }
     val selecting = selected.isNotEmpty()
     val byId = sessions.associateBy { it.id }
 
@@ -215,6 +218,11 @@ fun SessionsScreen(onOpen: (String) -> Unit, onImport: () -> Unit, onStorage: ()
                         TrackFilter(filters, filter) { filter = it }
                         Spacer(Modifier.weight(1f))
                         Segmented(listOf("Newest" to ListSort.NEWEST, "Fastest" to ListSort.FASTEST), sort, { sort = it }, compact = true)
+                    }
+                }
+                if (hasSim) item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = g).padding(bottom = 12.dp)) {
+                        Segmented(listOf("All" to SessionKind.ALL, "Real" to SessionKind.REAL, "Sim" to SessionKind.SIM), kind, { kind = it }, compact = true)
                     }
                 }
                 if (serverError != null) item {
@@ -327,6 +335,10 @@ fun ItemRow(
                     Text("${Fmt.date(it.startedAtMs)} · ${Fmt.time(it.startedAtMs)}$track", color = c.muted, style = LbType.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (it.local?.interrupted == true) {
                         StateChip("Interrupted", Tone.SLOW)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    if (it.sim) {
+                        StateChip("SIM", Tone.ACCENT)
                         Spacer(Modifier.width(10.dp))
                     }
                     StateChip(badge, tone, Modifier.widthIn(max = 190.dp))

@@ -158,6 +158,70 @@ the data dir, resumable, backs off to 5 min while offline, 4xx shown as failed, 
 local recording deleted `keep_days` after upload). Window: Status (pair, sim, recording, last lap,
 ★), Sessions (queue, open on Lapboard, push other laps' video, retry), Settings. `--headless` for no window.
 
+## Video
+
+**Capture** (`lapboard_sim/capture/`), one file per session, started on the session's first sample
+and stopped when it ends. Each backend dates the first frame on the telemetry clock (`t0`):
+
+| Backend | OS | How t0 is known |
+| --- | --- | --- |
+| `gsr` gpu-screen-recorder | Linux (Wayland/X11, KMS, NVENC/VAAPI) | `-write-first-frame-ts`: the first frame's CLOCK_MONOTONIC, exact |
+| `ddagrab` ffmpeg desktop duplication | Windows | `-use_wallclock_as_timestamps 1 -copyts`: the file's start is the first frame's wall time; minus the companion's wall−monotonic offset |
+| `x11grab` ffmpeg | X11 Linux | same as ddagrab |
+| `obs` OBS websocket v5 | any | `GetRecordStatus.outputDuration` right after `StartRecord` |
+
+Recordings are H.264, keyframe every second, 8 Mbps, 1080p60 by default (720p/30 selectable; the
+site's admin limits cap them). `sync.py` cross-checks the picture's sideways motion against the
+car's yaw rate and corrects only clocks the backend is unsure of (OBS, old gsr), on a clear match.
+
+**Clips** (`video.py`): each chosen lap is cut with `ffmpeg -c copy` from the keyframe at or before
+(lap start − 1 s) to lap end + 1 s; the real start is measured from the copy (ffmpeg may land a
+keyframe earlier than asked, which would put the overlay a second off). Clips are joined into
+`<name>.mp4`; the `.lbsim` clip table says where each lap sits. Which laps: `policy.py` (best valid,
+faster than the PB from `/api/device/sim`, starred; at most `maxClips`; with no valid lap, the
+fastest). The full recording stays on the PC `keep_days` so other laps can be pushed later
+(Sessions → Push laps; the re-upload sends `replace: true`, since a changed `.lbsim` can keep its size).
+
+**Render** (`do_render_sim` in the worker): the joined video is split back into clips; each gets a
+telemetry CSV (`sim.clip_csv`: Time 0 = its first frame, `video_offset_s` applied, the clip's lap
+numbered as itself, the padding before it as an out lap, lap boundary rows at their exact times) and
+the normal overlay, then the rendered clips are joined into `overlay.mp4`. Sim columns are
+pre-declared channels (`simChannelConfigs`), so a sim render never waits for a display choice; gear
+and RPM get the usual tiles, and the overlay adds an **Inputs** panel (throttle/brake/clutch bars,
+steering wheel, ABS/TC lights) and a **Tyres** panel (four corners, core temperature and pressure).
+Raw video retention (4 days after the overlay), quota and the disk guard are the normal ones: the
+joined clips are the session's `video` file.
+
+Each backend also has a `display_latency`: how long before its capture time the captured frame was
+drawn. Composited captures (gsr KMS, OBS) read the screen after the compositor: 50 ms; x11grab reads
+the X server directly: 0. Override with `extra.latency_ms` in the companion settings.
+
+Tested against AC's own HUD lap timer in the same video frame:
+* AriPC, AC in an isolated KWin session on a rootful Xwayland, x11grab, Willamina Loop (9-minute
+  lap): overlay 4:57.392, HUD 4:57.398 (6 ms).
+* Laptop, Hyprland, AC fullscreen under Proton GE, gpu-screen-recorder (KMS), Magione: 58 ms before
+  the latency correction, 8 ms after (the motion check agreed with the gsr clock to 8 ms).
+
+## Admin
+
+Admin → Health → **Sim racing**: sim sessions, drivers, sim render queue, sim raw/overlay/telemetry
+storage, and the switches (`lib/sim-settings.ts`, global `settings` rows `sim.*`): sim video on/off,
+max resolution (1080/720) and frame rate (60/30), lap clips per session (default 5).
+Settings → **Sim racing**: the user's upload policy, which the companion follows when its own is
+`auto` (the default).
+
+## Distribution
+
+`release.yml` builds, on a `v*` tag: `lapboard-sim-ac-app.zip` (`packaging/build_ac_zip.sh`, version
+stamped), `LapboardSim-windows-x64.exe` (PyInstaller on windows-latest, BtbN ffmpeg/ffprobe bundled,
+unsigned, smoke test) and `LapboardSim-x86_64.AppImage` (PyInstaller + appimagetool, smoke test),
+attached to the GitHub Release; `/sim/download` links to `releases/latest/download/<asset>`. The
+course zip (`willamina_loop.zip`, `packaging/build_course_zip.sh`) is attached by hand: its source
+repo isn't on GitHub. The companion checks the latest release on start (`updater.py`).
+
+The Android app lists sim sessions (`GET /api/device/sessions?kind=all`) with a SIM badge and an
+All / Real / Sim filter; they open like real sessions. Older apps get real sessions only.
+
 ## Privacy
 
 Sim sessions are private like real ones; share links work (session kind; `simcompare` for the

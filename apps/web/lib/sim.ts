@@ -395,3 +395,21 @@ export function simTrackOutline(uid: number, simTrackId: number): { trace: impor
   }
   return { trace };
 }
+
+/** Admin → Health: sim sessions, their render queue and storage (docs/spec/sim.md). */
+export function simHealth() {
+  const n = (sql: string) => one<{ n: number | null }>(sql)?.n ?? 0;
+  const bytes = (kind: string) =>
+    n(`SELECT SUM(CASE WHEN f.kind = 'render' THEN f.size ELSE f.received END) AS n FROM files f JOIN sessions s ON s.id = f.session_id WHERE s.kind = 'sim' AND f.kind = '${kind}' AND f.deleted_at IS NULL`);
+  return {
+    sessions: n("SELECT COUNT(*) AS n FROM sessions WHERE kind = 'sim'"),
+    users: n("SELECT COUNT(DISTINCT user_id) AS n FROM sessions WHERE kind = 'sim'"),
+    tracks: n("SELECT COUNT(*) AS n FROM sim_tracks"),
+    links: n("SELECT COUNT(*) AS n FROM track_links"),
+    queued: n("SELECT COUNT(*) AS n FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE s.kind = 'sim' AND j.kind = 'render' AND j.status = 'queued'"),
+    rendering: n("SELECT COUNT(*) AS n FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE s.kind = 'sim' AND j.kind = 'render' AND j.status = 'running'"),
+    rawBytes: bytes("video"),
+    renderBytes: bytes("render"),
+    simBytes: bytes("sim"),
+  };
+}

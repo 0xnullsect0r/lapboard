@@ -178,7 +178,9 @@ class Companion:
         laps = [{"num": l.num, "startT": l.startT, "endT": l.endT, "timeS": l.timeS, "valid": l.valid, "starred": l.starred} for l in s.laps]
         self.log(f"session over: {len(s.laps)} laps, {s.t[-1]:.0f} s")
         if rec and laps:
-            v_t0 = cap.t0 - s.t0  # first video frame in session seconds
+            # first video frame in session seconds: the frame shows the game display_latency earlier
+            latency = float(self.s.extra.get("latency_ms", cap.display_latency * 1000)) / 1000.0
+            v_t0 = cap.t0 - s.t0 - latency
             try:
                 from .sync import refine_offset
 

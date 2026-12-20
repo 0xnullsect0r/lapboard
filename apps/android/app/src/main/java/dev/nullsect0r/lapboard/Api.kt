@@ -183,7 +183,7 @@ class Api(private val server: String, private val token: String = "") {
     }
 
     /** GET /api/device/sessions as the server's JSON text (the Sessions tab caches it). */
-    fun sessionsText(): String = call(req("/api/device/sessions").get().build()).toString()
+    fun sessionsText(): String = call(req("/api/device/sessions?kind=all").get().build()).toString()
 
     /** GET /api/device/sessions/:id/view: the website's session page as one JSON bundle (text, cached as is). */
     fun sessionView(id: String): String = call(req("/api/device/sessions/${enc(id)}/view").get().build()).toString()

@@ -27,6 +27,8 @@ data class ServerListItem(
     val files: Map<String, Pair<Long, Long>>,
     /** The raw video was removed by retention (accounts.md); the overlay stays. */
     val videoRemoved: Boolean = false,
+    /** "real" or "sim" (a Lapboard Sim session, docs/spec/sim.md); older servers send none: real. */
+    val kind: String = "real",
 ) {
     fun complete(kind: String) = files[kind]?.let { it.second >= it.first && it.first > 0 } ?: false
 
@@ -46,6 +48,7 @@ data class ServerListItem(
                     files = f.keys().asSequence().filter { !(it == "video" && videoGone) }
                         .associateWith { k -> f.getJSONObject(k).let { it.optLong("size") to it.optLong("received") } },
                     videoRemoved = videoGone || dev.nullsect0r.lapboard.Api.videoRemovedFlag(o),
+                    kind = o.optString("kind", "real"),
                 )
             }
         }
@@ -82,9 +85,15 @@ data class SessionItem(
 ) {
     /** The server has the session analysed, so its views (the bundle) can be shown. */
     val onServer get() = server != null && server.status != "uploading"
+
+    /** A sim racing session (read-only here: the companion on the PC records them). */
+    val sim get() = server?.kind == "sim"
 }
 
 enum class ListSort { NEWEST, FASTEST }
+
+/** Real drives, sim racing sessions, or both (docs/spec/sim.md). */
+enum class SessionKind { ALL, REAL, SIM }
 
 /** Merge, filter and sort for the Sessions tab, matching the website's Sessions page. Pure, unit-tested. */
 object SessionMerge {
@@ -133,9 +142,12 @@ object SessionMerge {
     fun trackFilters(items: List<SessionItem>): List<String> = listOf(ALL) + items.map { it.track }.distinct().sortedBy { it.lowercase() }
 
     /** The website's rules: track filter, search in title and notes, newest first or fastest lap first (no lap last). */
-    fun apply(items: List<SessionItem>, track: String, query: String, sort: ListSort): List<SessionItem> {
+    fun apply(items: List<SessionItem>, track: String, query: String, sort: ListSort, kind: SessionKind = SessionKind.ALL): List<SessionItem> {
         val q = query.trim().lowercase()
-        val f = items.filter { (track == ALL || it.track == track) && (q.isEmpty() || it.title.lowercase().contains(q) || it.notes.lowercase().contains(q)) }
+        val f = items.filter {
+            (track == ALL || it.track == track) && (q.isEmpty() || it.title.lowercase().contains(q) || it.notes.lowercase().contains(q)) &&
+                (kind == SessionKind.ALL || (kind == SessionKind.SIM) == it.sim)
+        }
         return when (sort) {
             ListSort.NEWEST -> f.sortedByDescending { it.startedAtMs }
             ListSort.FASTEST -> f.sortedWith(compareBy<SessionItem> { it.bestLapS == null }.thenBy { it.bestLapS ?: 0.0 }.thenByDescending { it.startedAtMs })

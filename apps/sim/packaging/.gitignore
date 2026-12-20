@@ -1,0 +1,5 @@
+dist/
+bin/
+appimagetool
+build/
+icon.ico

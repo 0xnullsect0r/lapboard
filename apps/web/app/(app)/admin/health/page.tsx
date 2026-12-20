@@ -3,12 +3,16 @@ import { health, pageAdmin } from "@/lib/admin";
 import { getSettings } from "@/lib/db";
 import { fmtBytes, fmtDateTime } from "@/lib/format";
 import { DISK_RED } from "@/lib/quota";
+import { SimControls } from "@/components/admin/SimControls";
+import { simSettings } from "@/lib/sim-settings";
+import { simHealth } from "@/lib/sim";
 
 export default async function AdminHealth() {
   const me = await pageAdmin();
   const tz = getSettings(me.id).timezone;
   const h = health();
   const maxDay = Math.max(1, ...h.days.map((d) => Math.max(d.signups, d.active)));
+  const sim = simHealth();
   return (
     <>
       <PageHead eyebrow="Admin" title="Health" meta={`${h.users} accounts`} />
@@ -82,6 +86,15 @@ export default async function AdminHealth() {
           ) : (
             <p className="text-sm text-paper">Nothing queued.</p>
           )}
+        </Panel>
+        <Panel title="Sim racing" right={`${sim.sessions} sim sessions · ${sim.users} drivers`} className="lg:col-span-2">
+          <dl className="mb-6 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
+            <Readout size="sm" label="Sim renders" value={`${sim.rendering} running`} sub={`${sim.queued} queued`} tone={sim.queued > 5 ? "crit" : "fg"} />
+            <Readout size="sm" label="Sim raw video" value={fmtBytes(sim.rawBytes)} />
+            <Readout size="sm" label="Sim overlays" value={fmtBytes(sim.renderBytes)} />
+            <Readout size="sm" label="Sim telemetry" value={fmtBytes(sim.simBytes)} sub={`${sim.tracks} tracks · ${sim.links} links`} />
+          </dl>
+          <SimControls initial={simSettings()} />
         </Panel>
         <Panel title="Sign-ups and active users" right="Last 30 days (UTC days)" className="lg:col-span-2">
           <ol className="grid grid-cols-[repeat(30,minmax(0,1fr))] items-end gap-1" aria-label="Per day">

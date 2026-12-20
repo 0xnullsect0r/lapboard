@@ -11,6 +11,9 @@ class Capture:
     label = "Capture"
     #: how sure t0 is before sync.py refines it (seconds, 1 sigma)
     t0_uncertainty = 0.3
+    #: seconds between the game drawing a frame and the backend capturing it (compositor, scanout):
+    #: the picture shows the car this long before its capture time
+    display_latency = 0.0
 
     def __init__(self, settings, log=print):
         self.s = settings

@@ -19,6 +19,9 @@ class GSR(Capture):
     name = "gsr"
     label = "gpu-screen-recorder"
     t0_uncertainty = 0.25
+    # KMS capture reads the composited scanout buffer: measured 58 ms behind the game's own HUD timer
+    # (laptop, Hyprland, AC under Proton). x11grab reading the X server directly: 6 ms.
+    display_latency = 0.05
 
     def __init__(self, settings, log=print):
         super().__init__(settings, log)

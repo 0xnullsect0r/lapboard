@@ -16,6 +16,7 @@ and a telemetry overlay video rendered on the server for every session.
 | --- | --- |
 | `apps/web` | Next.js app: board, tracks, sessions, upload, settings, accounts, device, worker and internal admin APIs. |
 | `apps/worker` | Python worker: lap/sector analysis and the overlay renderer (pycairo + ffmpeg), the same code `/racerender` uses. |
+| `apps/sim` | Lapboard Sim: the Assetto Corsa app (`ac-app`), the desktop companion (`companion`), release packaging. |
 | `apps/android` | Lapboard for Android: pairs with the site, lists TrackAddict recordings, uploads them (resumable), optional auto-upload over Wi-Fi. |
 | `infra/` | Dockerfiles. |
 | `docs/upload-protocol.md` | Pairing, chunked uploads, workers. |
@@ -35,6 +36,11 @@ and a telemetry overlay video rendered on the server for every session.
   how to show each, and the render waits for that answer.
 - **Phone app**: one tap per recording; with Shizuku it reads TrackAddict's folder directly and can
   upload finished drives by itself on Wi-Fi. Without Shizuku, share the files from TrackAddict to Lapboard.
+- **Sim Racing** (`/sim`): the free Lapboard Sim kit (an Assetto Corsa app plus a desktop companion
+  for Windows and Linux) records sim laps with video and every channel; they show up with the
+  overlay, inputs and tyre tabs, sim track boards (valid laps only), and a **Sim vs real** comparison
+  against your real laps on the same road (exact for Lapboard Courses like Willamina Loop, fitted for
+  any other track). Sim sessions never touch your real boards. See [docs/spec/sim.md](docs/spec/sim.md).
 - **Navigate** (phone app): swipe to Navigate on the Record tab, pick a destination, Go. Turn-by-turn on
   an OpenStreetMap street map (MapLibre, our own dark style, OSRM routes, Nominatim search, all
   self-hostable) while the dashcam, GPS and sensors record as usual. The trip stays on the phone.

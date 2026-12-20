@@ -8,6 +8,7 @@ from it alone. Decisions the owner made are marked **Decided**.
 | [design.md](design.md) | Visual language for both web and Android: tokens, type, components, motion, copy rules |
 | [website.md](website.md) | Every page, panel, button and state of the website |
 | [android.md](android.md) | Every screen, button and state of the phone app (TrackAddict replacement) |
+| [sim.md](sim.md) | Sim racing: the Lapboard Sim kit (AC app, companion), .lbsim, georef, linking, sim vs real compare |
 | [core-api.md](core-api.md) | The shared Kotlin `:core` module (timing engine, file formats) and its API |
 | [server-api.md](server-api.md) | Server API additions: track definitions, device track sync, re-timing |
 | [updates.md](updates.md) | Phone app self-update from GitHub releases |
