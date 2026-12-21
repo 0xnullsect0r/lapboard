@@ -104,7 +104,8 @@ def main(argv=None):
     if a.headless:
         from .service import Companion
 
-        comp = Companion(s, log=print)
+        # flush every line: the frozen build ignores PYTHONUNBUFFERED, so under systemd the journal stayed empty
+        comp = Companion(s, log=lambda line: print(line, flush=True))
         comp.start()
         stop = {"v": False}
         signal.signal(signal.SIGINT, lambda *_: stop.update(v=True))
