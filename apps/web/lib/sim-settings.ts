@@ -13,6 +13,11 @@ export const SIM_DEFAULTS = {
   maxRenderFps: 60,
   /** Most lap clips one sim session may upload. */
   maxClips: 5,
+  /**
+   * Auto-throttle: a sim clip render queued while more than this many sim renders are already waiting
+   * renders at 30 fps (docs/spec/sim.md, "Video storage and cost"). 0 turns it off.
+   */
+  autoThrottleQueue: 5,
 };
 export type SimSettings = typeof SIM_DEFAULTS;
 

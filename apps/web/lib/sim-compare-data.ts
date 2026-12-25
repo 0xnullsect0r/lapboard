@@ -46,8 +46,12 @@ export type CompareError = { error: string; simTrackId?: number };
 /**
  * Everything /sim/compare shows for one of the user's sim laps against one of their real laps on
  * the linked track (defaults: the best valid sim lap on the sim track, the real track's fastest lap).
+ * `shared` (a simcompare share link): exactly the two laps the owner shared, never a default. When
+ * either lap is gone or the real lap is no longer on the linked track (re-link, move, delete), it is an
+ * error ("no longer available") rather than a fallback to a lap the owner never shared.
  */
-export function simCompareData(uid: number, q: { sim?: string | null; real?: string | null; track?: number | null }) {
+export function simCompareData(uid: number, q: { sim?: string | null; real?: string | null; track?: number | null; shared?: boolean }) {
+  if (q.shared && (!parseLapRef(q.sim) || !parseLapRef(q.real))) return { error: "This comparison is no longer available." } as CompareError;
   let simRef = parseLapRef(q.sim);
   let simTrackId: number | null = null;
   if (simRef) {
@@ -76,6 +80,7 @@ export function simCompareData(uid: number, q: { sim?: string | null; real?: str
     const r = getSessionRow(uid, realRef.sid);
     if (!r || r.track_id !== trackId || r.kind !== "real") realRef = null;
   }
+  if (q.shared && !realRef) return { error: "This comparison is no longer available.", simTrackId } as CompareError;
   if (!realRef && trackBest) realRef = { sid: trackBest.session_id, lap: trackBest.num };
   if (!realRef) return { error: `No complete real lap on ${link.track} yet.`, simTrackId } as CompareError;
   const realRow = getSessionRow(uid, realRef.sid)!;
@@ -118,10 +123,13 @@ export function simCompareData(uid: number, q: { sim?: string | null; real?: str
     gg: { sim: ggPoints(gs.glat, gs.glong), real: ggPoints(gr.glat, gr.glong) },
     headlines: headlines({ simTime: simLap.time_s, realTime: realLap.time_s, sectors, corners, offset }),
     routeCorners: !!route?.corners.length,
-    choices: {
+    // The lap pickers are the owner's page only: a share shows just the two shared laps.
+    choices: q.shared
+      ? { sim: [], real: [] }
+      : {
       sim: simLeaderboard(uid, simTrackId, { limit: 30 }).map((l) => ({ ref: `${l.session_id}:${l.num}`, time: l.time_s, at: l.started_at, car: l.car })),
       real: trackLeaderboard(uid, trackId, 30).map((l) => ({ ref: `${l.session_id}:${l.num}`, time: l.time_s, at: l.started_at, car: l.car })),
-    },
+        },
   };
 }
 

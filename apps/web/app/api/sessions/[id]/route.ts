@@ -7,6 +7,7 @@ import { enqueue, sessionJobs } from "@/lib/jobs";
 import { requireUser } from "@/lib/session";
 import { fileSize, rawPath } from "@/lib/storage";
 import { patchSession } from "@/lib/session-edit";
+import { enqueueSimRender } from "@/lib/sim";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string }> };
@@ -43,7 +44,9 @@ export async function POST(req: Request, ctx: Ctx) {
   switch (body.data.action) {
     case "render":
       if (!fileSize(rawPath(id, "video"))) return NextResponse.json({ error: "The original video is no longer on the server. Upload it again from the phone to re-render." }, { status: 409 });
-      enqueue("render", id);
+      // Sim clip renders go through the auto-throttle (30 fps while the sim render queue is backed up).
+      if (one("SELECT 1 AS x FROM sessions WHERE id = ? AND kind = 'sim'", id)) enqueueSimRender(id);
+      else enqueue("render", id);
       run("UPDATE sessions SET video_status = 'queued', updated_at = ? WHERE id = ? AND user_id = ?", now(), id, u.id);
       break;
     case "reanalyze":

@@ -5,7 +5,7 @@ import { postJson } from "@/components/AuthForm";
 import { inputCls } from "@/components/styles";
 
 /** The site's sim video switches (admin → Health). */
-export function SimControls({ initial }: { initial: { videoEnabled: boolean; maxRenderHeight: number; maxRenderFps: number; maxClips: number } }) {
+export function SimControls({ initial }: { initial: { videoEnabled: boolean; maxRenderHeight: number; maxRenderFps: number; maxClips: number; autoThrottleQueue: number } }) {
   const [s, setS] = useState(initial);
   const [msg, setMsg] = useState<string | null>(null);
   const save = async (patch: Partial<typeof s>) => {
@@ -38,10 +38,23 @@ export function SimControls({ initial }: { initial: { videoEnabled: boolean; max
           </select>
         </label>
         <label className="grid gap-1">
+          <span className="label">30 fps when queue over</span>
+          <input
+            className={`${inputCls} min-h-9 w-20 py-1`}
+            type="number"
+            min={0}
+            max={100}
+            defaultValue={s.autoThrottleQueue}
+            title="Sim renders queued while more than this many are waiting render at 30 fps. 0 turns it off."
+            onBlur={(e) => save({ autoThrottleQueue: Math.max(0, Math.min(100, Math.round(Number(e.target.value)) || 0)) })}
+          />
+        </label>
+        <label className="grid gap-1">
           <span className="label">Lap clips per session</span>
           <input className={`${inputCls} min-h-9 w-20 py-1`} type="number" min={1} max={20} defaultValue={s.maxClips} onBlur={(e) => save({ maxClips: Math.max(1, Math.min(20, Number(e.target.value) || 5)) })} />
         </label>
       </div>
+      <p className="text-xs text-paper">Auto-throttle: a sim render queued while more than that many sim renders are waiting is rendered at 30 fps (0 = off).</p>
       <p className="text-xs text-paper">Companions read these when a session starts (GET /api/device/sim): they cap what they record and how many laps they upload.</p>
       {msg && <p className="text-xs text-paper">{msg}</p>}
     </div>

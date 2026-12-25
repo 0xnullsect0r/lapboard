@@ -89,7 +89,13 @@ export default async function AdminHealth() {
         </Panel>
         <Panel title="Sim racing" right={`${sim.sessions} sim sessions · ${sim.users} drivers`} className="lg:col-span-2">
           <dl className="mb-6 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
-            <Readout size="sm" label="Sim renders" value={`${sim.rendering} running`} sub={`${sim.queued} queued`} tone={sim.queued > 5 ? "crit" : "fg"} />
+            <Readout
+              size="sm"
+              label="Sim renders"
+              value={`${sim.rendering} running`}
+              sub={sim.autoThrottle.active ? `${sim.queued} queued · auto-throttle on: new renders at 30 fps` : `${sim.queued} queued${sim.autoThrottle.threshold ? ` · 30 fps above ${sim.autoThrottle.threshold}` : ""}`}
+              tone={sim.autoThrottle.active ? "crit" : "fg"}
+            />
             <Readout size="sm" label="Sim raw video" value={fmtBytes(sim.rawBytes)} />
             <Readout size="sm" label="Sim overlays" value={fmtBytes(sim.renderBytes)} />
             <Readout size="sm" label="Sim telemetry" value={fmtBytes(sim.simBytes)} sub={`${sim.tracks} tracks · ${sim.links} links`} />

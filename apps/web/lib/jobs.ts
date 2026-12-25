@@ -22,6 +22,8 @@ export interface JobOpts {
   render?: boolean;
   /** Set on the extra analysis a proximity match queues, so it can't loop. */
   matched?: boolean;
+  /** Renders: a frame-rate cap for this job (sim auto-throttle); the claim sends it as render.maxFps. */
+  maxFps?: number;
 }
 
 const STALE_SEC = 10 * 60;

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { postJson } from "@/components/AuthForm";
 import { btnGhost } from "@/components/styles";
 
-/** Nudge telemetry against the video (docs/spec/sim.md, "Clock"): + = telemetry later. Saving re-renders. */
+/** Nudge telemetry against the video (docs/spec/sim.md, "Clock"): + = telemetry later. Saving re-renders while the raw clip is kept. */
 export function OffsetNudge({ id, offset, fps }: { id: string; offset: number; fps: number }) {
   const [v, setV] = useState(offset);
   const [busy, setBusy] = useState(false);
@@ -16,7 +16,7 @@ export function OffsetNudge({ id, offset, fps }: { id: string; offset: number; f
     setBusy(false);
     if (ok) {
       setV(next);
-      setMsg("Saved. The overlay re-renders with the new offset.");
+      setMsg(data.rerender === false ? "Saved; the raw video is gone so the overlay can't be re-rendered." : "Saved. The overlay re-renders with the new offset.");
     } else setMsg(String(data.error ?? "Couldn't save."));
   };
   const btn = (label: string, d: number) => (

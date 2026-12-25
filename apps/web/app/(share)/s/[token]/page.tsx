@@ -81,7 +81,7 @@ function LiveLink({ sh, token }: { sh: Share; token: string }) {
 function ShareSimCompare({ sh }: { sh: Share }) {
   const s = ownerSettings(sh);
   const [a, b] = sh.target.split("|");
-  const data = simCompareData(sh.user_id, { sim: a, real: b });
+  const data = simCompareData(sh.user_id, { sim: a, real: b, shared: true });
   if ("error" in data) {
     return (
       <>
