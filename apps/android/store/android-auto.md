@@ -34,9 +34,9 @@ The car map is Lapboard's dark style in both.
 > Lapboard is a lap timer and navigation app. On Android Auto it shows turn-by-turn directions for
 > Navigate trips (Record tab → Navigate on the phone; voice "navigate to … with Lapboard" also
 > works) and, on a race track, corner-by-corner guidance on a map of the circuit. To test without
-> a car or track: turn on Settings → Android Auto on the phone, connect, and start the
-> desktop head unit's test-drive mode (or phone Settings → About → Demo drive): a simulated car
-> drives a demo circuit with corner calls. Lap times are template text, never drawn on the map.
+> a car or track: turn on Settings → Android Auto on the phone and connect. For the circuit view,
+> phone Settings → About → Demo drive: a simulated car drives a demo circuit with corner calls.
+> Lap times are template text, never drawn on the map.
 > "Navigate to X" (or Search on the car) shows results, the route options on the map and
 > Go, which begins turn-by-turn guidance (and a GPS recording). With test-drive mode on, Go's trip
 > is driven by a simulated car along the route. The car map is light by day and dark at night.
