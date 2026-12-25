@@ -219,7 +219,7 @@ class CarRouteScreen(car: CarContext, private val place: Place) : Screen(car) {
         val p = planned
         if (p == null) {
             // no route (no region, no network): Go still guides in a straight line, as on the phone
-            val msg = (error ?: "No route") + ". Go guides in a straight line."
+            val msg = (error ?: "No route").trimEnd('.') + ". Go guides in a straight line."
             return MapWithContentTemplate.Builder()
                 .setContentTemplate(MessageTemplate.Builder(msg).setHeader(header.build()).addAction(go).build())
                 .setMapController(strip).build()
