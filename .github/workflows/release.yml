@@ -203,7 +203,8 @@ jobs:
 
   # Lapboard Sim kit (docs/spec/sim.md, "Distribution"): the AC app zip, the Windows companion
   # (PyInstaller, ffmpeg bundled, unsigned) and the Linux AppImage. Each build runs its smoke test
-  # (starts, binds its UDP adapter, records a synthetic session) before it's attached.
+  # (starts, binds its UDP adapter, records a synthetic session, pairs with and uploads it to an
+  # in-process fake Lapboard, lapboard_sim/fakeserver.py) before it's attached.
   sim-linux:
     needs: verify
     runs-on: ubuntu-latest
@@ -215,8 +216,11 @@ jobs:
       - run: pip install pytest pyinstaller numpy pystray pillow certifi
       - run: python -m pytest -q
         working-directory: apps/sim/companion
+      # the companion and the AC app carry the same version: the companion warns when they differ
       - name: Stamp the version
-        run: sed -i "s/^VERSION = .*/VERSION = \"${GITHUB_REF_NAME#v}\"/" apps/sim/companion/lapboard_sim/__init__.py
+        run: |
+          sed -i "s/^VERSION = .*/VERSION = \"${GITHUB_REF_NAME#v}\"/" apps/sim/companion/lapboard_sim/__init__.py
+          sed -i "s/^APP_VERSION = .*/APP_VERSION = \"${GITHUB_REF_NAME#v}\"/" apps/sim/ac-app/lapboard/lapboard_core.py
       - run: apps/sim/packaging/build_ac_zip.sh "$PWD/sim-dist/lapboard-sim-ac-app.zip" "$GITHUB_REF_NAME"
       - run: pyinstaller --noconfirm --distpath dist --workpath build lapboard_sim.spec && ./build_appimage.sh
         working-directory: apps/sim/packaging
@@ -244,10 +248,11 @@ jobs:
       - name: Stamp the version and draw the icon
         run: |
           sed -i "s/^VERSION = .*/VERSION = \"${GITHUB_REF_NAME#v}\"/" apps/sim/companion/lapboard_sim/__init__.py
+          sed -i "s/^APP_VERSION = .*/APP_VERSION = \"${GITHUB_REF_NAME#v}\"/" apps/sim/ac-app/lapboard/lapboard_core.py
           python apps/sim/packaging/make_icon.py apps/sim/packaging/icon.ico
       - run: pyinstaller --noconfirm --distpath dist --workpath build lapboard_sim.spec
         working-directory: apps/sim/packaging
-      - name: Smoke test (fake adapter, no window)
+      - name: Smoke test (fake adapter and fake server: starts, pairs, uploads; no window)
         run: |
           export LOCALAPPDATA="$RUNNER_TEMP"
           apps/sim/packaging/dist/LapboardSim.exe smoke

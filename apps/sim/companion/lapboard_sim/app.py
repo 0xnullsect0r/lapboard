@@ -46,7 +46,7 @@ class App:
         self._start_tray()
         self.root.after(300, self.pump)
         if self.s.check_updates:
-            threading.Thread(target=self.check_update, daemon=True).start()
+            threading.Thread(target=self.comp.check_update, daemon=True).start()
 
     # -------------------------------------------------------------- look
     def _style(self):
@@ -63,11 +63,20 @@ class App:
         st.map("TButton", background=[("active", "#272c34")])
         st.configure("Accent.TButton", background=ACCENT, foreground="#ffffff")
         st.configure("Dim.TLabel", foreground=DIM)
+        st.configure("Banner.TFrame", background="#1e3a5f")
+        st.configure("Banner.TLabel", background="#1e3a5f", foreground="#ffffff")
+        st.configure("Warn.TLabel", foreground="#f5a524")
         st.configure("Big.TLabel", font=("TkDefaultFont", 22, "bold"))
         st.configure("Treeview", background="#15181d", foreground=FG, rowheight=24)
         st.configure("Treeview.Heading", background="#1d2128", foreground=DIM)
 
     def _build(self):
+        # a newer release (updater.py): shown above the tabs until the window closes
+        self.banner = ttk.Frame(self.root, style="Banner.TFrame", padding=(10, 6))
+        self.lbl_banner = ttk.Label(self.banner, text="", style="Banner.TLabel")
+        self.lbl_banner.pack(side="left")
+        ttk.Button(self.banner, text="Download", style="Accent.TButton", command=self.open_update).pack(side="right")
+        self._banner_shown = False
         nb = ttk.Notebook(self.root)
         nb.pack(fill="both", expand=True, padx=10, pady=10)
         self.nb = nb
@@ -104,15 +113,19 @@ class App:
         self.lbl_sim.grid(row=4, column=0, sticky="w")
         self.lbl_rec = ttk.Label(f, text="", style="Dim.TLabel")
         self.lbl_rec.grid(row=5, column=0, sticky="w", pady=(2, 10))
-        ttk.Label(f, text="Last lap", style="Dim.TLabel").grid(row=6, column=0, sticky="w")
+        # the in-game app and the companion are from different releases
+        self.lbl_ver = ttk.Label(f, text="", style="Warn.TLabel", wraplength=560, justify="left")
+        self.lbl_ver.grid(row=6, column=0, sticky="w", pady=(0, 10))
+        self.lbl_ver.grid_remove()
+        ttk.Label(f, text="Last lap", style="Dim.TLabel").grid(row=7, column=0, sticky="w")
         self.lbl_lap = ttk.Label(f, text="—", style="Big.TLabel")
-        self.lbl_lap.grid(row=7, column=0, sticky="w")
+        self.lbl_lap.grid(row=8, column=0, sticky="w")
         self.btn_star = ttk.Button(f, text="★ Keep last lap's video", command=self.star_last)
-        self.btn_star.grid(row=8, column=0, sticky="w", pady=8)
+        self.btn_star.grid(row=9, column=0, sticky="w", pady=8)
         self.txt_log = tk.Text(f, height=7, bg="#15181d", fg=DIM, bd=0, highlightthickness=0, wrap="word", font=("TkFixedFont", 9))
-        self.txt_log.grid(row=9, column=0, sticky="nsew", pady=(10, 0))
+        self.txt_log.grid(row=10, column=0, sticky="nsew", pady=(10, 0))
         f.columnconfigure(0, weight=1)
-        f.rowconfigure(9, weight=1)
+        f.rowconfigure(10, weight=1)
 
     def _build_sessions(self):
         f = self.tab_sessions
@@ -259,12 +272,10 @@ class App:
         else:
             webbrowser.open("file://" + p)
 
-    def check_update(self):
-        from .updater import latest
-
-        r = latest()
-        if r and r["newer"]:
-            self.ui_q.put(("log", f"Lapboard Sim {r['version']} is out: {r['url']}"))
+    def open_update(self):
+        u = self.comp.update_info
+        if u and u.get("url"):
+            webbrowser.open(u["url"])
 
     # -------------------------------------------------------------- refresh loop
     def pump(self):
@@ -288,6 +299,15 @@ class App:
 
     def refresh(self):
         c = self.comp
+        if c.update_info and not self._banner_shown:
+            self._banner_shown = True
+            self.lbl_banner.configure(text=f"Lapboard Sim {c.update_info['version']} is available (you have {VERSION}).")
+            self.banner.pack(fill="x", side="top", before=self.nb)
+        if c.version_warning:
+            self.lbl_ver.configure(text="⚠ " + c.version_warning)
+            self.lbl_ver.grid()
+        else:
+            self.lbl_ver.grid_remove()
         if c.paired:
             self.lbl_pair.configure(text=f"Paired with {c.s.server}" + (f" as {c.s.device_name}" if c.s.device_name else ""))
             self.pair_frame.grid_remove()
@@ -307,7 +327,7 @@ class App:
         cur = c.recorder.cur
         if cur:
             vid = "video " + (c.capture.label if c.capture else ("off: " + c.cap_error if c.cap_error else "off"))
-            self.lbl_rec.configure(text=f"● Recording · {len(cur.laps)} laps · {vid}")
+            self.lbl_rec.configure(text=f"{'❚❚ Paused' if c.recorder.paused else '● Recording'} · {len(cur.laps)} laps · {vid}")
         else:
             self.lbl_rec.configure(text=("Processing the last session…" if c.processing else ""))
         if c.last_lap:

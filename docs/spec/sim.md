@@ -59,7 +59,7 @@ the worker (`apps/worker/lapboard_worker/sim.py`, limits below) and again by the
 * Channels are a shared registry, `lib/sim-channels.ts` (names, units, overlay column, widget) and
   its Python mirror in `lapboard_worker/sim.py` (`test/sim.test.ts` checks they agree): inputs
   (`thr brk clu` 0..1, `steer` °), `gear` (−1 R, 0 N), `rpm`, `boost`, `fuel`, g (`glat glong gvert`),
-  `heading`, aids (`abs tc drs ers`), `spline`, `pit`, `offtrack`, `damage`, and per wheel
+  `heading`, `yaw` (yaw rate, deg/s: AC's `localAngularVel.y` converted from rad/s, AC's sign), aids (`abs tc drs ers`), `spline`, `pit`, `offtrack`, `damage`, and per wheel
   (`FL FR RL RR`) `tyreTemp tyrePress tyreWear slip load brakeTemp susp`.
 * `clips`: the uploaded video is the chosen lap clips joined; `videoStart` is where each starts in it,
   `startT` its first frame on the telemetry clock.
@@ -165,11 +165,24 @@ damage, sector count, AC version), and sends JSON datagrams to `127.0.0.1:9777`:
 | `hello` | every 2 s (heartbeat) | `v sid app sim simVersion track layout trackDir trackName lengthM car carName sectors` (`trackDir`: AC's `content/tracks/<track>` as the game sees it) |
 | `f` | 20 Hz while live | `sid q lap lt pos inv x y z spd ch{…}` (`lt` = ms since the line) |
 | `lap` | lap completed | `sid num timeS sectors valid lt` |
-| `star` | "Keep this lap" button | `sid lap` |
+| `star` | "Keep this lap" button or the star hotkey | `sid lap` |
+| `pause` | the game is paused / resumed (graphics shared memory `status` LIVE ↔ PAUSE) | `sid paused` |
 | `end` | app shutdown | `sid` |
 
-The companion answers each hello with `{"m":"ack","rec","paired","video","msg"}`; the in-game widget
-shows "Companion not running" without one. A lap is invalid if the app's flag or any sample of the
+The companion answers each hello with `{"m":"ack","rec","paused","paired","video","msg","cv","update"}`
+(`cv` its version; `update` is `"app"` or `"companion"` when the two come from different releases,
+compared on major.minor.patch, never for unstamped dev builds `0.0.0-dev`/`0.1.0`). The in-game
+widget shows "Companion not running" without one, "Paused" while paused, and "Update app: companion
+is vX" / "Update the Lapboard companion" on a version mismatch; the companion logs the mismatch and
+shows it in its Status tab. Frames stop while paused; the recorder keeps the session open (hellos
+continue) and logs pause/resume.
+
+**Star hotkey.** AC's Python API has no keyboard hook (`ac.addOnClickedListener` only covers the
+app's own buttons, and CSP's `ac.ext_*` functions are not relied on), so on Windows and Wine/Proton
+the app polls `user32.GetAsyncKeyState` each frame for a key combination, only while AC is the
+foreground window (rising edge = one star). Default `ctrl+shift+s`; set `star_key` under
+`[lapboard]` in `apps/python/lapboard/lapboard.ini` (modifiers `ctrl shift alt`, letters, digits,
+`f1`–`f24`, `none` to turn it off). Where `ctypes`/`user32` isn't available only the button stars. A lap is invalid if the app's flag or any sample of the
 lap carried AC's invalid flag. Tested live on AriPC (Proton GE 11, CSP 0.3.1, Magione): lap times on
 Lapboard equal AC's to the millisecond (90.186 / 89.802), sector splits sum exactly.
 
@@ -182,8 +195,15 @@ drives itself; AC can run in an isolated KWin session with `PROTON_ENABLE_WAYLAN
 `Recorder` (sessions start on the first sample after a hello, end on `end`, a new `sid`/car/track,
 or 20 s of silence) → capture → lap clips → `.lbsim` → `UploadQueue` (one folder per session under
 the data dir, resumable, backs off to 5 min while offline, 4xx shown as failed, folders and the
-local recording deleted `keep_days` after upload). Window: Status (pair, sim, recording, last lap,
-★), Sessions (queue, open on Lapboard, push other laps' video, retry), Settings. `--headless` for no window.
+local recording deleted `keep_days` after upload, failed ones `keep_days` after their last attempt).
+Each queue item has a lock that the upload thread holds while it sends the item, so a push never
+rewrites the files or manifest of an item in flight: it is saved as `pending_push.json` and runs when
+that upload ends (also after a restart); a push rebuilds clips in `clips.new` and swaps them in only
+on success, and says why when a lap can't be cut (no video sync point, lap not on the recording).
+Window: Status (pair, sim, recording/paused, version-mismatch warning, last lap, ★), Sessions (queue,
+open on Lapboard, push other laps' video, retry), Settings; a banner with **Download** (opens the
+release page) when `updater.py` finds a newer release. `--headless` for no window; it logs the same
+update and version notices.
 
 ## Video
 
@@ -239,10 +259,15 @@ Settings → **Sim racing**: the user's upload policy, which the companion follo
 
 ## Distribution
 
-`release.yml` builds, on a `v*` tag: `lapboard-sim-ac-app.zip` (`packaging/build_ac_zip.sh`, version
-stamped), `LapboardSim-windows-x64.exe` (PyInstaller on windows-latest, BtbN ffmpeg/ffprobe bundled,
+`release.yml` builds, on a `v*` tag: `lapboard-sim-ac-app.zip` (`packaging/build_ac_zip.sh`; the
+tag version is stamped into both `lapboard_sim/__init__.py` `VERSION` and `lapboard_core.py`
+`APP_VERSION`), `LapboardSim-windows-x64.exe` (PyInstaller on windows-latest, BtbN ffmpeg/ffprobe bundled,
 unsigned, smoke test) and `LapboardSim-x86_64.AppImage` (PyInstaller + appimagetool, smoke test),
-attached to the GitHub Release; `/sim/download` links to `releases/latest/download/<asset>`. The
+attached to the GitHub Release. The smoke test (`lapboard-sim smoke`, also run from source on
+ubuntu and windows-latest in `ci.yml`) records a synthetic session, binds the UDP adapter, then
+pairs with and uploads the session through the real API client to an in-process fake Lapboard
+(`lapboard_sim/fakeserver.py`, `POST /api/device/pair` + the chunked upload) and checks the bytes
+arrived. `/sim/download` links to `releases/latest/download/<asset>`. The
 course zips (`willamina_loop.zip`, `packaging/build_course_zip.sh`; its source repo isn't on GitHub)
 live on the `courses` release (not marked latest) and the release job copies them into every
 release, so `releases/latest/download/willamina_loop.zip` keeps working. The companion checks the latest release on start (`updater.py`).

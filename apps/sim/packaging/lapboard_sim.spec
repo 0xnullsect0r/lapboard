@@ -16,7 +16,7 @@ a = Analysis(
     pathex=[comp],
     binaries=bins,
     datas=[],
-    hiddenimports=["pystray._win32", "pystray._xorg", "pystray._appindicator", "PIL._tkinter_finder"],
+    hiddenimports=["lapboard_sim.fakeserver", "pystray._win32", "pystray._xorg", "pystray._appindicator", "PIL._tkinter_finder"],
     excludes=["matplotlib", "scipy", "pandas"],
 )
 pyz = PYZ(a.pure)

@@ -107,6 +107,10 @@ def main(argv=None):
         # flush every line: the frozen build ignores PYTHONUNBUFFERED, so under systemd the journal stayed empty
         comp = Companion(s, log=lambda line: print(line, flush=True))
         comp.start()
+        if s.check_updates:
+            import threading
+
+            threading.Thread(target=comp.check_update, daemon=True).start()  # logs "Lapboard Sim X is out: <url>"
         stop = {"v": False}
         signal.signal(signal.SIGINT, lambda *_: stop.update(v=True))
         signal.signal(signal.SIGTERM, lambda *_: stop.update(v=True))
@@ -120,23 +124,59 @@ def main(argv=None):
 
 
 def smoke(s):
-    """CI: the frozen app starts, its adapter binds, a synthetic session goes through the recorder."""
+    """CI: the (frozen) app starts, its adapter binds, a synthetic session goes through the recorder,
+    and it pairs with and uploads that session to a local fake Lapboard (fakeserver.py) through the
+    real API client. Exits 1 on any failure."""
+    import gzip
+    import json
     import tempfile
 
-    from .recorder import Recorder
+    from .adapters.ac import ACAdapter
+    from .api import Client
+    from .fakeserver import PAIR_CODE, FakeLapboard
+    from .recorder import Recorder, write_lbsim
 
-    os.environ.setdefault("XDG_DATA_HOME", tempfile.mkdtemp())
+    tmp = tempfile.mkdtemp(prefix="lapboard-smoke-")
+    os.environ.setdefault("XDG_DATA_HOME", tmp)
+    checks = []
+
+    def check(name, ok, detail=""):
+        checks.append(ok)
+        print(f"  {'ok  ' if ok else 'FAIL'} {name}{': ' + detail if detail else ''}", flush=True)
+
     got = []
     r = Recorder(on_end=got.append)
     t = 100.0
-    r.feed({"m": "hello", "sid": "smoke", "sim": "ac", "track": "t", "car": "c", "rt": t})
+    r.feed({"m": "hello", "sid": "smoke", "sim": "ac", "app": VERSION, "track": "t", "car": "c", "rt": t})
     for i in range(200):
         r.feed({"m": "f", "sid": "smoke", "lap": 0, "x": i, "y": 0, "z": 0, "spd": 20, "ch": {"thr": 1}, "rt": t + i * 0.05})
     r.feed({"m": "end", "sid": "smoke", "rt": t + 10})
-    from .adapters.ac import ACAdapter
+    check("recorder", len(got) == 1 and len(got[0].t) == 200, f"{len(got[0].t) if got else 0} samples")
 
     ad = ACAdapter(lambda m: None, port=0)
     ad.bind()
-    ok = len(got) == 1 and len(got[0].t) == 200
-    print(f"smoke {'ok' if ok else 'FAILED'}: version {VERSION}, adapter bound on port {ad.sock.getsockname()[1]}")
+    check("adapter", True, f"UDP bound on port {ad.sock.getsockname()[1]}")
+    ad.sock.close()
+
+    if got:
+        path = os.path.join(tmp, "Sim-smoke.lbsim")
+        write_lbsim(path, got[0].to_lbsim())
+        try:
+            with FakeLapboard(chunk_size=256) as srv:
+                c = Client(srv.url)
+                pr = c.pair(PAIR_CODE)
+                check("pair", bool(pr.get("token")) and c.token == pr["token"], f"{srv.url} as {pr.get('device')}")
+                res = Client(srv.url, c.token).upload("Sim-smoke", [path])
+                sess = srv.sessions.get("Sim-smoke") or {}
+                sent = (sess.get("files") or {}).get("sim", {}).get("data", b"")
+                with open(path, "rb") as f:
+                    same = sent == f.read()
+                doc = json.loads(gzip.decompress(sent)) if same else {}
+                check("upload", bool(res.get("ok")) and sess.get("complete") and same and len(doc.get("t", [])) == 200,
+                      f"{len(sent)} bytes, {res.get('url')}")
+        except Exception as e:
+            check("pair + upload", False, f"{type(e).__name__}: {e}")
+
+    ok = bool(checks) and all(checks)
+    print(f"smoke {'ok' if ok else 'FAILED'}: version {VERSION}", flush=True)
     sys.exit(0 if ok else 1)
