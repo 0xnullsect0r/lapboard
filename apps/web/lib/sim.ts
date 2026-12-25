@@ -15,6 +15,13 @@ import { decodeTrace, writeTrace } from "@/lib/trace-store";
  * user's sessions; sim_tracks and sim_cars are shared game content (names, lengths, georef).
  */
 
+/** The sim's own track line (AC's ai/fast_lane.ai, docs/spec/sim.md "Centerline"): world x/z metres. */
+const Coord = z.number().min(-1e6).max(1e6);
+export const Centerline = z
+  .object({ x: z.array(Coord).min(10).max(2500), z: z.array(Coord).min(10).max(2500) })
+  .refine((c) => c.x.length === c.z.length, "centerline x and z differ in length");
+export type CenterlineT = z.infer<typeof Centerline>;
+
 const Clip = z.object({ lap: z.number().int(), videoStart: z.number().min(0), startT: z.number(), dur: z.number().positive().max(3 * 3600) });
 export const SimBlock = z.object({
   sim: z.enum(["ac", "beamng"]),
@@ -35,6 +42,8 @@ export const SimBlock = z.object({
   clips: z.array(Clip).max(50).default([]),
   video: z.object({ fps: z.number().min(0).max(240).default(0), w: z.number().int().min(0).max(8192).default(0), h: z.number().int().min(0).max(8192).default(0), backend: z.string().max(40).default("") }).partial().default({}),
   channels: z.array(z.string().max(40)).max(200).default([]),
+  /** Not kept in the session's meta: it goes to sim_tracks.centerline (shared, set once). */
+  centerline: Centerline.optional(),
 });
 export type SimBlockT = z.infer<typeof SimBlock>;
 
@@ -90,10 +99,12 @@ export function simCarIdFor(sim: string, c: SimBlockT["car"]): number {
 
 /** Stores a sim analysis (from the worker) and queues the clip render when there's video. */
 export function storeSimAnalysis(uid: number, id: string, a: AnalysisT, opts: JobOpts = {}): { render: "queued" | "held" | "none" } {
-  const sim = a.sim!;
+  const { centerline, ...sim } = a.sim!;
   const s = getSettings(uid);
   return tx(() => {
     const trackId = simTrackIdFor(sim.sim, sim.track);
+    // Shared game content: the first good line wins, a later upload can't replace it.
+    if (centerline) run("UPDATE sim_tracks SET centerline = ? WHERE id = ? AND (centerline IS NULL OR centerline = '')", JSON.stringify(centerline), trackId);
     const carId = simCarIdFor(sim.sim, sim.car);
     const timed = a.laps.filter((l) => l.num >= 1 && l.time_s != null);
     const valid = timed.filter((l) => l.valid !== false);
@@ -379,6 +390,18 @@ export function setVideoOffset(uid: number, id: string, offset: number): boolean
     enqueue("render", id);
   }
   return ok;
+}
+
+/** The sim track's stored centerline (re-checked: it's shared content), or null. */
+export function simCenterline(simTrackId: number): CenterlineT | null {
+  const r = one<{ centerline: string | null }>("SELECT centerline FROM sim_tracks WHERE id = ?", simTrackId);
+  if (!r?.centerline) return null;
+  try {
+    const c = Centerline.safeParse(JSON.parse(r.centerline));
+    return c.success ? c.data : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The fastest valid lap's line on a sim track (for outlines), or the newest session's whole drive. */

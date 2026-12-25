@@ -181,3 +181,34 @@ def test_clip_csv_reads_back_with_exact_lap_time(tmp_path):
     assert abs(tel.lap_starts[1] - 1.0) < 1e-3
     assert abs(tel.lap_times[1] - lap_t) < 2e-3
     assert "Throttle (%)" in tel.columns and tel.columns["Throttle (%)"][10] == pytest.approx(80)
+
+
+def test_centerline_passes_through_and_is_validated_hard(tmp_path):
+    p = tmp_path / "c.lbsim"
+    doc, _ = synthetic(p)
+    ang = np.linspace(0, 2 * math.pi, 400, endpoint=False)
+    good = {"x": (300 * np.sin(ang)).tolist(), "z": (-300 * np.cos(ang)).tolist()}
+    a = sim.analyze_sim(str(p))
+    assert "centerline" not in a["sim"]  # optional: absent stays absent
+
+    def with_cl(cl):
+        doc["centerline"] = cl
+        with gzip.open(p, "wt") as f:
+            f.write(json.dumps(doc))
+        return sim.analyze_sim(str(p))["sim"].get("centerline")
+
+    got = with_cl(good)
+    assert len(got["x"]) == 400 and got["x"][100] == round(good["x"][100], 2)
+    bad = [
+        "nope", {"x": good["x"]}, {"x": good["x"], "z": good["z"][:-1]},          # shape
+        {"x": good["x"][:5], "z": good["z"][:5]},                                   # too few
+        {"x": [1.0] * 3000, "z": [1.0] * 3000},                                     # too many
+        {"x": good["x"][:-1] + [float("nan")], "z": good["z"]},                     # non-finite (NaN in JSON)
+        {"x": good["x"][:-1] + [float("inf")], "z": good["z"]},
+        {"x": good["x"][:-1] + [5e6], "z": good["z"]},                              # out of range
+        {"x": good["x"][:-1] + ["1"], "z": good["z"]},                              # not numbers
+        {"x": good["x"][:-1] + [True], "z": good["z"]},
+        {"x": [0.0] * 50, "z": [0.0] * 50},                                         # a point
+    ]
+    for b in bad:
+        assert with_cl(b) is None, b

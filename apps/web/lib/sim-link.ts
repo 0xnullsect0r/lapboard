@@ -1,7 +1,7 @@
 import "server-only";
 import { all, now, one, run } from "@/lib/db";
 import { layoutShape, sessionLaps, sessionTrace, trackLeaderboard, type Trace } from "@/lib/data";
-import { setAutoLinker, simTrackOutline, type SimTrack } from "@/lib/sim";
+import { setAutoLinker, simCenterline, simTrackOutline, type SimTrack } from "@/lib/sim";
 import { fitSimilarity, type Similarity } from "@/lib/simfit";
 
 /**
@@ -145,7 +145,30 @@ export function linkGeoref(uid: number, simTrackId: number, trackId: number): Tr
 }
 
 /**
- * Links any sim track by fitting: the sim's best lap (world x/z) is matched to the real track's line
+ * The sim line a fit link matches to the real road: the track's own centerline (AC's AI line, sent
+ * by the companion) when stored, else this user's fastest valid lap (or newest drive) in world x/z.
+ */
+export function simFitLine(uid: number, simTrackId: number): { x: number[]; z: number[]; source: "centerline" | "lap" } | null {
+  // Only for a track the user has driven (the centerline itself is shared game content).
+  const sim = simTrackOutline(uid, simTrackId);
+  if (!sim) return null;
+  const c = simCenterline(simTrackId);
+  if (c) return { x: c.x, z: c.z, source: "centerline" };
+  const tr = sim.trace as Trace & { x?: number[]; z?: number[] };
+  if (!tr.x || !tr.z) return null;
+  const x: number[] = [];
+  const z: number[] = [];
+  for (let i = 0; i < tr.t.length; i++) {
+    if (!sim.range || (tr.t[i] >= sim.range[0] && tr.t[i] <= sim.range[1])) {
+      x.push(tr.x[i]);
+      z.push(tr.z[i]);
+    }
+  }
+  return { x, z, source: "lap" };
+}
+
+/**
+ * Links any sim track by fitting: the sim's centerline (or best lap) (world x/z) is matched to the real track's line
  * with a 2D similarity (rotation, uniform scale, translation, optional mirror never), ICP refined from
  * the two start points and directions. `marks` (optional) are the user's start/finish on both maps.
  */
@@ -156,19 +179,11 @@ export function linkFit(
   marks?: { sim: [number, number]; real: [number, number] },
 ): TrackLink | { error: string; residual?: number } {
   if (!one("SELECT 1 AS x FROM tracks WHERE id = ? AND user_id = ?", trackId, uid)) return { error: "No such track." };
-  const sim = simTrackOutline(uid, simTrackId);
-  const tr = sim?.trace as (Trace & { x?: number[]; z?: number[] }) | undefined;
-  if (!sim || !tr?.x || !tr.z) return { error: "Drive a full lap of this sim track first." };
+  const line = simFitLine(uid, simTrackId);
+  if (!line) return { error: "Drive a full lap of this sim track first." };
   const real = realLine(uid, trackId);
   if (!real || real.lat.length < 10) return { error: "That real track has no driven line yet." };
-  const xs: number[] = [];
-  const zs: number[] = [];
-  for (let i = 0; i < tr.t.length; i++) {
-    if (!sim.range || (tr.t[i] >= sim.range[0] && tr.t[i] <= sim.range[1])) {
-      xs.push(tr.x[i]);
-      zs.push(tr.z[i]);
-    }
-  }
+  const { x: xs, z: zs } = line;
   const lat0 = real.lat[0];
   const lon0 = real.lon[0];
   const k = Math.cos((lat0 * Math.PI) / 180);

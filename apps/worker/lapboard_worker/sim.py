@@ -119,6 +119,9 @@ MAX_SAMPLES = MAX_DURATION * 60  # 6 h at up to 60 Hz
 MAX_VALUES = 40_000_000
 MAX_LAPS = 2000
 MAX_CLIPS = 50
+CENTERLINE_MIN = 10       # points; the companion sends <= 2000 (every ~5 m)
+CENTERLINE_MAX = 2500
+CENTERLINE_COORD = 1e6    # metres
 SIMS = ("ac", "beamng")
 TRACE_HZ = 10
 
@@ -161,6 +164,25 @@ def _arr(d, k, n=None):
     if not np.all(np.isfinite(a)):
         raise SimError(f"{k}: non-finite values")
     return a
+
+
+def centerline(v):
+    """The optional `centerline` (the sim's own track line, e.g. AC's ai/fast_lane.ai): {"x": [...], "z": [...]}
+    world metres. Shared game content, so it is checked hard; anything off is dropped (None), never fatal."""
+    if not isinstance(v, dict):
+        return None
+    xs, zs = v.get("x"), v.get("z")
+    if not isinstance(xs, list) or not isinstance(zs, list) or len(xs) != len(zs) or not CENTERLINE_MIN <= len(xs) <= CENTERLINE_MAX:
+        return None
+    if not all(type(a) in (int, float) for a in xs + zs):  # no bools, strings, nested lists
+        return None
+    x = np.asarray(xs, dtype=float)
+    z = np.asarray(zs, dtype=float)
+    if not (np.all(np.isfinite(x)) and np.all(np.isfinite(z))) or np.max(np.abs(x)) > CENTERLINE_COORD or np.max(np.abs(z)) > CENTERLINE_COORD:
+        return None
+    if np.ptp(x) < 1 and np.ptp(z) < 1:
+        return None  # a point, not a line
+    return {"x": [round(float(a), 2) for a in x], "z": [round(float(a), 2) for a in z]}
 
 
 def validate(d):
@@ -230,6 +252,7 @@ def validate(d):
         except (KeyError, TypeError, ValueError):
             raise SimError("bad clip entry") from None
     v = d.get("video") or {}
+    out["centerline"] = centerline(d.get("centerline"))
     out["video"] = {"fps": float(v.get("fps") or 0), "w": int(v.get("w") or 0), "h": int(v.get("h") or 0), "backend": _str(v.get("backend"), 40)} if isinstance(v, dict) else {}
     return out
 
@@ -366,6 +389,7 @@ def analyze_sim(path):
             "car": s["car"], "geo": geo, "bestLap": best["num"] if best else None,
             "clips": s["clips"], "video": s["video"],
             "channels": sorted(s["ch"].keys()),
+            **({"centerline": s["centerline"]} if s["centerline"] else {}),
         },
     }
 
