@@ -17,7 +17,9 @@ function proj(lat0: number, lon0: number) {
 export function distOfPoint(l: LapLine, lat: number, lon: number, after = -1): number {
   const p = proj(lat, lon);
   let best = Infinity;
-  let bd = 0;
+  // No sample left after `after` (a split at the very end, or out of order): stay at `after` rather
+  // than jumping back to 0, which gave sectorDeltas a negative sector and an over-long next one.
+  let bd = Math.max(0, after);
   for (let i = 0; i < l.lat.length; i++) {
     if (l.d[i] <= after) continue;
     const [x, y] = p(l.lat[i], l.lon[i]);
@@ -88,6 +90,8 @@ export function deltaSeries(sim: LapLine, real: LapLine, n = 500) {
 export function lineOffset(sim: LapLine, real: LapLine, n = 400): { d: number[]; m: number[] } {
   const p = proj(real.lat[0], real.lon[0]);
   const sx = sim.lat.map((la, i) => p(la, sim.lon[i]));
+  // A lap without coordinates has no line to measure (and sx[bi] below would throw).
+  if (!sx.length || !real.lat.length) return { d: [], m: [] };
   const L = real.d[real.d.length - 1] || 1;
   const d: number[] = [];
   const m: number[] = [];
@@ -190,7 +194,9 @@ export function headlines(o: { simTime: number | null; realTime: number | null; 
   const out: string[] = [];
   if (o.simTime != null && o.realTime != null) {
     const d = o.simTime - o.realTime;
-    out.push(`Sim ${fmt(o.simTime)} vs real ${fmt(o.realTime)}: ${Math.abs(d).toFixed(1)} s ${d < 0 ? "faster" : "slower"} in the sim.`);
+    // Under 0.05 s rounds to 0.0: say so, rather than "0.0 s slower".
+    if (Math.abs(d) < 0.05) out.push(`Sim ${fmt(o.simTime)} vs real ${fmt(o.realTime)}: the same time.`);
+    else out.push(`Sim ${fmt(o.simTime)} vs real ${fmt(o.realTime)}: ${Math.abs(d).toFixed(1)} s ${d < 0 ? "faster" : "slower"} in the sim.`);
   }
   if (o.sectors.length > 1) {
     const s = [...o.sectors].sort((a, b) => a.delta - b.delta);
@@ -216,6 +222,7 @@ export function headlines(o: { simTime: number | null; realTime: number | null; 
 export function ggPoints(glat: number[], glong: number[], n = 1500): [number, number][] {
   const step = Math.max(1, Math.floor(glat.length / n));
   const out: [number, number][] = [];
-  for (let i = 0; i < glat.length; i += step) out.push([+glat[i].toFixed(2), +glong[i].toFixed(2)]);
+  // Dropouts (NaN) are skipped: they'd serialise as null points in the chart.
+  for (let i = 0; i < glat.length; i += step) if (Number.isFinite(glat[i]) && Number.isFinite(glong[i])) out.push([+glat[i].toFixed(2), +glong[i].toFixed(2)]);
   return out;
 }

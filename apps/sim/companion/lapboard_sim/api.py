@@ -85,15 +85,18 @@ class Client:
         return {str(k): [int(x) for x in v] for k, v in r.items() if isinstance(v, list)}
 
     # -------------------------------------------------------------- uploads
-    def upload(self, name: str, files: list[str], progress=None, replace: bool = False) -> dict:
+    def upload(self, name: str, files: list[str], progress=None, replace: bool = False, started=None) -> dict:
         """Uploads `files` (paths) as one session called `name`; resumes whatever the server already
-        has. progress(sent_bytes, total_bytes) after every chunk. Returns the complete response."""
+        has. progress(sent_bytes, total_bytes) after every chunk; started() once the server has accepted the
+        start (so a replace has happened). Returns the complete response."""
         meta = [{"name": os.path.basename(p), "size": os.path.getsize(p)} for p in files]
         body = {"name": name, "files": meta}
         if replace:
             body["replace"] = True  # a changed session: send everything again
         start = self._req("POST", "/api/device/uploads", body)
         sid = start["session"]
+        if started:
+            started()
         chunk = int(start.get("chunkSize") or 8 * 1024 * 1024)
         by_name = {os.path.basename(p): p for p in files}
         total = sum(m["size"] for m in meta)

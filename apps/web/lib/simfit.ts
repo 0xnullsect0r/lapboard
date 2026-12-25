@@ -155,12 +155,34 @@ function icp(src: Line, grid: Grid, dst: Line, t0: Omit<Similarity, "residual">,
   return { ...t, residual: sum / src.x.length };
 }
 
+/** Sim tracks are close to 1:1 with their real road; a fitted scale outside this is a collapse. */
+const MIN_SCALE = 0.2;
+const MAX_SCALE = 5;
+
+/** Mean distance (m) from the target's points to the transformed source line. */
+function reverseResidual(src: Line, dst: Line, t: Omit<Similarity, "residual">): number {
+  const x: number[] = [];
+  const y: number[] = [];
+  for (let i = 0; i < src.x.length; i++) {
+    const [a, b] = apply(t, src.x[i], src.y[i]);
+    x.push(a);
+    y.push(b);
+  }
+  const g = new Grid({ x, y }, 25);
+  let sum = 0;
+  for (let i = 0; i < dst.x.length; i++) sum += g.nearest(dst.x[i], dst.y[i])[1];
+  return sum / dst.x.length;
+}
+
 /**
  * Fits `src` onto `dst`. With `marks` (one point on each line, e.g. both start/finish lines) the
  * search starts there; otherwise from 12 headings around the centroids. Scale starts from the
  * length ratio (a sim track is usually 1:1 with its real road).
  */
 export function fitSimilarity(srcFull: Line, dstFull: Line, marks?: { src: [number, number]; dst: [number, number] }): Similarity {
+  // Too few points to fit: identity with an infinite residual (it used to come back as NaN, which
+  // compares false against the 15 m warning, so a non-fit read as fine).
+  if (srcFull.x.length < 3 || dstFull.x.length < 3) return { s: 1, cos: 1, sin: 0, tx: 0, ty: 0, residual: Infinity };
   const src = subsample(srcFull, 400);
   const dst = subsample(dstFull, 6000);
   const grid = new Grid(dst, 25);
@@ -177,7 +199,11 @@ export function fitSimilarity(srcFull: Line, dstFull: Line, marks?: { src: [numb
     const t0 = { s: s0, cos, sin, tx: px - s0 * (cos * ox - sin * oy), ty: py - s0 * (sin * ox + cos * oy) };
     // A few steps with the scale held, then free.
     const warm = icp(src, grid, dst, t0, 8, true);
-    const r = icp(src, grid, dst, warm, 40);
+    let r = icp(src, grid, dst, warm, 40);
+    // ICP can shrink the source onto a few target points (scale -> 0): the one-way residual is then
+    // ~0, a "perfect" fit that maps the whole sim track to one spot. Outside a sane scale band, score
+    // it by how far the target lies from the transformed source instead, so it loses and warns.
+    if (!(r.s > MIN_SCALE && r.s < MAX_SCALE)) r = { ...r, residual: Math.max(r.residual, reverseResidual(src, dst, r)) };
     if (!best || r.residual < best.residual) best = r;
   }
   return best!;

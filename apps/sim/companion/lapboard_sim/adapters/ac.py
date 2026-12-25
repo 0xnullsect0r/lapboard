@@ -55,7 +55,12 @@ class ACAdapter(Adapter):
                     self.sock.sendto(json.dumps({"m": "ack", **st}).encode(), addr)
                 except OSError:
                     pass
-            self.sink(m)
+            try:
+                self.sink(m)
+            except Exception as e:  # one malformed frame (a string lap, a list for ch) must not end the listener
+                if not getattr(self, "_bad_logged", False):
+                    self._bad_logged = True
+                    print(f"lapboard-sim: dropped a malformed datagram ({type(e).__name__}: {e})", flush=True)
         try:
             self.sock.close()
         except OSError:

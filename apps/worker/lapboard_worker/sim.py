@@ -134,6 +134,13 @@ def _str(v, n=120):
     return str(v)[:n] if v is not None else ""
 
 
+def _num(v, default=0.0):
+    """A finite float from a hostile value, else `default` (strings, lists, NaN, inf all become default)."""
+    if isinstance(v, (int, float)) and math.isfinite(v):
+        return float(v)
+    return default
+
+
 def load(path):
     """Read and validate a .lbsim file. Returns the dict with numpy arrays for t/x/y/z/spd/ch."""
     with open(path, "rb") as f:
@@ -158,7 +165,10 @@ def _arr(d, k, n=None):
     v = d.get(k)
     if not isinstance(v, list):
         raise SimError(f"{k} missing")
-    a = np.asarray(v, dtype=float)
+    try:
+        a = np.asarray(v, dtype=float)
+    except (ValueError, TypeError):  # strings, ragged nested lists, objects: refuse cleanly, not a raw crash
+        raise SimError(f"{k}: not numbers") from None
     if a.ndim != 1 or (n is not None and len(a) != n):
         raise SimError(f"{k}: wrong length")
     if not np.all(np.isfinite(a)):
@@ -195,6 +205,8 @@ def validate(d):
     if not isinstance(tr, dict) or not tr.get("key"):
         raise SimError("track.key missing")
     car = d.get("car") or {}
+    if not isinstance(car, dict):  # a list/string here used to crash with AttributeError
+        raise SimError("car must be an object")
     if isinstance(d.get("t"), list) and len(d["t"]) > MAX_SAMPLES:
         raise SimError("too many samples")
     t = _arr(d, "t")
@@ -222,7 +234,10 @@ def validate(d):
         raise SimError("ch must be an object")
     for k, v in ch.items():
         if k in CHANNELS and isinstance(v, list) and len(v) == n:
-            a = np.asarray(v, dtype=float)
+            try:
+                a = np.asarray(v, dtype=float)
+            except (ValueError, TypeError):  # non-numeric channel: drop it, like other bad channels
+                continue
             if a.ndim == 1:
                 out["ch"][k] = np.where(np.isfinite(a), a, 0.0)
     laps = d.get("laps") or []
@@ -237,8 +252,11 @@ def validate(d):
             raise SimError("lap without startT/endT/timeS") from None
         if not all(math.isfinite(v) for v in (st, en, ts)) or en < st or ts <= 0 or ts > MAX_DURATION:
             raise SimError("bad lap times")
-        secs = [float(s) for s in (l.get("sectors") or []) if isinstance(s, (int, float)) and math.isfinite(s) and s > 0][:64]
-        clean.append({"num": int(l.get("num", len(clean) + 1)), "startT": st, "endT": en, "timeS": ts,
+        raw_secs = l.get("sectors")
+        # Only a list counts; a number or bool here used to crash ("'int' object is not iterable").
+        secs = [float(s) for s in (raw_secs if isinstance(raw_secs, list) else []) if isinstance(s, (int, float)) and math.isfinite(s) and s > 0][:64]
+        # num is cosmetic (laps are renumbered in time order); a string/inf/NaN/list used to crash int().
+        clean.append({"num": int(_num(l.get("num"), len(clean) + 1)), "startT": st, "endT": en, "timeS": ts,
                       "valid": bool(l.get("valid", True)), "starred": bool(l.get("starred", False)), "sectors": secs})
     clean.sort(key=lambda l: l["startT"])
     out["laps"] = clean
@@ -248,12 +266,17 @@ def validate(d):
     out["clips"] = []
     for c in clips:
         try:
-            out["clips"].append({"lap": int(c["lap"]), "videoStart": float(c["videoStart"]), "startT": float(c["startT"]) - t0, "dur": float(c["dur"])})
-        except (KeyError, TypeError, ValueError):
+            cl = {"lap": int(c["lap"]), "videoStart": float(c["videoStart"]), "startT": float(c["startT"]) - t0, "dur": float(c["dur"])}
+        except (KeyError, TypeError, ValueError, OverflowError):  # OverflowError: int(inf)
             raise SimError("bad clip entry") from None
+        # NaN/inf here would reach the analysis JSON (json.dumps writes NaN, which is not JSON) and the renderer.
+        if not all(math.isfinite(x) for x in cl.values()) or cl["dur"] < 0:
+            raise SimError("bad clip entry")
+        out["clips"].append(cl)
     v = d.get("video") or {}
     out["centerline"] = centerline(d.get("centerline"))
-    out["video"] = {"fps": float(v.get("fps") or 0), "w": int(v.get("w") or 0), "h": int(v.get("h") or 0), "backend": _str(v.get("backend"), 40)} if isinstance(v, dict) else {}
+    # _num: a string/list/NaN/inf here used to crash float()/int() or put NaN in the analysis JSON.
+    out["video"] = {"fps": _num(v.get("fps")), "w": int(_num(v.get("w"))), "h": int(_num(v.get("h"))), "backend": _str(v.get("backend"), 40)} if isinstance(v, dict) else {}
     return out
 
 

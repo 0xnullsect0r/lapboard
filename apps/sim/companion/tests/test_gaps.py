@@ -188,7 +188,7 @@ class _BlockingClient:
     def __init__(self, started, release, sent):
         self.started, self.release, self.sent = started, release, sent
 
-    def upload(self, name, files, progress=None, replace=False):
+    def upload(self, name, files, progress=None, replace=False, started=None):
         before = {f: open(f, "rb").read() for f in files}
         self.started.set()
         assert self.release.wait(5)

@@ -175,8 +175,15 @@ class UploadQueue:
                 self.progress[n] = (sent, total)
                 self.on_change()
 
-            # a re-upload (more laps pushed) replaces what the server has; a resume continues it
-            r = client.upload(name, files, prog, replace=bool(m.get("replace")) and m.get("attempts", 1) <= 1)
+            def started(m=m, d=d):
+                # the server has replaced its copy: later attempts resume this one instead of starting over
+                if m.get("replace"):
+                    m["replace"] = False
+                    self._write(d, m)
+
+            # a re-upload (more laps pushed) replaces what the server has until the server has seen
+            # the replace (an attempt that never reached it, offline, doesn't count); a resume continues it
+            r = client.upload(name, files, prog, replace=bool(m.get("replace")), started=started)
             m["status"], m["error"], m["done_at"], m["url"] = "done", "", time.time(), r.get("url", "")
             self.log(f"uploaded {name}")
             result = "ok"
