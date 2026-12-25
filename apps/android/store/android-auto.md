@@ -39,7 +39,7 @@ The car map follows day/night: `lapboard-day.json` by day, the dark style at nig
 > Lap times are template text, never drawn on the map.
 > Route preview: say "Navigate to Salem" (or tap Search on the car's main screen and pick a
 > result). The car shows the routes on the map, each row led by its travel time; "Go · records GPS"
-> begins turn-by-turn guidance (and a GPS recording). With test-drive mode on, Go's trip is driven
+> begins turn-by-turn guidance (and a GPS recording). With test-drive mode on, Go reads "Go · test drive" and its trip is driven
 > by a simulated car along the route. The car map is light by day and dark at night.
 
 ## Navigation-category checklist (Android for Cars quality, NF-*)
@@ -52,7 +52,7 @@ The car map follows day/night: `lapboard-day.json` by day, the dark style at nig
 | NF-4 next-turn to the car's displays | `NavigationManager.updateTrip` |
 | NF-5 yield to other navigation apps | `onStopNavigation` → directions hidden until a new trip |
 | NF-6 navigation intents | `CarDestination` → `CarSearchScreen` / `CarRouteScreen` (results, `RoutePreviewNavigationTemplate`, Go) |
-| NF-7 test-drive mode | `onAutoDriveEnabled` → the next car trip is simulated along its route (`DemoDrive.along`) |
+| NF-7 test-drive mode | `onAutoDriveEnabled` → the next car trip is simulated along its route (`DemoDrive.along`; Go reads "Go · test drive"; one trip per enable) |
 
 ## Review history
 
