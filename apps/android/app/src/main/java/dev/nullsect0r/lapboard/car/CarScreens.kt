@@ -113,6 +113,7 @@ class CarMainScreen(car: CarContext) : Screen(car) {
                 notify?.cancel(); CarNotify.cancel(carContext)
                 if (navigating) runCatching { navManager.navigationEnded() }
                 runCatching { navManager.clearNavigationManagerCallback() }
+                CarTripStart.testDrive = false  // test-drive mode belongs to this car session
                 model.stop()
                 surface.release()
             }

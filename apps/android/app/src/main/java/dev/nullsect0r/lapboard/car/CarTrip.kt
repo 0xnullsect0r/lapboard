@@ -62,7 +62,10 @@ const val MAIN_MARKER = "lapboard-main"
  */
 object CarTripStart {
     @Volatile var carStarted = false; private set
-    /** The host's test-drive mode is on (NF-7): a trip started on the car is driven by a simulated car. */
+    /**
+     * The host's test-drive mode is on (NF-7): the next trip started on the car is driven by a simulated
+     * car. One trip per enable, and cleared when the car screen goes, so a later real drive is never a demo.
+     */
     @Volatile var testDrive = false
 
     fun recording(): Boolean {
@@ -74,16 +77,20 @@ object CarTripStart {
     fun start(ctx: Context, dest: Place, route: PlannedRoute?, error: String?): String? {
         if (recording()) return "Lapboard is already recording. End it on the phone first."
         val c = RecorderAccess.controller(ctx.applicationContext) ?: return "Lapboard can't record right now. Open it on the phone."
-        // test-drive mode: a demo recording (nothing kept) driven along the planned line
-        val sim = testDrive && route != null
+        // test-drive mode: a demo recording (nothing kept) driven along the planned line. Without a usable
+        // route it refuses rather than quietly recording real GPS after promising a simulated drive.
+        val line = route?.trip?.takeIf { it.lat.size >= 2 && it.lat.size == it.lon.size }
+        if (testDrive && line == null) return "Test drive needs a route. Try another destination."
+        val sim = testDrive
         val cfg = RecordingConfig(
             mode = RecordMode.RAW,
             track = null,
             video = VideoConfig(enabled = false, resolution = VideoResolution.P1080, fps = 30, audio = false, stabilization = false),
             demo = sim,
-            demoRoute = if (sim) dev.nullsect0r.lapboard.core.Route(route!!.trip.lat, route.trip.lon, emptyList(), emptyList(), emptyList(), "test-drive", 0L) else null,
+            demoRoute = if (sim) dev.nullsect0r.lapboard.core.Route(line!!.lat, line.lon, emptyList(), emptyList(), emptyList(), "test-drive", 0L) else null,
         )
         c.start(cfg)
+        if (sim) testDrive = false
         TripNavigator.begin(ctx.applicationContext, c, null, dest, route, error)
         carStarted = true
         return null
@@ -95,7 +102,10 @@ object CarTripStart {
      */
     fun end(ctx: Context) {
         TripNavigator.end(save = true)
-        if (carStarted && Recorder.current.value?.state?.value?.config?.demo == true) RecorderAccess.controller(ctx.applicationContext)?.stop()
+        // a car test drive (demo along a planned route: only the car makes those) ends with its trip, even
+        // if carStarted was already forgotten by a state update racing the start
+        val cfg = Recorder.current.value?.state?.value?.config
+        if (cfg?.demo == true && (carStarted || cfg.demoRoute != null)) RecorderAccess.controller(ctx.applicationContext)?.stop()
         carStarted = false
     }
 
@@ -211,7 +221,7 @@ class CarRouteScreen(car: CarContext, private val place: Place) : Screen(car) {
 
     override fun onGetTemplate(): Template {
         // "Go" says it records: a trip from the car is a GPS recording with guidance (CarTripStart)
-        val go = Action.Builder().setTitle("Go · records GPS").setOnClickListener { start() }.build()
+        val go = Action.Builder().setTitle(if (CarTripStart.testDrive) "Go · test drive" else "Go · records GPS").setOnClickListener { start() }.build()
         val header = Header.Builder().setTitle(place.name).setStartHeaderAction(Action.BACK)
         val strip = MapController.Builder().setMapActionStrip(ActionStrip.Builder().addAction(Action.PAN).build()).build()
         if (routing) return androidx.car.app.navigation.model.RoutePreviewNavigationTemplate.Builder()
