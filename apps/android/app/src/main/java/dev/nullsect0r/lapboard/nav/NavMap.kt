@@ -246,9 +246,10 @@ private const val SRC_CAMS = "lb-cams"
 private const val CAMERA_AMBER = "#FFB020"
 
 /** The bundled style with the configured tiles and fonts filled in. */
-internal fun styleJson(ctx: Context): String {
+internal fun styleJson(ctx: Context, day: Boolean = false): String {
     val p = Prefs(ctx)
-    val raw = ctx.assets.open("map/lapboard-dark.json").bufferedReader().use { it.readText() }
+    // the day style is the car's day mode (Android Auto's quality rules want light maps by day); the phone stays dark
+    val raw = ctx.assets.open(if (day) "map/lapboard-day.json" else "map/lapboard-dark.json").bufferedReader().use { it.readText() }
     return raw.replace("{{TILES}}", NavServers.tiles(p).jsonSafe()).replace("{{GLYPHS}}", NavServers.glyphs(p).jsonSafe())
 }
 

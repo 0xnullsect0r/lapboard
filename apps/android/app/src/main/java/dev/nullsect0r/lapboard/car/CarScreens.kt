@@ -64,6 +64,7 @@ class CarMainScreen(car: CarContext) : Screen(car) {
     }
 
     init {
+        marker = MAIN_MARKER
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
                 surface.register()
@@ -174,10 +175,21 @@ class CarMainScreen(car: CarContext) : Screen(car) {
             CarNav.estimate(s, model.metric)?.let { b.setDestinationTravelEstimate(it) }
         } else b.setNavigationInfo(MessageInfo.Builder(c.title).apply { c.text?.let { setText(it) } }.build())
         return b
-            .setActionStrip(ActionStrip.Builder().addAction(Action.APP_ICON).build())
+            .setActionStrip(actionStrip(c))
             .setMapActionStrip(mapActions())
             .setBackgroundColor(CarColor.createCustom(0xFF0B1220.toInt(), 0xFF0B1220.toInt()))
             .build()
+    }
+
+    /**
+     * The app's own actions: Search (a destination for a trip from the car) while no trip runs, End
+     * during a trip (ends guidance, and the recording when the car started it: CarTripStart).
+     */
+    private fun actionStrip(c: CarContent): ActionStrip {
+        val b = ActionStrip.Builder().addAction(Action.APP_ICON)
+        if (c.view == CarView.NAVIGATE) b.addAction(Action.Builder().setTitle("End").setOnClickListener { CarTripStart.end(carContext); invalidate() }.build())
+        else if (!CarTripStart.recording()) b.addAction(Action.Builder().setTitle("Search").setOnClickListener { screenManager.push(CarSearchInputScreen(carContext)) }.build())
+        return b.build()
     }
 
     /** Recenter (follow / whole track), zoom in, zoom out: allowed while driving. */
