@@ -92,6 +92,35 @@ def test_georef_willamina_origin():
     assert abs(float(lat) - float(elat)) < 1e-9 and abs(float(lon) - float(elon)) < 1e-9 and float(alt) == 63.0
 
 
+def _dist_to_polyline_m(lat, lon, line):
+    """Distance (m) from each (lat, lon) to the nearest segment of a lat/lon polyline (local equirectangular)."""
+    k = math.cos(math.radians(float(np.mean(line[:, 0]))))
+    P = np.stack([(np.asarray(lon, float) - line[0, 1]) * 111320 * k, (np.asarray(lat, float) - line[0, 0]) * 111320], 1)
+    L = np.stack([(line[:, 1] - line[0, 1]) * 111320 * k, (line[:, 0] - line[0, 0]) * 111320], 1)
+    A, B = L[:-1], L[1:]
+    AB = B - A
+    den = np.maximum((AB ** 2).sum(1), 1e-9)
+    out = np.empty(len(P))
+    for i, p in enumerate(P):
+        t = np.clip(((p - A) * AB).sum(1) / den, 0, 1)
+        out[i] = np.hypot(*(A + AB * t[:, None] - p).T).min()
+    return out
+
+
+def test_willamina_georef_within_2m_of_real_gps():
+    """Plan §4.3: the AC track's driven line (road centre + the 1.6 m lane offset), through the curated georef,
+    lies within 2 m of the averaged real GPS line everywhere (measured: median 0.005 m, max 0.16 m; the track was
+    built from that GPS line, so this pins the georef transform itself). Committed fixture, so this runs in CI."""
+    doc = json.load(gzip.open(os.path.join(os.path.dirname(__file__), "fixtures/willamina_georef.json.gz"), "rt"))
+    ac = np.array(doc["ac"])
+    gps = np.array(doc["gps"])
+    lat, lon, _ = sim.world_to_geo(sim.georef_for("ac", "willamina_loop"), ac[:, 0], ac[:, 1], ac[:, 2])
+    d = _dist_to_polyline_m(lat, lon, gps)
+    assert len(d) > 1000
+    assert np.median(d) < 1.0, np.median(d)
+    assert d.max() < 2.0, d.max()
+
+
 @pytest.mark.skipif(not os.path.exists(os.path.join(WILLAMINA, "dist/willamina_loop/ai/fast_lane.ai")), reason="willamina-loop checkout not here")
 def test_willamina_ai_line_lands_on_the_real_road():
     """The AC track's own AI line, through the georef, lies on the averaged real GPS line
