@@ -77,5 +77,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: NDK for stripping native libraries (Valhalla's are ~130 MB per ABI unstripped)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
-      - run: ./gradlew --no-daemon --console=plain :core:test :app:testGithubDebugUnitTest
+      # Robolectric fetches its android-all jars from Maven Central at test time into ~/.m2 (not in
+      # setup-gradle's cache). Cache them, saved even when tests fail, and retry once on a fetch error:
+      # main's pushes kept failing on "MavenArtifactFetcher ... IOException" with a cold ~/.m2.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.16-${{ github.run_id }}
+          restore-keys: robolectric-4.16-
+      - run: |
+          set +e
+          ./gradlew --no-daemon --console=plain :core:test :app:testGithubDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/test.log"; rc=${PIPESTATUS[0]}
+          if [ "$rc" != 0 ] && grep -q MavenArtifactFetcher "$RUNNER_TEMP/test.log"; then
+            echo "::warning::Robolectric jar download failed; retrying once"
+            sleep 20
+            ./gradlew --no-daemon --console=plain :app:testGithubDebugUnitTest; rc=$?
+          fi
+          exit $rc
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.16-${{ github.run_id }}
       - run: ./gradlew --no-daemon --console=plain assembleDebug

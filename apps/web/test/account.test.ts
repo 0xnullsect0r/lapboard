@@ -567,6 +567,41 @@ describe("export and delete", () => {
     expect(mails.map((m) => m.subject)).toEqual(["Your Lapboard account was deleted"]);
   });
 
+  it("sim data: the export names an unlinked sim session's track and car and has the user's links; deletion removes both", async () => {
+    const { createUser } = await import("@/lib/users");
+    const a = await createUser({ email: "a@x.test", password: PW, verified: true });
+    const b = await createUser({ email: "b@x.test", password: PW, verified: true });
+    await seedSession(a.id, "u2-Sim-A");
+    await seedSession(b.id, "u3-Sim-B");
+    const { run, one, now } = await import("@/lib/db");
+    const st = Number(run("INSERT INTO sim_tracks (sim, key, name, created_at) VALUES ('ac', 'willamina_loop', 'Willamina Loop', ?)", now()).lastInsertRowid);
+    const sc = Number(run("INSERT INTO sim_cars (sim, key, name, created_at) VALUES ('ac', 'ks_mazda_mx5_nd', 'Mazda MX-5 ND', ?)", now()).lastInsertRowid);
+    for (const id of ["u2-Sim-A", "u3-Sim-B"])
+      run("UPDATE sessions SET kind = 'sim', sim = 'ac', sim_track_id = ?, sim_car_id = ?, track_id = NULL, layout_id = NULL WHERE id = ?", st, sc, id);
+    for (const uid of [a.id, b.id]) {
+      const tr = Number(run("INSERT INTO tracks (user_id, name, created_at) VALUES (?, 'Willamina', ?)", uid, now()).lastInsertRowid);
+      run("INSERT INTO track_links (user_id, sim_track_id, track_id, method, created_at) VALUES (?, ?, ?, 'georef', ?)", uid, st, tr, now());
+    }
+
+    const { exportMetadata } = await import("@/lib/account");
+    const m = exportMetadata(a.id);
+    expect(m.sessions.sessions).toHaveLength(1);
+    expect(m.sessions.sessions[0]).toMatchObject({ id: "u2-Sim-A", kind: "sim", sim: "ac", sim_track_key: "willamina_loop", sim_track_name: "Willamina Loop", sim_car_key: "ks_mazda_mx5_nd", sim_car_name: "Mazda MX-5 ND" });
+    expect(m.tracks.track_links).toHaveLength(1);
+    expect(m.tracks.track_links[0]).toMatchObject({ sim_track_key: "willamina_loop", method: "georef" });
+
+    const { deleteAccount } = await import("@/lib/account");
+    expect(deleteAccount(a.id)).toBe(true);
+    const count = (sql: string, ...p: (string | number)[]) => one<{ n: number }>(sql, ...p)!.n;
+    expect(count("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?", a.id)).toBe(0);
+    expect(count("SELECT COUNT(*) AS n FROM track_links WHERE user_id = ?", a.id)).toBe(0);
+    // B's sim session and link, and the shared game content, stay.
+    expect(count("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND kind = 'sim'", b.id)).toBe(1);
+    expect(count("SELECT COUNT(*) AS n FROM track_links WHERE user_id = ?", b.id)).toBe(1);
+    expect(count("SELECT COUNT(*) AS n FROM sim_tracks")).toBe(1);
+    expect(count("SELECT COUNT(*) AS n FROM sim_cars")).toBe(1);
+  });
+
   it("the last admin can't delete their account", async () => {
     const { createUser, getUserById } = await import("@/lib/users");
     const admin = await createUser({ email: "admin@x.test", password: PW, verified: true, role: "admin" });

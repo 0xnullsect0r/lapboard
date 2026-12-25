@@ -130,6 +130,7 @@ Everything else on the Navigate screens stays as is.
 | **Idle** | not recording | street map around the car, Lapboard style | message "Start a recording on the phone" (no recording controls on the car: decision 2) |
 | **Track** | Circuit / Point-to-point recording with a track | whole-track overview fitted to the safe area, sectors coloured (purple / green / yellow from `SectorBoard`, grey not yet driven; colour changes are instant, no fades), start/finish and sector lines, car dot, corner numbers | `MapWithContentTemplate` (nav category, Car API 7) with a `PaneTemplate`: fixed row titles ("Delta", "Lap 4", "Last", "Best", "S1 S2 S3"), changing values only in the row text so updates count as refreshes, not steps. The next corner from `TurnCalls` goes through `NavigationManager` so the car's own next-turn display gets it. **Times are template text, not drawn on the map** (NF-2: only map content and drive info belong on the surface) |
 | **Navigate** | Navigate trip active | Blindspot-style follow map, route, cameras | full turn-by-turn via `NavigationManager.updateTrip` (maneuver, lanes, distance, ETA), reroute status |
+| **Route preview** | "navigate to X" or Search on the car | the routes on the map (loading and no-route states there too) | `RoutePreviewNavigationTemplate`: one row per route option, led by its travel time (`DurationSpan`), then distance and cameras; navigate action "Go · records GPS" starts a car-started Navigate trip (a GPS-only recording). No route: a message, Go guides in a straight line |
 | **Road leg to a track** | Navigate to a track's location | as Navigate | as Navigate, then switches to Track on the first crossing |
 | Drag / Trail / Raw | those modes | street map + simple HUD (Drag: last run times; Trail/Raw: speed, elapsed) | message only |
 
@@ -218,7 +219,7 @@ If rejected: Android Auto ships in the GitHub build only while appealing. Sidelo
    - screenshots
    - the Play declaration for Android Auto, closed track first
 
-## Progress (2026-12-16)
+## Progress (2026-12-24)
 
 | Phase | State |
 |---|---|
@@ -228,7 +229,7 @@ If rejected: Android Auto ships in the GitHub build only while appealing. Sidelo
 | 4 Skeleton | Done |
 | 5 Navigate on the car | Done, checked on the DHU (turn card, next step, ETA, reroute; trip to NavigationManager) |
 | 6 Track view on the car | Done, checked on the DHU with Demo drive (sector colours as each sector ends, PB purple, delta colour, corner calls on the host's turn card) |
-| 7 Polish | In progress. Done: yielding to other navigation apps (NF-5); navigate intents (NF-6) fill in the phone's Navigate plan and the car says to tap Go on the phone (view-only); test-drive mode (NF-7) runs Demo drive, checked on the DHU; turn notifications on the car while another app has the screen (NF-3; Coolwalk keeps Lapboard in its side panel, so they rarely show). Car screenshots in `apps/android/store/`; review notes in `apps/android/store/android-auto.md`. **v0.18.0 released 2026-12-16** (GitHub + Play Alpha; Play reviews the car app from the manifest, no console switch). Open: Play's Android Auto verdict, a real-car check (a freeze seen only on the software-rendered emulator), day-mode check on a real head unit |
+| 7 Polish | In progress. Done: yielding to other navigation apps (NF-5); navigate intents (NF-6) and Search on the car lead to results and a route preview on the car (`RoutePreviewNavigationTemplate`, checked on the DHU 2026-12-24), Go starts a car-started Navigate trip, End trip on the car ends guidance only; test-drive mode (NF-7) drives the next car-started trip with a simulated car along its route (a demo recording, nothing kept); turn notifications on the car while another app has the screen (NF-3; Coolwalk keeps Lapboard in its side panel, so they rarely show). Car screenshots in `apps/android/store/`; review notes in `apps/android/store/android-auto.md`. **v0.18.0 released 2026-12-16** (GitHub + Play Alpha; Play reviews the car app from the manifest, no console switch). Play's verdict 2026-12-22: approved with two warnings, fixed (store notes, review history). Open: a real-car check (a freeze seen only on the software-rendered emulator), day-mode check on a real head unit |
 
 ## Acceptance checks
 - With AA disconnected, or connected with the toggle off: screenshots of every phone screen match

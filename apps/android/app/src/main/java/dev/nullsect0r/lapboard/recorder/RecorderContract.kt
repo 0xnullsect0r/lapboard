@@ -38,6 +38,8 @@ data class RecordingConfig(
     val route: dev.nullsect0r.lapboard.core.Route? = null,
     /** Settings → Demo drive ([DemoDrive]): simulated fixes, nothing kept, uploaded or streamed. */
     val demo: Boolean = false,
+    /** With [demo]: drive this line instead of the demo circuit (Android Auto's test drive of a planned route). */
+    val demoRoute: dev.nullsect0r.lapboard.core.Route? = null,
 )
 
 /** One point of a track line; [sector] is 1-based. */

@@ -21,7 +21,7 @@ no Android Auto screenshot slot; they are for the review notes, the website and 
 Day and night (checked on the DHU 2026-12-16, `isDarkMode` false then true): Android Auto draws its
 cards dark in both, and picks the contrast-safe colour of each `CarColor.createCustom` pair, so the
 sector, PB and delta colours (`CarText`) show in both modes and no "contrast safe" warnings appear.
-The car map is Lapboard's dark style in both.
+The car map follows day/night: `lapboard-day.json` by day, the dark style at night (PR #1).
 
 ## Category and permissions
 
@@ -34,11 +34,13 @@ The car map is Lapboard's dark style in both.
 > Lapboard is a lap timer and navigation app. On Android Auto it shows turn-by-turn directions for
 > Navigate trips (Record tab → Navigate on the phone; voice "navigate to … with Lapboard" also
 > works) and, on a race track, corner-by-corner guidance on a map of the circuit. To test without
-> a car or track: turn on Settings → Android Auto on the phone, connect, and start the
-> desktop head unit's test-drive mode (or phone Settings → About → Demo drive): a simulated car
-> drives a demo circuit with corner calls. Lap times are template text, never drawn on the map.
-> "Navigate to X" (or Search on the car) shows results, the route options on the map and
-> Start, which begins turn-by-turn guidance. The car map is light by day and dark at night.
+> a car or track: turn on Settings → Android Auto on the phone and connect. For the circuit view,
+> phone Settings → About → Demo drive: a simulated car drives a demo circuit with corner calls.
+> Lap times are template text, never drawn on the map.
+> Route preview: say "Navigate to Salem" (or tap Search on the car's main screen and pick a
+> result). The car shows the routes on the map, each row led by its travel time; "Go · records GPS"
+> begins turn-by-turn guidance (and a GPS recording). With test-drive mode on, Go reads "Go · test drive" and its trip is driven
+> by a simulated car along the route. The car map is light by day and dark at night.
 
 ## Navigation-category checklist (Android for Cars quality, NF-*)
 
@@ -49,12 +51,13 @@ The car map is Lapboard's dark style in both.
 | NF-3 notifications | `CarNotify` (CarAppExtender) while another app has the car screen |
 | NF-4 next-turn to the car's displays | `NavigationManager.updateTrip` |
 | NF-5 yield to other navigation apps | `onStopNavigation` → directions hidden until a new trip |
-| NF-6 navigation intents | `CarDestination` → `CarSearchScreen` / `CarRouteScreen` (results, options, Start) |
-| NF-7 test-drive mode | `onAutoDriveEnabled` → `CarDemo` (Demo drive) |
+| NF-6 navigation intents | `CarDestination` → `CarSearchScreen` / `CarRouteScreen` (results, `RoutePreviewNavigationTemplate`, Go) |
+| NF-7 test-drive mode | `onAutoDriveEnabled` → the next car trip is simulated along its route (`DemoDrive.along`; Go reads "Go · test drive"; one trip per enable) |
 
 ## Review history
 
 - 2026-12-22, warnings on the v0.18.x car app (Policy status, "App updates with these issues will be
   rejected"): *No night mode* (the map was always dark) and *Navigation functionality* ("navigate to X"
   only filled in the phone's plan). Fixed in PR #1 (aa-review-fixes): `lapboard-day.json` by day
-  (`CarDay`, `CarContext.isDarkMode`), and the navigate intent answered on the car (`CarTrip.kt`).
+  (`CarDay`, `CarContext.isDarkMode`), and the navigate intent answered on the car (`CarTrip.kt`). The route preview became a
+  `RoutePreviewNavigationTemplate` (fc7a176, checked on the DHU 2026-12-24).

@@ -50,6 +50,9 @@ object DemoDrive {
         )
     }
 
+    /** Fixes of a simulated car driving [r] once from its start (Android Auto's test drive of a planned trip). */
+    internal fun along(r: Route): LocationSource = ReplayLocationSource({ RouteDrive.fixes(r, 0.0, r.lengthM) }, 1.0)
+
     /** Fixes of the simulated car, delivered in real time, starting a little before the line. */
     internal fun source(ctx: Context): LocationSource {
         val d = load(ctx)

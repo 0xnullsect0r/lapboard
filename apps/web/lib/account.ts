@@ -95,7 +95,9 @@ export function exportMetadata(uid: number) {
     cars: all("SELECT id, name, notes, created_at FROM cars WHERE user_id = ?", uid),
     sessions: {
       sessions: all(
-        "SELECT id, client_id, title, track_id, layout_id, car_id, started_at, duration_s, distance_m, vmax, unit, best_lap_s, laps_done, status, video_status, mode, meta, notes, source, created_at, updated_at, kind, sim, sim_track_id, sim_car_id, video_offset_s FROM sessions WHERE user_id = ?",
+        // sim track and car named here (they're shared game content, not the user's rows), so an unlinked
+        // sim session isn't just bare ids
+        "SELECT s.id, s.client_id, s.title, s.track_id, s.layout_id, s.car_id, s.started_at, s.duration_s, s.distance_m, s.vmax, s.unit, s.best_lap_s, s.laps_done, s.status, s.video_status, s.mode, s.meta, s.notes, s.source, s.created_at, s.updated_at, s.kind, s.sim, s.sim_track_id, st.key AS sim_track_key, st.layout AS sim_track_layout, st.name AS sim_track_name, s.sim_car_id, sc.key AS sim_car_key, sc.name AS sim_car_name, s.video_offset_s FROM sessions s LEFT JOIN sim_tracks st ON st.id = s.sim_track_id LEFT JOIN sim_cars sc ON sc.id = s.sim_car_id WHERE s.user_id = ?",
         uid,
       ),
       laps: all("SELECT l.* FROM laps l JOIN sessions s ON s.id = l.session_id WHERE s.user_id = ?", uid),
