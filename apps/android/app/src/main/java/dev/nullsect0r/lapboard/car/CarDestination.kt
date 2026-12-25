@@ -17,7 +17,7 @@ import java.util.Locale
  * and guidance for "navigate to X" on the car.
  */
 object CarDestination {
-    /** A note for the idle card (kept for messages about a destination; none set today). */
+    /** A note for the idle card (test-drive mode on). */
     data class Note(val title: String, val text: String)
 
     private val _note = MutableStateFlow<Note?>(null)
@@ -27,6 +27,7 @@ object CarDestination {
     @Volatile var near: Pair<Double, Double>? = null
 
     fun clear() { _note.value = null }
+    fun say(n: Note) { _note.value = n }
 
     /** What a navigate intent asks for: a place, a search, or nothing (not a navigate intent). */
     sealed interface Ask

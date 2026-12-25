@@ -38,7 +38,8 @@ The car map is Lapboard's dark style in both.
 > desktop head unit's test-drive mode (or phone Settings → About → Demo drive): a simulated car
 > drives a demo circuit with corner calls. Lap times are template text, never drawn on the map.
 > "Navigate to X" (or Search on the car) shows results, the route options on the map and
-> Start, which begins turn-by-turn guidance. The car map is light by day and dark at night.
+> Go, which begins turn-by-turn guidance (and a GPS recording). With test-drive mode on, Go's trip
+> is driven by a simulated car along the route. The car map is light by day and dark at night.
 
 ## Navigation-category checklist (Android for Cars quality, NF-*)
 
@@ -50,7 +51,7 @@ The car map is Lapboard's dark style in both.
 | NF-4 next-turn to the car's displays | `NavigationManager.updateTrip` |
 | NF-5 yield to other navigation apps | `onStopNavigation` → directions hidden until a new trip |
 | NF-6 navigation intents | `CarDestination` → `CarSearchScreen` / `CarRouteScreen` (results, options, Start) |
-| NF-7 test-drive mode | `onAutoDriveEnabled` → `CarDemo` (Demo drive) |
+| NF-7 test-drive mode | `onAutoDriveEnabled` → the next car trip is simulated along its route (`DemoDrive.along`) |
 
 ## Review history
 

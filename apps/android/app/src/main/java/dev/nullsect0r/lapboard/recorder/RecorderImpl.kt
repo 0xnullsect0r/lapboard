@@ -387,7 +387,7 @@ internal class RecorderEngine(private val app: Context) : RecorderController, Vi
     private fun updateSource() {
         val want = watching || s != null
         if (want && source == null) {
-            val src = if (s?.config?.demo == true) DemoDrive.source(app)
+            val src = if (s?.config?.demo == true) (s.config.demoRoute?.let { DemoDrive.along(it) } ?: DemoDrive.source(app))
                 else LocationSourceOverride.factory?.invoke(app) ?: GpsLocationSource(app)
             try {
                 src.start(thread.looper) { onFix(it) }

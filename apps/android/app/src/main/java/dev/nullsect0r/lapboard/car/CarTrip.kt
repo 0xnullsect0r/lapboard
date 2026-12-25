@@ -57,11 +57,13 @@ const val MAIN_MARKER = "lapboard-main"
  * Starting a Navigate trip from the car (Android Auto's navigation rules: "navigate to X" must lead to
  * results, a route and guidance on the car). It starts what Go on the phone starts, a Navigate
  * recording with guidance on top, but GPS and sensors only: the phone's camera can't be opened from
- * the background, and the video stays a phone decision. A trip started here can be ended here, and
- * that ends its recording; a recording started on the phone is only ever stopped on the phone.
+ * the background, and the video stays a phone decision. End trip on the car ends the guidance; every
+ * recording is stopped on the phone (a test drive's simulated one ends with the trip).
  */
 object CarTripStart {
     @Volatile var carStarted = false; private set
+    /** The host's test-drive mode is on (NF-7): a trip started on the car is driven by a simulated car. */
+    @Volatile var testDrive = false
 
     fun recording(): Boolean {
         val ph = Recorder.current.value?.state?.value?.phase
@@ -72,10 +74,14 @@ object CarTripStart {
     fun start(ctx: Context, dest: Place, route: PlannedRoute?, error: String?): String? {
         if (recording()) return "Lapboard is already recording. End it on the phone first."
         val c = RecorderAccess.controller(ctx.applicationContext) ?: return "Lapboard can't record right now. Open it on the phone."
+        // test-drive mode: a demo recording (nothing kept) driven along the planned line
+        val sim = testDrive && route != null
         val cfg = RecordingConfig(
             mode = RecordMode.RAW,
             track = null,
             video = VideoConfig(enabled = false, resolution = VideoResolution.P1080, fps = 30, audio = false, stabilization = false),
+            demo = sim,
+            demoRoute = if (sim) dev.nullsect0r.lapboard.core.Route(route!!.trip.lat, route.trip.lon, emptyList(), emptyList(), emptyList(), "test-drive", 0L) else null,
         )
         c.start(cfg)
         TripNavigator.begin(ctx.applicationContext, c, null, dest, route, error)
@@ -83,10 +89,13 @@ object CarTripStart {
         return null
     }
 
-    /** "End" on the car: ends the trip, and the recording too when the car started it. */
+    /**
+     * "End trip" on the car: ends the guidance only. The recording keeps going and stops on the phone
+     * (decision 2: stopping stays on the phone), except a test drive's simulated one, which nothing keeps.
+     */
     fun end(ctx: Context) {
         TripNavigator.end(save = true)
-        if (carStarted) RecorderAccess.controller(ctx.applicationContext)?.stop()
+        if (carStarted && Recorder.current.value?.state?.value?.config?.demo == true) RecorderAccess.controller(ctx.applicationContext)?.stop()
         carStarted = false
     }
 
@@ -193,7 +202,7 @@ class CarRouteScreen(car: CarContext, private val place: Place) : Screen(car) {
     }
 
     override fun onGetTemplate(): Template {
-        val startAction = Action.Builder().setTitle("Start").setFlags(Action.FLAG_PRIMARY).setOnClickListener { start() }.build()
+        val startAction = Action.Builder().setTitle("Go · records GPS").setFlags(Action.FLAG_PRIMARY).setOnClickListener { start() }.build()
         val header = Header.Builder().setTitle(place.name).setStartHeaderAction(Action.BACK)
         val content: Template = when {
             routing -> ListTemplate.Builder().setHeader(header.build()).setLoading(true).build()

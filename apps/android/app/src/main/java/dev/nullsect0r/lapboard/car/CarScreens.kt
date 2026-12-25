@@ -72,8 +72,12 @@ class CarMainScreen(car: CarContext) : Screen(car) {
                 navManager.setNavigationManagerCallback(object : NavigationManagerCallback {
                     // another navigation app started: hand the car's navigation over (the phone's trip carries on)
                     override fun onStopNavigation() { navigating = false; yielded = true; model.yieldNavigation() }
-                    // the host's test-drive mode (NF-7): Lapboard's demo drive (simulated, nothing recorded), unless recording
-                    override fun onAutoDriveEnabled() { CarDemo.start(carContext) }
+                    // the host's test-drive mode (NF-7): the next trip Go starts on the car is driven by a simulated
+                    // car along its route (nothing recorded); the idle card says so
+                    override fun onAutoDriveEnabled() {
+                        CarTripStart.testDrive = true
+                        CarDestination.say(CarDestination.Note("Test drive is on", "Search a destination (or say \"navigate to …\") and tap Go: a simulated car drives the route."))
+                    }
                 })
                 model.start(lifecycleScope)
                 lifecycleScope.launch { model.scene.collect { scene.value = it } }
@@ -187,7 +191,7 @@ class CarMainScreen(car: CarContext) : Screen(car) {
      */
     private fun actionStrip(c: CarContent): ActionStrip {
         val b = ActionStrip.Builder().addAction(Action.APP_ICON)
-        if (c.view == CarView.NAVIGATE) b.addAction(Action.Builder().setTitle("End").setOnClickListener { CarTripStart.end(carContext); invalidate() }.build())
+        if (c.view == CarView.NAVIGATE) b.addAction(Action.Builder().setTitle("End trip").setOnClickListener { CarTripStart.end(carContext); invalidate() }.build())
         else if (!CarTripStart.recording()) b.addAction(Action.Builder().setTitle("Search").setOnClickListener { screenManager.push(CarSearchInputScreen(carContext)) }.build())
         return b.build()
     }
