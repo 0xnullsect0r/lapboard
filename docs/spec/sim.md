@@ -26,7 +26,7 @@ lists (`searchSessions`, `listSessions`) show real sessions unless asked for `ki
 | --- | --- |
 | `sessions.kind` | `'real'` (default) or `'sim'`. |
 | `sessions.sim`, `sim_track_id`, `sim_car_id` | Which sim, track and car. |
-| `sessions.video_offset_s` | Telemetry vs video nudge (s, + = telemetry later); saving re-renders. |
+| `sessions.video_offset_s` | Telemetry vs video nudge (s, + = telemetry later: an event at telemetry time te is drawn at video time te − clip start + offset); saving re-renders. |
 | `sim_tracks` | Game content shared by every user: `(sim, key, layout)` unique, name, length, sector count, `georef` (only from the registry). |
 | `sim_cars` | `(sim, key)` unique, display name. |
 | `track_links` | Per user: sim track → one of their real tracks, `method` `georef`/`fit`, `transform`, `residual_m`. |
@@ -63,7 +63,8 @@ the worker (`apps/worker/lapboard_worker/sim.py`, limits below) and again by the
 * `clips`: the uploaded video is the chosen lap clips joined; `videoStart` is where each starts in it,
   `startT` its first frame on the telemetry clock.
 
-Validation (worker): gzip ≤ 256 MB, JSON ≤ 1 GB, every array the same length and finite, time never
+Validation (worker): gzip ≤ 256 MB, unpacked JSON ≤ 384 MB and ≤ 40M values (counted before parsing, so a
+gzip or number bomb can't run the worker out of memory), every array the same length and finite, time never
 goes backwards, ≤ 6 h, ≤ 2,000 laps, ≤ 50 clips, known sim. Web: the analysis schema (`SimBlock` in
 `lib/sim.ts`) and the usual upload size caps (`sim` files ≤ 256 MB).
 

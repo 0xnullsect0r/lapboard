@@ -142,6 +142,34 @@ def test_willamina_ai_line_lands_on_the_real_road():
     assert np.percentile(d, 95) < 6.0
 
 
+def test_clip_csv_positive_offset_draws_telemetry_later(tmp_path):
+    """docs/spec/sim.md: video_offset_s, + = telemetry later. With +0.25 s the lap start lands 1.25 s into the clip."""
+    p = tmp_path / "s.lbsim"
+    synthetic(p)
+    s = sim.load(str(p))
+    for off, want in ((0.25, 1.25), (-0.25, 0.75)):
+        out = tmp_path / f"clip{off}.csv"
+        sim.clip_csv(s, s["clips"][0], str(out), offset=off)
+        assert abs(Telemetry(str(out)).lap_starts[1] - want) < 1e-3, off
+
+
+def test_load_refuses_a_file_with_too_many_values(tmp_path, monkeypatch):
+    monkeypatch.setattr(sim, "MAX_VALUES", 1000)
+    p = tmp_path / "s.lbsim"
+    synthetic(p)
+    with pytest.raises(sim.SimError, match="too many values"):
+        sim.load(str(p))
+
+
+def test_load_refuses_a_gzip_bomb(tmp_path, monkeypatch):
+    monkeypatch.setattr(sim, "MAX_JSON", 10_000)
+    p = tmp_path / "bomb.lbsim"
+    with gzip.open(p, "wb") as g:
+        g.write(b"[" + b"0.0," * 100_000 + b"0]")
+    with pytest.raises(sim.SimError, match="too large when unpacked"):
+        sim.load(str(p))
+
+
 def test_clip_csv_reads_back_with_exact_lap_time(tmp_path):
     p = tmp_path / "s.lbsim"
     _doc, lap_t = synthetic(p)

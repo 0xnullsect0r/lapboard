@@ -109,8 +109,14 @@ TRACE_CHANNELS = ("thr", "brk", "clu", "steer", "gear", "rpm", "fuel", "abs", "t
 
 # ---------------------------------------------------------------- limits (docs/spec/sim.md, "Validation")
 MAX_GZ = 256 * 1024 * 1024
-MAX_JSON = 1024 * 1024 * 1024
 MAX_DURATION = 6 * 3600
+# Unpacked JSON cap. 6 h at 20 Hz with ~60 channels is ~26M numbers (~260 MB of JSON). Parsed, each
+# number costs ~32 B, so these caps keep one hostile file from running the worker out of memory.
+MAX_JSON = 384 * 1024 * 1024
+MAX_SAMPLES = MAX_DURATION * 60  # 6 h at up to 60 Hz
+# Numbers in one file (counted as separators before parsing, ~32 B each once parsed). A real 6 h session at
+# 20 Hz with every AC channel is ~30M.
+MAX_VALUES = 40_000_000
 MAX_LAPS = 2000
 MAX_CLIPS = 50
 SIMS = ("ac", "beamng")
@@ -133,9 +139,11 @@ def load(path):
         raise SimError("session file too large")
     if raw[:2] == b"\x1f\x8b":
         with gzip.GzipFile(fileobj=io.BytesIO(raw)) as g:
-            raw = g.read(MAX_JSON + 1)
+            raw = g.read(MAX_JSON + 1)  # bounded read: a gzip bomb stops at the cap
         if len(raw) > MAX_JSON:
             raise SimError("session file too large when unpacked")
+    if raw.count(b",") > MAX_VALUES:
+        raise SimError("session file has too many values")
     try:
         d = json.loads(raw)
     except (ValueError, UnicodeDecodeError) as e:
@@ -165,6 +173,8 @@ def validate(d):
     if not isinstance(tr, dict) or not tr.get("key"):
         raise SimError("track.key missing")
     car = d.get("car") or {}
+    if isinstance(d.get("t"), list) and len(d["t"]) > MAX_SAMPLES:
+        raise SimError("too many samples")
     t = _arr(d, "t")
     n = len(t)
     if n < 2:
@@ -371,7 +381,8 @@ def clip_csv(s, clip, out_path, offset=0.0, hz=20.0, base=None):
     t = s["t"]
     lat, lon, alt_m, _ = _geo(s)
     hd = np.degrees(_heading(_smooth(s["x"], 5), _smooth(s["z"], 5))) % 360
-    a = clip["startT"] + offset
+    # + offset = telemetry later: a telemetry instant te lands at video time (te - startT) + offset.
+    a = clip["startT"] - offset
     b = a + clip["dur"]
     grid = list(np.arange(a, b, 1.0 / hz))
     bounds = []
