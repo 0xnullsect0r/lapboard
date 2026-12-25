@@ -288,7 +288,10 @@ max resolution (1080/720) and frame rate (60/30), lap clips per session (default
 **auto-throttle** threshold `autoThrottleQueue` (default 5, 0 = off): a sim clip render queued
 (`enqueueSimRender`: after analysis, the offset nudge, or Render again) while more than that many sim
 renders are already waiting gets `maxFps: 30` in its job `opts`. The worker claim sends sim renders
-`render.maxFps` = min(admin max frame rate, the job's `maxFps`); the worker renders at most that. Health
+`render.maxFps` = min(admin max frame rate, the job's `maxFps`) and `render.maxHeight` = the admin max
+height; the worker (`overlay.output_geometry`) resamples/scales the source first and draws the overlay at
+that size, never upscaling (measured on 4 cores, 30 s of 1080p60: 21 s uncapped, 12.8 s at 30 fps, 5.9 s at
+720p30). Health
 shows "auto-throttle on: new renders at 30 fps" while the queue is over the threshold.
 The offset nudge re-renders only while the raw clip is kept; after retention it saves and says the
 overlay can't be re-rendered (`rerender: false` from `POST /api/sim/sessions/[id]`).

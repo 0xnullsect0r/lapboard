@@ -1151,13 +1151,13 @@ def _encoder_args(encoder, quality):
 
 
 def _segment(args):
-    t_a, t_b, path, video, csv_path, title, W, H, fps, encoder, quality = args
+    t_a, t_b, path, video, csv_path, title, W, H, fps, encoder, quality, base = args
     _init(W, H, csv_path, title, fps, _shared_counter)
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
            "-ss", f"{t_a:.4f}", "-t", f"{t_b - t_a:.4f}", "-i", video,
            "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}", "-r", f"{fps:.6f}", "-i", "-",
            "-filter_complex_threads", "2",
-           "-filter_complex", "[1:v]format=yuva420p[o];[0:v][o]overlay=0:0:alpha=premultiplied:format=yuv420:eof_action=repeat[v]",
+           "-filter_complex", f"{base}[1:v]format=yuva420p[o];[b][o]overlay=0:0:alpha=premultiplied:format=yuv420:eof_action=repeat[v]",
            "-map", "[v]", "-an", "-fps_mode", "passthrough", *_encoder_args(encoder, quality), path]
     ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     n = 0
@@ -1208,11 +1208,27 @@ def has_nvenc():
         return False
 
 
+def output_geometry(W, H, fps, max_fps=None, max_height=None):
+    """The render's frame size and rate under the caps (sim renders: admin max height/fps, auto-throttle).
+    Returns (W, H, fps, base filter for the source video ending in [b])."""
+    chain = []
+    if max_fps and fps > max_fps + 0.5:
+        fps = float(max_fps)
+        chain.append(f"fps={fps:g}")
+    if max_height and H > max_height:
+        W, H = int(round(W * max_height / H / 2)) * 2, int(max_height)
+        chain.append(f"scale={W}:{H}:flags=bicubic")
+    base = f"[0:v]{','.join(chain)}[b];" if chain else "[0:v]null[b];"
+    return W, H, fps, base
+
+
 def render(video, csv_path, out, title=None, start=0.0, end=None, jobs=None, encoder="libx264",
-           quality="balanced", progress=None):
-    """Render the overlay onto `video`, writing `out`. progress(fraction) is called about once a second."""
+           quality="balanced", progress=None, max_fps=None, max_height=None):
+    """Render the overlay onto `video`, writing `out`. progress(fraction) is called about once a second.
+    max_fps / max_height cap the output (the source is resampled/scaled first, the overlay drawn at that size)."""
     import multiprocessing as mp
     W, H, fps, dur = probe(video)
+    W, H, fps, base = output_geometry(W, H, fps, max_fps, max_height)
     title = title or title_from(video)
     end = min(end or dur, dur)
     jobs = jobs or max(1, (os.cpu_count() or 4) // 2)
@@ -1229,7 +1245,7 @@ def render(video, csv_path, out, title=None, start=0.0, end=None, jobs=None, enc
     tmpdir = out + ".parts"
     os.makedirs(tmpdir, exist_ok=True)
     segs = [(float(edges[i]), float(edges[i + 1]), os.path.join(tmpdir, f"{i:03d}.mp4"),
-             video, csv_path, title, W, H, fps, encoder, quality) for i in range(jobs)]
+             video, csv_path, title, W, H, fps, encoder, quality, base) for i in range(jobs)]
     total = max(1, int((end - start) * fps))
     counter = mp.Value("l", 0)
     t0 = time.time()

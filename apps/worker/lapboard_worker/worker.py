@@ -172,7 +172,8 @@ def do_render_sim(c, tmp, hb, simf, video):
                 raise Gone("render cancelled")
 
         log(f"rendering {c['session']['id']} lap {cl['lap']} with {encoder}")
-        overlay.render(part, csvp, out, title=f"{title} · lap {cl['lap']}", jobs=JOBS, encoder=encoder, quality=rc["quality"], progress=progress)
+        overlay.render(part, csvp, out, title=f"{title} · lap {cl['lap']}", jobs=JOBS, encoder=encoder, quality=rc["quality"], progress=progress,
+                       max_fps=rc.get("maxFps"), max_height=rc.get("maxHeight"))
         outs.append(out)
         done += cl["dur"]
     final = os.path.join(tmp, "overlay.mp4")

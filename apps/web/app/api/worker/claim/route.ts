@@ -94,6 +94,7 @@ export async function POST(req: Request) {
       ...(sim ? { sim: { offset: session.video_offset_s } } : {}),
       // Sim renders: the frame-rate cap (admin max, lowered to 30 by the auto-throttle when the queue backed up).
       ...(sim ? { maxFps: Math.min(Number(simSetting("maxRenderFps")) || 60, parseOpts(job.opts).maxFps ?? Infinity) } : {}),
+      ...(sim ? { maxHeight: Number(simSetting("maxRenderHeight")) || 1080 } : {}),
       history,
       output: { local: relToData(renderPath(job.session_id)), upload: `/api/worker/upload/${job.id}` },
     };
