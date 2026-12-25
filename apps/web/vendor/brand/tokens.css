@@ -1,6 +1,7 @@
 /*
   The ONLY token source for every site of Ari's (www, admin, Slate Rain, Lapboard, Enclave,
-  MultiForge, Aetheris, INIS Online, Blindspot, Obelisk, Ghost Kit, eDEX-DE). Dark only: no light palette, no toggle. Rules and measured ratios:
+  MultiForge, Aetheris, INIS Online, Blindspot, Obelisk, Ghost Kit, eDEX-DE, Share). Dark only, except
+  Share's light palette at the end of this file (data-theme="light", used by no other site). Rules and measured ratios:
   design-system/shared/MASTER.md. scripts/tokens.mjs re-measures every pair and writes
   tokens.json; it fails if any accent pair drops under 4.5:1.
 
@@ -64,10 +65,15 @@
   --accent-ghost-kit-bright: #9cf26b;
   --accent-edex: #00d4ff;
   --accent-edex-bright: #66e5ff;
+  --accent-share: #f2665a;
+  --accent-share-bright: #f79a90;
 
   /* this page's one loud colour: a fill (--ink on it) and its text/link/hover/focus form */
   --accent: var(--accent-main);
   --accent-bright: var(--accent-main-bright);
+  /* text on an --accent fill, and the fill's hover; --ink and --accent-bright on the dark ground */
+  --on-accent: var(--ink);
+  --accent-fill-hover: var(--accent-bright);
 
   /* type */
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -112,3 +118,43 @@
 [data-project="obelisk"]    { --accent: var(--accent-obelisk);    --accent-bright: var(--accent-obelisk-bright); }
 [data-project="ghost-kit"]  { --accent: var(--accent-ghost-kit);  --accent-bright: var(--accent-ghost-kit-bright); }
 [data-project="edex"]       { --accent: var(--accent-edex);       --accent-bright: var(--accent-edex-bright); }
+[data-project="share"]      { --accent: var(--accent-share);      --accent-bright: var(--accent-share-bright); }
+
+/*
+  The one light palette, for Share only (share.aricummings.com; its plan, approved by Ari on
+  2026-12-23, asks for dark and light themes that follow the system, with a toggle). Every other
+  site stays dark only and never sets data-theme. Measured by scripts/tokens.mjs like the dark set.
+*/
+[data-theme="light"] {
+  color-scheme: light;
+  --ink: #f4f1e8;
+  --ink-2: #ebe7da;
+  --ink-3: #e0dbcb;
+  --bone: #14170f;
+  --paper: #3d4034;
+  --label: #55574a;
+  --muted: #66675a;
+  --line: #d3cebd;
+  --line-strong: #80817a;
+  --edge: #14170f;
+  --danger: #b03a28;
+  --ok: #2f6f38;
+  --scrim: rgb(244 241 232 / 0.88);
+  --on-accent: #14170f;
+  --accent-fill-hover: #f79a90;
+}
+[data-project="share"][data-theme="light"] { --accent-bright: #a8352b; }
+/* The cross-site bar keeps the dark ground on a light page: every site's colour is measured on it. */
+[data-theme="light"] .crossnav {
+  color-scheme: dark;
+  --ink: #070907;
+  --ink-2: #0d100d;
+  --ink-3: #151914;
+  --bone: #e2dac2;
+  --paper: #b2ac94;
+  --label: #8c8972;
+  --line: #262a22;
+  --line-strong: #5f6357;
+  --edge: #e2dac2;
+  --accent-bright: var(--accent-share-bright);
+}

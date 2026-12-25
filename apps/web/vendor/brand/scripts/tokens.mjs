@@ -24,7 +24,7 @@ export const ratio = (a, b) => {
   return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
 };
 
-const sites = ["main", "slate-rain", "lapboard", "aetheris", "enclave", "multiforge", "inis", "blindspot", "obelisk", "ghost-kit", "edex"];
+const sites = ["main", "slate-rain", "lapboard", "aetheris", "enclave", "multiforge", "inis", "blindspot", "obelisk", "ghost-kit", "edex", "share"];
 const failures = [];
 const accents = sites.map((slug) => {
   const fill = hex(`accent-${slug}`);
@@ -46,6 +46,26 @@ const text = Object.fromEntries(
 for (const n of ["bone", "paper", "label", "danger", "ok"]) if (text[n].onRaised < 4.5) failures.push(`${n} on raised ${text[n].onRaised}`);
 if (text["line-strong"].onRaised < 3) failures.push(`line-strong ${text["line-strong"].onRaised}`);
 
+// Share's light palette (the only one): every text token on its ground and raised, the coral pair.
+const lightStart = css.indexOf('[data-theme="light"] {');
+const light = {};
+if (lightStart >= 0) {
+  for (const m of css.slice(lightStart, css.indexOf("}", lightStart)).matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});/g)) light[m[1]] = m[2].toLowerCase();
+  const shareLight = css.match(/\[data-project="share"\]\[data-theme="light"\]\s*\{\s*--accent-bright:\s*(#[0-9a-fA-F]{6})/);
+  if (!shareLight) failures.push("share's light --accent-bright is missing");
+  else light["accent-share-bright"] = shareLight[1].toLowerCase();
+}
+const lightContrast = {};
+if (lightStart >= 0) {
+  for (const n of ["bone", "paper", "label", "muted", "danger", "ok", "line-strong", "accent-share-bright"]) {
+    lightContrast[n] = { onGround: ratio(light[n], light.ink), onRaised: ratio(light[n], light["ink-2"]) };
+  }
+  for (const n of ["bone", "paper", "label", "muted", "danger", "ok", "accent-share-bright"]) if (lightContrast[n].onRaised < 4.5) failures.push(`light ${n} on raised ${lightContrast[n].onRaised}`);
+  if (lightContrast["line-strong"].onRaised < 3) failures.push(`light line-strong ${lightContrast["line-strong"].onRaised}`);
+  lightContrast.onAccentOnFill = { onFill: ratio(light["on-accent"], hex("accent-share")), onHover: ratio(light["on-accent"], light["accent-fill-hover"]) };
+  if (lightContrast.onAccentOnFill.onFill < 4.5 || lightContrast.onAccentOnFill.onHover < 4.5) failures.push(`light on-accent ${JSON.stringify(lightContrast.onAccentOnFill)}`);
+}
+
 const json = {
   $comment: "Generated from tokens.css by scripts/tokens.mjs. Do not edit.",
   color: Object.fromEntries(Object.entries(tokens).filter(([, v]) => /^#[0-9a-f]{6}$/i.test(v)).map(([k, v]) => [k, v.toLowerCase()])),
@@ -54,6 +74,7 @@ const json = {
   radius: 0,
   accents,
   contrast: text,
+  light: { color: light, contrast: lightContrast },
 };
 const out = JSON.stringify(json, null, 2) + "\n";
 if (process.argv.includes("--check")) {
@@ -61,6 +82,7 @@ if (process.argv.includes("--check")) {
 } else writeFileSync(join(root, "tokens.json"), out);
 console.table(accents);
 console.table(text);
+if (lightStart >= 0) console.table(lightContrast);
 if (failures.length) {
   console.error("FAILED:\n" + failures.join("\n"));
   process.exit(1);

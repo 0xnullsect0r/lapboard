@@ -26,7 +26,7 @@ body {
 }
 ::selection {
   background-color: var(--accent);
-  color: var(--ink);
+  color: var(--on-accent);
 }
 :focus-visible {
   outline: var(--focus-width) solid var(--accent-bright);
@@ -176,11 +176,11 @@ strong {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--ink);
+  color: var(--on-accent);
 }
 .btn-primary:hover {
-  background: var(--accent-bright);
-  border-color: var(--accent-bright);
+  background: var(--accent-fill-hover);
+  border-color: var(--accent-fill-hover);
 }
 .btn-secondary {
   background: transparent;
@@ -265,6 +265,7 @@ strong {
 .crossnav__link[data-to="edex"]:hover { color: var(--accent-edex-bright); }
 /* eDEX Launcher is on the eDEX site and shares its accent. */
 .crossnav__link[data-to="edex-launcher"]:hover { color: var(--accent-edex-bright); }
+.crossnav__link[data-to="share"]:hover { color: var(--accent-share-bright); }
 .crossnav__mark {
   display: inline-block;
   width: 6px;
@@ -284,6 +285,7 @@ strong {
 .crossnav__link[data-to="ghost-kit"] .crossnav__mark { background: var(--accent-ghost-kit-bright); }
 .crossnav__link[data-to="edex"] .crossnav__mark { background: var(--accent-edex-bright); }
 .crossnav__link[data-to="edex-launcher"] .crossnav__mark { background: var(--accent-edex-bright); }
+.crossnav__link[data-to="share"] .crossnav__mark { background: var(--accent-share-bright); }
 
 /* ---- the site header (each site's own) ------------------------------------ */
 .site-header {
