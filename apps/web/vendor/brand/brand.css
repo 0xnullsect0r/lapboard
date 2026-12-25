@@ -263,9 +263,12 @@ strong {
 .crossnav__link[data-to="obelisk"]:hover { color: var(--accent-obelisk-bright); }
 .crossnav__link[data-to="ghost-kit"]:hover { color: var(--accent-ghost-kit-bright); }
 .crossnav__link[data-to="edex"]:hover { color: var(--accent-edex-bright); }
-/* eDEX Launcher is on the eDEX site and shares its accent. */
+/* eDEX Launcher and eDEX-OS are on the eDEX site and share its accent. */
 .crossnav__link[data-to="edex-launcher"]:hover { color: var(--accent-edex-bright); }
+.crossnav__link[data-to="edex-os"]:hover { color: var(--accent-edex-bright); }
 .crossnav__link[data-to="share"]:hover { color: var(--accent-share-bright); }
+.crossnav__link[data-to="ironkey"]:hover { color: var(--accent-ironkey-bright); }
+.crossnav__link[data-to="jobrythm"]:hover { color: var(--accent-jobrythm-bright); }
 .crossnav__mark {
   display: inline-block;
   width: 6px;
@@ -285,7 +288,10 @@ strong {
 .crossnav__link[data-to="ghost-kit"] .crossnav__mark { background: var(--accent-ghost-kit-bright); }
 .crossnav__link[data-to="edex"] .crossnav__mark { background: var(--accent-edex-bright); }
 .crossnav__link[data-to="edex-launcher"] .crossnav__mark { background: var(--accent-edex-bright); }
+.crossnav__link[data-to="edex-os"] .crossnav__mark { background: var(--accent-edex-bright); }
 .crossnav__link[data-to="share"] .crossnav__mark { background: var(--accent-share-bright); }
+.crossnav__link[data-to="ironkey"] .crossnav__mark { background: var(--accent-ironkey-bright); }
+.crossnav__link[data-to="jobrythm"] .crossnav__mark { background: var(--accent-jobrythm-bright); }
 
 /* ---- the site header (each site's own) ------------------------------------ */
 .site-header {

@@ -67,6 +67,10 @@
   --accent-edex-bright: #66e5ff;
   --accent-share: #f2665a;
   --accent-share-bright: #f79a90;
+  --accent-ironkey: #f97316;
+  --accent-ironkey-bright: #fb923c;
+  --accent-jobrythm: #ff6a13;
+  --accent-jobrythm-bright: #ff9a5c;
 
   /* this page's one loud colour: a fill (--ink on it) and its text/link/hover/focus form */
   --accent: var(--accent-main);
@@ -119,6 +123,8 @@
 [data-project="ghost-kit"]  { --accent: var(--accent-ghost-kit);  --accent-bright: var(--accent-ghost-kit-bright); }
 [data-project="edex"]       { --accent: var(--accent-edex);       --accent-bright: var(--accent-edex-bright); }
 [data-project="share"]      { --accent: var(--accent-share);      --accent-bright: var(--accent-share-bright); }
+[data-project="ironkey"]    { --accent: var(--accent-ironkey);    --accent-bright: var(--accent-ironkey-bright); }
+[data-project="jobrythm"]   { --accent: var(--accent-jobrythm);   --accent-bright: var(--accent-jobrythm-bright); }
 
 /*
   The one light palette, for Share only (share.aricummings.com; its plan, approved by Ari on
