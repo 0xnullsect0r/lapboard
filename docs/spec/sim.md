@@ -27,7 +27,7 @@ lists (`searchSessions`, `listSessions`) show real sessions unless asked for `ki
 | `sessions.kind` | `'real'` (default) or `'sim'`. |
 | `sessions.sim`, `sim_track_id`, `sim_car_id` | Which sim, track and car. |
 | `sessions.video_offset_s` | Telemetry vs video nudge (s, + = telemetry later); saving re-renders. |
-| `sim_tracks` | Game content shared by every user: `(sim, key, layout)` unique, name, length, sector count, `georef` (only from the registry). |
+| `sim_tracks` | Game content shared by every user: `(sim, key, layout)` unique, name, length, sector count, `georef` (only from the registry), `centerline` (JSON `{x, z}`, the sim's own track line; set once, from the first upload that carries a valid one). |
 | `sim_cars` | `(sim, key)` unique, display name. |
 | `track_links` | Per user: sim track → one of their real tracks, `method` `georef`/`fit`, `transform`, `residual_m`. |
 | `laps.valid`, `laps.starred` | The sim's own cut flag (real laps: always 1) and the driver's star. |
@@ -48,7 +48,8 @@ the worker (`apps/worker/lapboard_worker/sim.py`, limits below) and again by the
   track:{key, layout, name, lengthM, sectorCount}, car:{key, name}, startedAt:<unix s>, hz:20,
   t:[s], x:[m], y:[m], z:[m], spd:[m/s], ch:{<channel>:[…]},
   laps:[{num, startT, endT, timeS, valid, starred, sectors:[s…]}],
-  clips:[{lap, videoStart, startT, dur}], video:{fps, w, h, backend, t0} }
+  clips:[{lap, videoStart, startT, dur}], video:{fps, w, h, backend, t0},
+  centerline?:{x:[m], z:[m]} }
 ```
 
 * `t` is the companion's monotonic clock from the first sample. A lap's `startT`/`endT` are the
@@ -62,9 +63,32 @@ the worker (`apps/worker/lapboard_worker/sim.py`, limits below) and again by the
   (`FL FR RL RR`) `tyreTemp tyrePress tyreWear slip load brakeTemp susp`.
 * `clips`: the uploaded video is the chosen lap clips joined; `videoStart` is where each starts in it,
   `startT` its first frame on the telemetry clock.
+* `centerline` (optional): the track's own line in world x/z, see "Centerline" below.
+
+### Centerline
+
+AC ships an AI racing line per track/layout, `content/tracks/<track>/[<layout>/]ai/fast_lane.ai`
+(little-endian: `int32 version (7), int32 count, int32 lapTime, int32 sampleCount`, then `count` ×
+`{float32 x, y, z, float32 length (cumulative m), int32 id}`, then per-point extra data that is
+ignored). The companion (`lapboard_sim/ailine.py`) finds it when a session ends: first under the
+`trackDir` the in-game app reports in its hello (under Proton a `Z:\…` path maps to `/…`; other
+drives are skipped), then `extra.ac_root` in the settings, then `steamapps/common/assettocorsa` in
+every Steam library (`libraryfolders.vdf`). A layout never borrows another layout's line; track and
+layout names with path separators or `..` are refused. It reads only the header and points (version
+7, ≤ 200,000 points, finite, |coord| < 1e6 m, else ignored), downsamples to a point every ~5 m (the
+spacing grows so there are never more than 2,000), rounds to 1 cm and writes it as `centerline`.
+Any failure just leaves it out. Verified on the installed Kunos tracks (Monza: 3,750 points → 938,
+5.79 km; Nordschleife 1,903; Silverstone GP 968) and Willamina Loop (11,571 points, 23 km → 1,929).
+
+The worker re-checks it (`sim.centerline()`: an object of two equal-length lists of 10–2,500 plain
+numbers, finite, |v| ≤ 1e6, not a single point) and passes it on in the analysis' `sim` block, or
+drops it, never failing the session for it. The web schema (`Centerline` in `lib/sim.ts`) checks the
+same; `storeSimAnalysis` writes it to `sim_tracks.centerline` only while that is empty (it's shared
+content: a later upload can't replace it) and never into the session's meta. Reading it back
+(`simCenterline`) parses and validates again; a corrupt row is ignored.
 
 Validation (worker): gzip ≤ 256 MB, JSON ≤ 1 GB, every array the same length and finite, time never
-goes backwards, ≤ 6 h, ≤ 2,000 laps, ≤ 50 clips, known sim. Web: the analysis schema (`SimBlock` in
+goes backwards, ≤ 6 h, ≤ 2,000 laps, ≤ 50 clips, known sim; an invalid `centerline` is dropped. Web: the analysis schema (`SimBlock` in
 `lib/sim.ts`) and the usual upload size caps (`sim` files ≤ 256 MB).
 
 ## Georef
@@ -107,7 +131,9 @@ track is linked.
   user's real track's best line lies within a 40 m median of the sim line; the residual is that gap.
 * **Fit link**: `lib/simfit.ts`, ICP with Umeyama similarity steps (rotation, uniform scale,
   translation) started from 12 headings or the user's start/finish marks, trimming the worst 10 %.
-  Over 15 m mean residual the page warns.
+  Over 15 m mean residual the page warns. The sim side is `simFitLine()`: the sim track's
+  `centerline` (AC's AI line) when stored, else the user's fastest valid lap (or newest drive) in
+  world x/z. Either way only a user who has driven the sim track can fit it.
 * `geoTrace()` gives a sim trace real coordinates (georef as is, fit through the transform), after
   which lap compare, corners and sector layout run on the real track's distance axis.
 
@@ -135,7 +161,7 @@ damage, sector count, AC version), and sends JSON datagrams to `127.0.0.1:9777`:
 
 | `m` | When | Fields |
 | --- | --- | --- |
-| `hello` | every 2 s (heartbeat) | `v sid app sim simVersion track layout trackName lengthM car carName sectors` |
+| `hello` | every 2 s (heartbeat) | `v sid app sim simVersion track layout trackDir trackName lengthM car carName sectors` (`trackDir`: AC's `content/tracks/<track>` as the game sees it) |
 | `f` | 20 Hz while live | `sid q lap lt pos inv x y z spd ch{…}` (`lt` = ms since the line) |
 | `lap` | lap completed | `sid num timeS sectors valid lt` |
 | `star` | "Keep this lap" button | `sid lap` |

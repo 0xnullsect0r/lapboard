@@ -7,7 +7,7 @@ import time
 import traceback
 from datetime import datetime
 
-from . import config
+from . import ailine, config
 from .adapters.ac import ACAdapter
 from .api import ApiError, Client, Offline
 from .capture import CaptureError, make as make_capture
@@ -204,7 +204,11 @@ class Companion:
                     files.append(out)
             self.log(f"lap video: {', '.join('lap %d' % c['lap'] for c in clips) or 'none'}")
         sim_path = os.path.join(d, name + ".lbsim")
-        write_lbsim(sim_path, s.to_lbsim(clips, video_meta))
+        roots = [self.s.extra["ac_root"]] if isinstance(self.s.extra.get("ac_root"), str) else []
+        centerline = ailine.centerline_for(s.hello, roots, log=self.log)
+        if centerline:
+            self.log(f"track AI line: {len(centerline['x'])} points")
+        write_lbsim(sim_path, s.to_lbsim(clips, video_meta, centerline))
         files.insert(0, sim_path)
         # the full recording stays for `keep_days` so other laps can be pushed later
         meta = {"session_dir": d, "recording": rec, "video_t0": video_meta.get("t0"), "laps": laps, "track": s.hello.get("trackName"),

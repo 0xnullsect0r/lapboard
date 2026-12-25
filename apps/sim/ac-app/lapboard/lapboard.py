@@ -91,7 +91,7 @@ def session_info():
     return {
         "m": "hello", "v": core.PROTOCOL, "app": core.APP_VERSION, "sim": "ac", "sid": state["sid"],
         "simVersion": (st.get("acVersion") or "") + (" CSP" if os.path.isdir(os.path.join(os.getcwd(), "extension")) else ""),
-        "track": track, "layout": layout, "trackName": tj.get("name") or track, "lengthM": round(float(ac.getTrackLength(0) or 0), 1),
+        "track": track, "layout": layout, "trackDir": os.path.join(base, "tracks", track), "trackName": tj.get("name") or track, "lengthM": round(float(ac.getTrackLength(0) or 0), 1),
         "car": car, "carName": cj.get("name") or car, "sectors": sectors if 0 < sectors <= 64 else None,
     }
 

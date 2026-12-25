@@ -296,6 +296,102 @@ describe("sim sessions", () => {
     expect(Math.abs(g.lat[0] - 45.1)).toBeLessThan(0.02);
   });
 
+  /** A Kunos-like circuit in world metres (~3.2 km), n points round. */
+  function kunosShape(n: number) {
+    const x: number[] = [], z: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI;
+      const r = 420 + 140 * Math.sin(3 * a) + 60 * Math.cos(5 * a);
+      x.push(r * Math.cos(a) + 0.25 * r * Math.sin(2 * a));
+      z.push(-r * Math.sin(a));
+    }
+    return { x, z };
+  }
+
+  /** The same shape as a real drive: rotated 37°, scaled 1.02, near Willamina, with GPS noise. */
+  async function realShapeTrack() {
+    const { one, run } = await import("@/lib/db");
+    const realId = await realSession();
+    const { x, z } = kunosShape(1000);
+    const ang = (37 * Math.PI) / 180;
+    const k = Math.cos((45.1 * Math.PI) / 180);
+    const lat: number[] = [], lon: number[] = [];
+    for (let i = 0; i < x.length; i++) {
+      const e = 1.02 * (Math.cos(ang) * x[i] - Math.sin(ang) * -z[i]) + (Math.random() - 0.5) * 6;
+      const n = 1.02 * (Math.sin(ang) * x[i] + Math.cos(ang) * -z[i]) + (Math.random() - 0.5) * 6;
+      lat.push(45.1 + n / 111320);
+      lon.push(-123.4 + e / (111320 * k));
+    }
+    run("UPDATE traces SET data = ? WHERE session_id = ?", JSON.stringify({ hz: 1, t: lat.map((_, i) => 40 + i * 0.766), lat, lon, spd: lat.map(() => 50) }), realId);
+    return one<{ track_id: number }>("SELECT track_id FROM sessions WHERE id = ?", realId)!.track_id;
+  }
+
+  /** A non-georef sim session whose driven lap is `lap` (world x/z) and which may carry a centerline. */
+  function fakeKunos(lap: { x: number[]; z: number[] }, centerline?: { x: number[]; z: number[] }) {
+    const a = simAnalysis([{ num: 0, t: null }, { num: 1, t: 200 }]);
+    const t = lap.x.map((_, i) => (i * 200) / lap.x.length);
+    a.sim = { ...a.sim, geo: false, track: { key: "ks_fake", layout: "", name: "Fake Kunos", lengthM: 3200, sectorCount: 2 }, ...(centerline ? { centerline } : {}) } as typeof a.sim;
+    a.laps = [
+      { num: 0, start_t: 0, end_t: 0, time_s: null, vmax: 1, valid: false },
+      { num: 1, start_t: 0, end_t: 200, time_s: 199.8, vmax: 30, valid: true },
+    ];
+    a.trace = { hz: 10, t, lat: lap.z.map((v) => -v / 111320), lon: lap.x.map((v) => v / 111320), spd: t.map(() => 60), x: lap.x, y: t.map(() => 0), z: lap.z, geo: false, ch: { thr: [] as number[] } };
+    return a;
+  }
+
+  it("stores a centerline once on the shared sim track, never in the session's meta", async () => {
+    const { one } = await import("@/lib/db");
+    const { simCenterline } = await import("@/lib/sim");
+    const shape = kunosShape(600);
+    const { id } = await simSession(1, "Sim-20261220-093523-cccc0001", fakeKunos(shape, shape));
+    const st = one<{ id: number }>("SELECT id FROM sim_tracks WHERE key = 'ks_fake'")!.id;
+    expect(simCenterline(st)!.x.length).toBe(600);
+    expect(one<{ meta: string }>("SELECT meta FROM sessions WHERE id = ?", id)!.meta).not.toContain("centerline");
+    // another user's upload with a different line can't replace it
+    const other = { x: shape.x.map((v) => v + 500), z: shape.z };
+    await simSession(2, "Sim-20261220-093523-cccc0002", fakeKunos(shape, other));
+    expect(simCenterline(st)!.x[0]).toBe(shape.x[0]);
+  });
+
+  it("rejects a malformed centerline in the analysis", async () => {
+    const { Analysis } = await import("@/lib/ingest");
+    const shape = kunosShape(100);
+    const parse = (c: unknown) => Analysis.safeParse(fakeKunos(shape, c as never)).success;
+    expect(parse(shape)).toBe(true);
+    expect(parse({ x: shape.x, z: shape.z.slice(1) })).toBe(false); // lengths differ
+    expect(parse({ x: shape.x.slice(0, 5), z: shape.z.slice(0, 5) })).toBe(false); // too few
+    expect(parse({ x: Array(3000).fill(1), z: Array(3000).fill(1) })).toBe(false); // too many
+    expect(parse({ x: [...shape.x.slice(1), 5e6], z: shape.z })).toBe(false); // out of range
+    expect(parse({ x: [...shape.x.slice(1), Infinity], z: shape.z })).toBe(false);
+    expect(parse({ x: [...shape.x.slice(1), NaN], z: shape.z })).toBe(false);
+    expect(parse({ x: [...shape.x.slice(1), "1"], z: shape.z })).toBe(false);
+  });
+
+  it("the fit link prefers the sim track's centerline over a bad best lap", async () => {
+    const { linkFit, getLink, simFitLine } = await import("@/lib/sim-link");
+    const { one, run } = await import("@/lib/db");
+    // the driver's only lap is a ragged mess (a wide loop off the real shape), the AI line is right
+    const shape = kunosShape(1500);
+    const ragged = { x: shape.x.map((v, i) => v * 1.6 + 80 * Math.sin(i / 7)), z: shape.z.map((v, i) => v * 0.6 + 80 * Math.cos(i / 11)) };
+    await simSession(1, "Sim-20261220-093523-cccc0003", fakeKunos(ragged, shape));
+    const trackId = await realShapeTrack();
+    const st = one<{ id: number }>("SELECT id FROM sim_tracks WHERE key = 'ks_fake'")!.id;
+    expect(simFitLine(1, st)!.source).toBe("centerline");
+    expect("error" in linkFit(1, st, trackId)).toBe(false);
+    const withLine = getLink(1, st)!.residual_m!;
+    expect(withLine).toBeLessThan(15);
+    // without the centerline the same link falls back to the lap, and fits much worse
+    run("UPDATE sim_tracks SET centerline = NULL WHERE id = ?", st);
+    expect(simFitLine(1, st)!.source).toBe("lap");
+    linkFit(1, st, trackId);
+    expect(getLink(1, st)!.residual_m!).toBeGreaterThan(withLine * 2);
+    // a corrupt stored centerline is ignored, not trusted
+    run("UPDATE sim_tracks SET centerline = ? WHERE id = ?", JSON.stringify({ x: [1, 2], z: [1] }), st);
+    expect(simFitLine(1, st)!.source).toBe("lap");
+    // and another user who never drove the track gets no line at all
+    expect(simFitLine(2, st)).toBeNull();
+  }, 30_000); // two full ICP fits
+
   it("the migration rebuilt shares with the simcompare kind and kept rows", async () => {
     const { run, one } = await import("@/lib/db");
     run("INSERT INTO shares (user_id, token_hash, kind, target, created_at) VALUES (1, 'h', 'simcompare', 'a:1|b:2', 1)");

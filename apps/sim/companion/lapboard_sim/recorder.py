@@ -52,9 +52,9 @@ class Session:
     last_rt: float = 0.0
     lap_inv_frames: int = 0             # frames of the lap in progress the sim flagged invalid
 
-    def to_lbsim(self, clips=None, video=None) -> dict:
+    def to_lbsim(self, clips=None, video=None, centerline=None) -> dict:
         h = self.hello
-        return {
+        doc = {
             "v": 1, "sim": h.get("sim", "ac"), "simVersion": h.get("simVersion", ""), "appVersion": h.get("app", ""),
             "companionVersion": VERSION, "id": self.uuid,
             "track": {"key": h.get("track", "unknown"), "layout": h.get("layout", ""), "name": h.get("trackName") or h.get("track", ""),
@@ -66,6 +66,9 @@ class Session:
                       "starred": l.starred, "sectors": l.sectors} for l in self.laps],
             "clips": clips or [], "video": video or {},
         }
+        if centerline:
+            doc["centerline"] = centerline  # the sim's own track line (lapboard_sim/ailine.py)
+        return doc
 
 
 class Recorder:
