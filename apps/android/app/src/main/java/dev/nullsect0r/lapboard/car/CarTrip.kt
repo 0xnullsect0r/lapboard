@@ -201,39 +201,50 @@ class CarRouteScreen(car: CarContext, private val place: Place) : Screen(car) {
         runCatching { screenManager.popTo(MAIN_MARKER) }
     }
 
+    /** A route row: its duration as a DurationSpan first (Android Auto's route preview wants one), then the rest. */
+    private fun routeRow(title: String, durationS: Double, detail: String): Row {
+        val time = tripDuration(durationS)
+        val sp = android.text.SpannableString("$time · $title")
+        sp.setSpan(androidx.car.app.model.DurationSpan.create(durationS.toLong()), 0, time.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        return Row.Builder().setTitle(sp).addText(detail).build()
+    }
+
     override fun onGetTemplate(): Template {
-        val startAction = Action.Builder().setTitle("Go · records GPS").setFlags(Action.FLAG_PRIMARY).setOnClickListener { start() }.build()
+        // "Go" says it records: a trip from the car is a GPS recording with guidance (CarTripStart)
+        val go = Action.Builder().setTitle("Go · records GPS").setOnClickListener { start() }.build()
         val header = Header.Builder().setTitle(place.name).setStartHeaderAction(Action.BACK)
-        val content: Template = when {
-            routing -> ListTemplate.Builder().setHeader(header.build()).setLoading(true).build()
-            planned == null -> {
-                // no route (no region, no network): Start still guides by straight line, as on the phone
-                val msg = (error ?: "No route") + ". Start guides in a straight line."
-                MessageTemplate.Builder(msg).setHeader(header.build()).addAction(startAction).build()
-            }
-            else -> {
-                val p = planned!!
-                val list = ItemList.Builder()
-                val options = p.plan?.options.orEmpty()
-                if (options.size > 1) {
-                    options.forEachIndexed { _, o ->
-                        val t = PlannedRoute.of(p.plan!!, o.kind).trip
-                        list.addItem(Row.Builder().setTitle(label(o.kind))
-                            .addText("${tripDuration(t.durationS)} · ${Fmt.distance(t.distanceM, units(carContext))} · ${cams(o.cameras)}").build())
-                    }
-                    list.setSelectedIndex(options.indexOfFirst { it.kind == p.kind }.coerceAtLeast(0))
-                    list.setOnSelectedListener { i -> planned = p.with(options[i].kind); show(); invalidate() }
-                } else {
-                    val t = p.trip
-                    list.addItem(Row.Builder().setTitle(if (p.online) "Online route" else label(p.kind ?: OptionKind.FASTEST))
-                        .addText("${tripDuration(t.durationS)} · ${Fmt.distance(t.distanceM, units(carContext))}" + if (p.online) " · no camera avoidance" else " · ${cams(p.cameras)}").build())
-                }
-                ListTemplate.Builder().setHeader(header.build()).setSingleList(list.build()).addAction(startAction).build()
-            }
+        val strip = MapController.Builder().setMapActionStrip(ActionStrip.Builder().addAction(Action.PAN).build()).build()
+        if (routing) return androidx.car.app.navigation.model.RoutePreviewNavigationTemplate.Builder()
+            .setLoading(true).setHeader(header.build()).setMapActionStrip(strip.mapActionStrip!!).build()
+        val p = planned
+        if (p == null) {
+            // no route (no region, no network): Go still guides in a straight line, as on the phone
+            val msg = (error ?: "No route") + ". Go guides in a straight line."
+            return MapWithContentTemplate.Builder()
+                .setContentTemplate(MessageTemplate.Builder(msg).setHeader(header.build()).addAction(go).build())
+                .setMapController(strip).build()
         }
-        return MapWithContentTemplate.Builder()
-            .setContentTemplate(content)
-            .setMapController(MapController.Builder().setMapActionStrip(ActionStrip.Builder().addAction(Action.PAN).build()).build())
+        val list = ItemList.Builder()
+        val options = p.plan?.options.orEmpty()
+        if (options.size > 1) {
+            for (o in options) {
+                val t = PlannedRoute.of(p.plan!!, o.kind).trip
+                list.addItem(routeRow(label(o.kind), t.durationS, "${Fmt.distance(t.distanceM, units(carContext))} · ${cams(o.cameras)}"))
+            }
+            list.setSelectedIndex(options.indexOfFirst { it.kind == p.kind }.coerceAtLeast(0))
+            list.setOnSelectedListener { i -> planned = p.with(options[i].kind); show(); invalidate() }
+        } else {
+            val t = p.trip
+            val title = if (p.online) "Online route" else label(p.kind ?: OptionKind.FASTEST)
+            list.addItem(routeRow(title, t.durationS, Fmt.distance(t.distanceM, units(carContext)) + if (p.online) " · no camera avoidance" else " · ${cams(p.cameras)}"))
+            list.setSelectedIndex(0)
+            list.setOnSelectedListener { }
+        }
+        return androidx.car.app.navigation.model.RoutePreviewNavigationTemplate.Builder()
+            .setHeader(header.build())
+            .setItemList(list.build())
+            .setNavigateAction(go)
+            .setMapActionStrip(strip.mapActionStrip!!)
             .build()
     }
 }
