@@ -1,5 +1,5 @@
 """A tiny in-process Lapboard that speaks the device API (docs/upload-protocol.md): pairing and the
-resumable chunked upload. Used by `lapboard-sim smoke` (CI, including the frozen Windows .exe) so the
+resumable chunked upload, and `/api/device/sim/stars` (`srv.stars`). Used by `lapboard-sim smoke` (CI, including the frozen Windows .exe) so the
 smoke test proves the companion starts, pairs and uploads, without the internet. Standard library only."""
 import json
 import threading
@@ -17,6 +17,9 @@ class FakeLapboard:
         self.chunk_size = chunk_size
         self.sessions: dict = {}     # session -> {"name", "files": {kind: {"name", "size", "data"}}, "complete"}
         self.paired = []
+        self.stars: dict[str, list[int]] = {}   # session name -> laps starred "on the website"
+        self.stars_supported = True              # False: answer 404, like a server from before /sim/stars
+        self.star_requests: list[list[str]] = []
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -73,6 +76,16 @@ class FakeLapboard:
                         return self._json(409, {"error": "incomplete"})
                     sess["complete"] = True
                     return self._json(200, {"ok": True, "url": f"/sessions/{parts[4]}"})
+                return self._json(404, {"error": "not found"})
+
+            def do_GET(self):
+                u = urlparse(self.path)
+                if not self._authed():
+                    return
+                if u.path == "/api/device/sim/stars" and fake.stars_supported:
+                    names = [n for n in ((parse_qs(u.query).get("sessions") or [""])[0]).split(",") if n][:50]
+                    fake.star_requests.append(names)
+                    return self._json(200, {n: sorted(fake.stars[n]) for n in names if n in fake.stars})
                 return self._json(404, {"error": "not found"})
 
             def do_PUT(self):

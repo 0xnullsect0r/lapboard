@@ -36,6 +36,18 @@ The `.csv` is required; the `.mp4` gives the overlay video; `.tad`/`.txt` are ke
    The server then queues analysis (laps, sectors, map) and, if there's a video and auto-render is on,
    the overlay render. `GET /api/device/sessions` lists what the server has and each render's state.
 
+## Lapboard Sim
+
+The sim companion (`apps/sim/companion`, docs/spec/sim.md) uses the same pairing and upload, with a
+`<name>.lbsim` (and optionally `<name>.mp4`) under names like `Sim-YYYYMMDD-HHMMSS-<id8>`, plus:
+
+* `GET /api/device/sim?sim=ac&track=<key>&layout=<layout>&car=<key>` → `{pb, simTrackId, maxClips,
+  video, upload, maxHeight, maxFps}`: what it needs to choose which laps' video to upload.
+* `GET /api/device/sim/stars?sessions=<name>,<name>` (at most 50; the rest are ignored) →
+  `{"<name>": [1, 3], "<name2>": []}`: the laps starred on the website, for the device's user's sim
+  sessions among the names (others are left out). The companion pushes the video of a starred lap it
+  still has locally. Servers without it answer 404.
+
 ## Workers
 
 Render workers use `WORKER_TOKEN` against `/api/worker/*`: `claim` → (`files` download) →

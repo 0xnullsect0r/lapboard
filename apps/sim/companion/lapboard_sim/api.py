@@ -75,6 +75,15 @@ class Client:
 
         return self._req("GET", "/api/device/sim?" + urlencode({"sim": sim, "track": track, "layout": layout, "car": car}))
 
+    def sim_stars(self, names: list[str]) -> dict[str, list[int]]:
+        """Laps starred on the website, per session name (the upload name), for the device's user's
+        sim sessions among `names` (at most 50 per call). Sessions the server doesn't have are left out.
+        Older servers answer 404 (ApiError)."""
+        from urllib.parse import urlencode
+
+        r = self._req("GET", "/api/device/sim/stars?" + urlencode({"sessions": ",".join(names[:50])}))
+        return {str(k): [int(x) for x in v] for k, v in r.items() if isinstance(v, list)}
+
     # -------------------------------------------------------------- uploads
     def upload(self, name: str, files: list[str], progress=None, replace: bool = False) -> dict:
         """Uploads `files` (paths) as one session called `name`; resumes whatever the server already
