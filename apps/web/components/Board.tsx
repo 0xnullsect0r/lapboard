@@ -1,4 +1,5 @@
 import { DragBoard } from "@/components/DragBoard";
+import { SimHomeTile } from "@/components/sim/SimHomeTile";
 import { LiveNow } from "@/components/live/LiveList";
 import { TrackBoard } from "@/components/TrackBoard";
 import { Empty, PageHead } from "@/components/ui";
@@ -8,7 +9,7 @@ import { listTracks } from "@/lib/data";
 import { listLive } from "@/lib/live";
 import { uploadsBody } from "@/lib/upload-status";
 
-/** The signed-in home ("/"): live now, uploads, the default track board and drag bests. */
+/** The signed-in home ("/"): live now, uploads, the default track board, recent sim sessions and drag bests. */
 export function Board({ uid }: { uid: number }) {
   const s = getSettings(uid);
   const tracks = listTracks(uid);
@@ -31,6 +32,7 @@ export function Board({ uid }: { uid: number }) {
             <a href="/upload">upload page</a>. Tracks, laps and the overlay video appear here once it is analysed.
           </Empty>
         </div>
+        <SimHomeTile uid={uid} className="mt-12" />
         <DragBoard uid={uid} className="mt-12" />
       </>
     );
@@ -39,6 +41,7 @@ export function Board({ uid }: { uid: number }) {
     <>
       {live}
       <TrackBoard uid={uid} trackId={id} isDefault />
+      <SimHomeTile uid={uid} className="mt-12" />
       <DragBoard uid={uid} className="mt-12" />
     </>
   );

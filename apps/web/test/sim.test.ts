@@ -397,4 +397,152 @@ describe("sim sessions", () => {
     run("INSERT INTO shares (user_id, token_hash, kind, target, created_at) VALUES (1, 'h', 'simcompare', 'a:1|b:2', 1)");
     expect(one<{ kind: string }>("SELECT kind FROM shares")!.kind).toBe("simcompare");
   });
+
+  /* ------------------------------------------------------------ home tile, validation, auto-throttle, fixes */
+
+  it("home tile: null without sim sessions, newest sim sessions (per user) with them", async () => {
+    const { homeSimTile } = await import("@/lib/sim");
+    expect(homeSimTile(1)).toBeNull();
+    await realSession();
+    expect(homeSimTile(1)).toBeNull(); // real sessions don't make a sim tile
+    await simSession(1, "Sim-20261220-093523-bbbb0001");
+    await simSession(1, "Sim-20261221-093523-bbbb0002");
+    const t = homeSimTile(1)!;
+    expect(t.total).toBe(2);
+    expect(t.recent.length).toBe(2);
+    expect(t.recent.every((r) => r.track_name === "Willamina Loop")).toBe(true);
+    expect(homeSimTile(2)).toBeNull();
+    expect(homeSimTile(1, 1)!.recent.length).toBe(1);
+  });
+
+  it("refuses sim analyses over 6 h or with non-finite numbers; real sessions keep no cap", async () => {
+    const { Analysis, SIM_MAX_DURATION_S } = await import("@/lib/ingest");
+    expect(SIM_MAX_DURATION_S).toBe(21600);
+    const ok = simAnalysis([{ num: 1, t: 700 }]);
+    expect(Analysis.safeParse(ok).success).toBe(true);
+    expect(Analysis.safeParse({ ...ok, duration_s: 21600 }).success).toBe(true);
+    expect(Analysis.safeParse({ ...ok, duration_s: 21601 }).success).toBe(false);
+    expect(Analysis.safeParse({ ...ok, duration_s: Infinity }).success).toBe(false);
+    expect(Analysis.safeParse({ ...ok, duration_s: NaN }).success).toBe(false);
+    expect(Analysis.safeParse({ ...ok, vmax: Infinity }).success).toBe(false);
+    expect(Analysis.safeParse({ ...ok, laps: [{ ...ok.laps[0], time_s: 30000, end_t: 30000 }] }).success).toBe(false);
+    expect(Analysis.safeParse({ ...ok, trace: { ...ok.trace, t: [0, NaN] } }).success).toBe(false);
+    expect(Analysis.safeParse({ ...ok, trace: { ...ok.trace, spd: [0, "fast"] } }).success).toBe(false);
+    expect(Analysis.safeParse({ ...ok, trace: { ...ok.trace, t: [0, 21700] } }).success).toBe(false);
+    const { sim: _sim, ...real } = ok;
+    expect(Analysis.safeParse({ ...real, duration_s: 30000 }).success).toBe(true);
+  });
+
+  it("auto-throttle: a sim render queued behind more than the threshold carries maxFps 30", async () => {
+    const { enqueueSimRender, simAutoThrottle, simHealth } = await import("@/lib/sim");
+    const { setSimSettings, simSetting } = await import("@/lib/sim-settings");
+    const { run, one } = await import("@/lib/db");
+    const { parseOpts } = await import("@/lib/jobs");
+    expect(simSetting("autoThrottleQueue")).toBe(5);
+    const ids: string[] = [];
+    for (let i = 0; i < 7; i++) ids.push((await simSession(1, `Sim-20261220-0935${10 + i}-cccc000${i}`)).id);
+    const opts = (id: string) => parseOpts(one<{ opts: string }>("SELECT opts FROM jobs WHERE session_id = ? AND kind = 'render'", id)?.opts);
+    // five waiting: not over the threshold
+    for (const id of ids.slice(0, 5)) expect(enqueueSimRender(id).maxFps).toBeNull();
+    expect(simAutoThrottle().active).toBe(false);
+    expect(enqueueSimRender(ids[5]).maxFps).toBeNull(); // 5 others waiting: not > 5
+    expect(opts(ids[5]).maxFps).toBeUndefined();
+    expect(enqueueSimRender(ids[6]).maxFps).toBe(30); // 6 others waiting
+    expect(opts(ids[6]).maxFps).toBe(30);
+    expect(simHealth().autoThrottle).toMatchObject({ threshold: 5, active: true });
+    // off at 0
+    setSimSettings({ autoThrottleQueue: 0 });
+    run("DELETE FROM jobs WHERE session_id = ?", ids[6]);
+    expect(enqueueSimRender(ids[6]).maxFps).toBeNull();
+    expect(simHealth().autoThrottle.active).toBe(false);
+  });
+
+  it("the worker claim carries render.maxFps: the admin cap, lowered by the job's auto-throttle", async () => {
+    process.env.WORKER_TOKEN = "worker-secret-for-tests-0123456789";
+    const { enqueue } = await import("@/lib/jobs");
+    const { run } = await import("@/lib/db");
+    const claim = await import("@/app/api/worker/claim/route");
+    const req = () =>
+      new Request("http://x/api/worker/claim", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.WORKER_TOKEN}` }, body: JSON.stringify({ worker: "w", kinds: ["render"] }) });
+    const { id } = await simSession(1, "Sim-20261220-093523-dddd0001");
+    enqueue("render", id, "queued", { maxFps: 30 });
+    expect((await (await claim.POST(req())).json()).render.maxFps).toBe(30);
+    run("DELETE FROM jobs");
+    enqueue("render", id);
+    expect((await (await claim.POST(req())).json()).render.maxFps).toBe(60);
+  });
+
+  it("a simcompare share never falls back to a lap the owner didn't share", async () => {
+    const { simCompareData } = await import("@/lib/sim-compare-data");
+    const { linkGeoref } = await import("@/lib/sim-link");
+    const { one } = await import("@/lib/db");
+    const realId = await realSession();
+    const trackId = one<{ track_id: number }>("SELECT track_id FROM sessions WHERE id = ?", realId)!.track_id;
+    const { id: sid } = await simSession(1, "Sim-20261220-093523-eeee0001");
+    const st = one<{ id: number }>("SELECT id FROM sim_tracks")!.id;
+    linkGeoref(1, st, trackId);
+    const gone = "Log-gone:1";
+    const shared = simCompareData(1, { sim: `${sid}:1`, real: gone, shared: true });
+    expect(shared).toEqual({ error: "This comparison is no longer available.", simTrackId: st });
+    expect(simCompareData(1, { sim: `${sid}:1`, real: null, shared: true })).toEqual({ error: "This comparison is no longer available." });
+    // the owner's own page still falls back to the track's fastest lap
+    const own = simCompareData(1, { sim: `${sid}:1`, real: gone });
+    expect("error" in own && own.error === "This comparison is no longer available.").toBe(false);
+  });
+
+  it("re-analysis keeps stars set on the website", async () => {
+    const { setLapStar, simSessionLaps } = await import("@/lib/sim");
+    const { storeAnalysis, Analysis } = await import("@/lib/ingest");
+    const { id } = await simSession(1, "Sim-20261220-093523-ffff0001");
+    expect(setLapStar(1, id, 3, true)).toBe(true);
+    const a = simAnalysis([{ num: 0, t: null }, { num: 1, t: 700 }, { num: 2, t: 650, valid: false }, { num: 3, t: 690 }]);
+    a.laps[1] = { ...a.laps[1], starred: true } as (typeof a.laps)[number];
+    storeAnalysis(id, Analysis.parse(a));
+    const stars = simSessionLaps(1, id).filter((l) => l.starred).map((l) => l.num);
+    expect(stars).toEqual([1, 3]);
+  });
+
+  it("a session never changes kind through an upload", async () => {
+    const { startUpload, UploadError } = await import("@/lib/ingest");
+    const { one } = await import("@/lib/db");
+    const realId = await realSession();
+    const name = "Log-20261203-192502 Willamina Loop - 12.46.036";
+    expect(() => startUpload(1, { name, files: [{ name: `${name}.lbsim`, size: 4 }] }, "web")).toThrow(UploadError);
+    expect(one<{ kind: string }>("SELECT kind FROM sessions WHERE id = ?", realId)!.kind).toBe("real");
+    const { id: sid } = await simSession(1, "Sim-20261220-093523-gggg0001");
+    expect(() => startUpload(1, { name: "Sim-20261220-093523-gggg0001", files: [{ name: "Sim-20261220-093523-gggg0001.csv", size: 4 }] }, "web")).toThrow(UploadError);
+    expect(one<{ kind: string }>("SELECT kind FROM sessions WHERE id = ?", sid)!.kind).toBe("sim");
+    // the companion re-sending its own sim session still works
+    expect(startUpload(1, { name: "Sim-20261220-093523-gggg0001", files: [{ name: "Sim-20261220-093523-gggg0001.lbsim", size: 4 }] }, "web").id).toBe(sid);
+  });
+
+  it("export-my-data includes the sim columns and track links", async () => {
+    const { exportMetadata } = await import("@/lib/account");
+    const { linkGeoref } = await import("@/lib/sim-link");
+    const { one } = await import("@/lib/db");
+    const realId = await realSession();
+    const trackId = one<{ track_id: number }>("SELECT track_id FROM sessions WHERE id = ?", realId)!.track_id;
+    const { id: sid } = await simSession(1, "Sim-20261220-093523-hhhh0001");
+    const st = one<{ id: number }>("SELECT id FROM sim_tracks")!.id;
+    linkGeoref(1, st, trackId);
+    const m = exportMetadata(1);
+    const row = (m.sessions.sessions as Record<string, unknown>[]).find((s) => s.id === sid)!;
+    expect(row).toMatchObject({ kind: "sim", sim: "ac", sim_track_id: st, video_offset_s: 0 });
+    expect(row.sim_car_id).toBeTypeOf("number");
+    expect(m.tracks.track_links).toEqual([expect.objectContaining({ sim_track_id: st, track_id: trackId, method: "georef", sim_track_key: "willamina_loop" })]);
+    expect(exportMetadata(2).tracks.track_links).toEqual([]);
+  });
+
+  it("the offset nudge says whether it could re-render", async () => {
+    const { setVideoOffset } = await import("@/lib/sim");
+    const { run, one } = await import("@/lib/db");
+    const { id } = await simSession(1, "Sim-20261220-093523-iiii0001");
+    expect(setVideoOffset(1, id, 0.2)).toEqual({ ok: true, rerender: false }); // no raw video
+    run("INSERT INTO files (session_id, kind, name, size, received, created_at, updated_at) VALUES (?, 'video', 'v.mp4', 10, 10, 1, 1)", id);
+    expect(setVideoOffset(1, id, 0.3)).toEqual({ ok: true, rerender: true });
+    expect(one("SELECT 1 AS x FROM jobs WHERE session_id = ? AND kind = 'render'", id)).toBeTruthy();
+    run("UPDATE files SET deleted_at = 5 WHERE session_id = ? AND kind = 'video'", id);
+    expect(setVideoOffset(1, id, 0.4)).toEqual({ ok: true, rerender: false });
+    expect(setVideoOffset(2, id, 0.4).ok).toBe(false);
+  });
 });

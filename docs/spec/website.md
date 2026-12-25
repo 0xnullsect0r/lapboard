@@ -25,6 +25,9 @@ The default track's page (same component as `/tracks/:id`, eyebrow "DEFAULT TRAC
 While a phone is uploading, a small "1 upload in progress · 43%" note above it links to that
 session (to `/sessions` when there are several; "paused" when every one is stalled).
 Empty state (no tracks): "Pair the phone app or upload a TrackAddict recording" with links.
+Below the track board (or the empty state), only for a user with sim sessions: the **Sim racing**
+tile, the newest three sim sessions (track, SIM tag, date · car · laps, best lap) with
+"N sessions · all sim racing" linking to `/sim` (docs/spec/sim.md). Then the drag bests.
 
 ## Tracks `/tracks`
 

@@ -63,8 +63,13 @@ export function startUpload(uid: number, body: z.infer<typeof StartBody>, source
   const title = [parsed.track, parsed.lap].filter(Boolean).join(" - ") || body.name;
   const files: FileRow[] = [];
   tx(() => {
-    const existing = one<{ user_id: number }>("SELECT user_id FROM sessions WHERE id = ?", id);
+    const existing = one<{ user_id: number; kind: string }>("SELECT user_id, kind FROM sessions WHERE id = ?", id);
     if (existing && existing.user_id !== uid) throw new UploadError("That recording name can't be used.");
+    // A session never changes kind (docs/spec/sim.md): a .lbsim under a real session's name, or real
+    // files under a sim session's name, is refused before any file row or byte is touched.
+    const sending = body.files.map((f) => kindOf(f.name));
+    if (existing?.kind === "real" && sending.includes("sim")) throw new UploadError("That recording name is already a real session: a sim session can't be uploaded under it.");
+    if (existing?.kind === "sim" && sending.some((k) => k === "csv" || k === "tad")) throw new UploadError("That recording name is already a sim session.");
     if (!existing) {
       run(
         "INSERT INTO sessions (id, client_id, user_id, title, status, source, created_at, updated_at) VALUES (?, ?, ?, ?, 'uploading', ?, ?, ?)",
@@ -166,6 +171,13 @@ export function completeUpload(id: string): { ok: true; videoDropped: boolean } 
 /* ---------------------------------------------------------------- analysis results (from the worker) */
 
 const Pt = z.tuple([z.number(), z.number()]);
+/** Longest sim session the web accepts, matching the worker's MAX_DURATION (docs/spec/sim.md, "Validation"). */
+export const SIM_MAX_DURATION_S = 6 * 3600;
+// Zod 4's z.number() already refuses NaN and ±Infinity; these numeric trace columns are checked by hand
+// because `trace` is a free-form record.
+const TRACE_NUMERIC = ["t", "lat", "lon", "spd", "x", "y", "z"] as const;
+const finiteArray = (v: unknown) => Array.isArray(v) && v.every((n) => typeof n === "number" && Number.isFinite(n));
+
 export const Analysis = z.object({
   track: z.string().min(1).max(120),
   title: z.string().max(200).optional(),
@@ -210,6 +222,27 @@ export const Analysis = z.object({
   trail: TrailResult.optional(),
   // A sim session (a .lbsim file); stored by lib/sim.ts storeSimAnalysis.
   sim: SimBlock.optional(),
+}).superRefine((a, ctx) => {
+  // Sim telemetry is validated as hard as the worker does (lapboard_worker/sim.py): at most 6 h, and
+  // every timing number and trace column finite and inside the session.
+  if (!a.sim) return;
+  const max = SIM_MAX_DURATION_S;
+  const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
+  if (a.duration_s < 0 || a.duration_s > max) bad(["duration_s"], "sim session longer than 6 h");
+  if (a.distance_m < 0) bad(["distance_m"], "negative distance");
+  a.laps.forEach((l, i) => {
+    if (l.time_s != null && (l.time_s <= 0 || l.time_s > max)) bad(["laps", i, "time_s"], "lap time out of range");
+    if (l.start_t < -max || l.start_t > 2 * max || (l.end_t != null && (l.end_t < l.start_t || l.end_t > 2 * max))) bad(["laps", i], "lap outside the session");
+  });
+  a.sectors.forEach((x, i) => {
+    if (x.time_s < 0 || x.time_s > max || x.end_t < x.start_t) bad(["sectors", i], "sector time out of range");
+  });
+  for (const k of TRACE_NUMERIC) {
+    const v = a.trace[k];
+    if (v !== undefined && !finiteArray(v)) bad(["trace", k], `trace.${k} must be finite numbers`);
+  }
+  const t = a.trace.t;
+  if (Array.isArray(t) && t.length > 1 && finiteArray(t) && (t[t.length - 1] as number) - (t[0] as number) > max) bad(["trace", "t"], "sim trace longer than 6 h");
 });
 export type AnalysisT = z.infer<typeof Analysis>;
 

@@ -86,11 +86,16 @@ export function exportMetadata(uid: number) {
       tracks: all("SELECT id, name, notes, created_at, definition, def_version FROM tracks WHERE user_id = ?", uid),
       layouts: all("SELECT l.* FROM layouts l JOIN tracks t ON t.id = l.track_id WHERE t.user_id = ?", uid),
       routes: all("SELECT r.* FROM track_routes r JOIN tracks t ON t.id = r.track_id WHERE t.user_id = ?", uid),
+      // Sim racing (docs/spec/sim.md): which sim track is which real track, with its fit transform.
+      track_links: all(
+        "SELECT tl.sim_track_id, st.sim, st.key AS sim_track_key, st.layout AS sim_track_layout, st.name AS sim_track_name, tl.track_id, tl.method, tl.transform, tl.residual_m, tl.created_at FROM track_links tl LEFT JOIN sim_tracks st ON st.id = tl.sim_track_id WHERE tl.user_id = ?",
+        uid,
+      ),
     },
     cars: all("SELECT id, name, notes, created_at FROM cars WHERE user_id = ?", uid),
     sessions: {
       sessions: all(
-        "SELECT id, client_id, title, track_id, layout_id, car_id, started_at, duration_s, distance_m, vmax, unit, best_lap_s, laps_done, status, video_status, mode, meta, notes, source, created_at, updated_at FROM sessions WHERE user_id = ?",
+        "SELECT id, client_id, title, track_id, layout_id, car_id, started_at, duration_s, distance_m, vmax, unit, best_lap_s, laps_done, status, video_status, mode, meta, notes, source, created_at, updated_at, kind, sim, sim_track_id, sim_car_id, video_offset_s FROM sessions WHERE user_id = ?",
         uid,
       ),
       laps: all("SELECT l.* FROM laps l JOIN sessions s ON s.id = l.session_id WHERE s.user_id = ?", uid),

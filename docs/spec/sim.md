@@ -112,7 +112,9 @@ track is linked.
 1. The companion pairs as a `sim` device and uploads `<name>.lbsim` (+ `<name>.mp4`, the joined lap
    clips) through the normal upload protocol (`docs/upload-protocol.md`), session name
    `Sim-YYYYMMDD-HHMMSS-<uuid8>`. A `.lbsim` can also be dropped on `/upload`. A sim file can't be
-   mixed with a TrackAddict csv, or sent with a real `trackId`.
+   mixed with a TrackAddict csv, or sent with a real `trackId`. A session never changes kind: a
+   `.lbsim` under an existing real session's name, or a csv/tad under a sim session's name, is refused
+   (400) before any file row is touched.
 2. The `analyze` job (no new job kind: workers keep `WORKER_KINDS=analyze,render`) sees the `sim` file
    and runs `analyze_sim`: georef, 10 Hz trace with x/y/z and channels, distance, laps (0 = out lap,
    the last partial lap open), sectors from the sim's splits, g forces (the sim's accelerometer when it
@@ -120,6 +122,12 @@ track is linked.
 3. `storeSimAnalysis` (`lib/sim.ts`): upserts the sim track and car, writes the session
    (`kind='sim'`, no real track), laps with `valid`/`starred`, sectors, the gzipped trace, auto-links
    a georef course to the user's matching real track, and queues the render when there's video.
+   A re-analysis keeps stars set on the website (a lap is starred if the `.lbsim` or the site says so).
+   **Validation** (web, `Analysis` in `lib/ingest.ts`, matching the worker's `MAX_DURATION`): every
+   number finite (zod 4 refuses NaN/±Infinity); for sim analyses `duration_s` ≤ 6 h (21,600 s), lap
+   and sector times in (0, 6 h], laps inside the session, the trace columns `t/lat/lon/spd/x/y/z`
+   arrays of finite numbers and `t` spanning at most 6 h; at most 2,000 laps. Real analyses keep no
+   duration cap.
 
 `GET /api/device/sim?sim&track&layout&car` gives the companion the user's PB on that track and car
 (valid laps) and the site's `maxClips`, so it can choose which laps to upload.
@@ -135,6 +143,16 @@ track is linked.
   Over 15 m mean residual the page warns. The sim side is `simFitLine()`: the sim track's
   `centerline` (AC's AI line) when stored, else the user's fastest valid lap (or newest drive) in
   world x/z. Either way only a user who has driven the sim track can fit it.
+* **Linking UI** (`SimLinkPanel` on `/sim/tracks/[id]`): pick the real track → **Next** loads both
+  lines (`GET /api/sim/tracks/[id]/link?track=`: the sim best lap and the real reference line,
+  thinned to 600 points, start/finish first, in driving order; `lib/sim-link-lines.ts`). Both are drawn
+  side by side (`LinePick`) with direction chevrons and a start/finish flag.
+  - Georef: the flags are pre-filled (the start of each lap); the user confirms both go the same way
+    round → `POST {trackId, method:"georef"}`.
+  - Fit (any other track, or "Fit instead"): the user clicks each map (arrow keys nudge) to put the
+    flag on the start/finish and confirms the direction → `POST {trackId, method:"fit", marks:{sim:[x,z],
+    real:[lat,lon]}}`. The result step shows the mean gap and warns above 15 m; **Mark again** redoes
+    it, and a linked fit track offers **Re-mark**.
 * `geoTrace()` gives a sim trace real coordinates (georef as is, fit through the transform), after
   which lap compare, corners and sector layout run on the real track's distance axis.
 
@@ -150,6 +168,9 @@ track is linked.
   and corners on georef tracks, lap compare against the sim PB. `/sessions/[id]` redirects here.
 * Settings → Devices: **Pair a sim PC** next to Pair a phone.
 * `SessionList` links sim rows to `/sim/sessions/…` with a SIM tag.
+* Board `/`: a **Sim racing** tile (`SimHomeTile`, data `homeSimTile()`), only when the user has sim
+  sessions: the newest three with the SIM tag, track, date, car, laps and best lap, and a link to
+  `/sim`. The real track board above it is unchanged.
 
 ## Assetto Corsa app and UDP protocol
 
@@ -253,7 +274,14 @@ Tested against AC's own HUD lap timer in the same video frame:
 
 Admin → Health → **Sim racing**: sim sessions, drivers, sim render queue, sim raw/overlay/telemetry
 storage, and the switches (`lib/sim-settings.ts`, global `settings` rows `sim.*`): sim video on/off,
-max resolution (1080/720) and frame rate (60/30), lap clips per session (default 5).
+max resolution (1080/720) and frame rate (60/30), lap clips per session (default 5), and the
+**auto-throttle** threshold `autoThrottleQueue` (default 5, 0 = off): a sim clip render queued
+(`enqueueSimRender`: after analysis, the offset nudge, or Render again) while more than that many sim
+renders are already waiting gets `maxFps: 30` in its job `opts`. The worker claim sends sim renders
+`render.maxFps` = min(admin max frame rate, the job's `maxFps`); the worker renders at most that. Health
+shows "auto-throttle on: new renders at 30 fps" while the queue is over the threshold.
+The offset nudge re-renders only while the raw clip is kept; after retention it saves and says the
+overlay can't be re-rendered (`rerender: false` from `POST /api/sim/sessions/[id]`).
 Settings → **Sim racing**: the user's upload policy, which the companion follows when its own is
 `auto` (the default).
 
@@ -278,5 +306,8 @@ All / Real / Sim filter; they open like real sessions. Older apps get real sessi
 ## Privacy
 
 Sim sessions are private like real ones; share links work (session kind; `simcompare` for the
-compare view). Export-all-my-data includes `.lbsim` files; account deletion removes sim sessions
+compare view). A `simcompare` link shows exactly the two shared laps: when either is gone or the real
+lap is no longer on the linked track (re-link, move, delete) it says "no longer available" and never
+falls back to another lap. Export-all-my-data includes `.lbsim` files, the sessions' `kind`, `sim`,
+`sim_track_id`, `sim_car_id`, `video_offset_s`, and the user's `track_links` (in tracks.json); account deletion removes sim sessions
 (cascade). Capture records only while a sim session is running; only chosen lap clips leave the PC.

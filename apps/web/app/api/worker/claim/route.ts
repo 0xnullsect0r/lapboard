@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { all, getSettings, one, run, now } from "@/lib/db";
 import { channelConfigs } from "@/lib/ingest";
-import { claim, markWorkerSeen } from "@/lib/jobs";
+import { claim, markWorkerSeen, parseOpts } from "@/lib/jobs";
 import { rawPath, relToData, renderPath } from "@/lib/storage";
 import { isWorker } from "@/lib/tokens";
 import { claimTrack } from "@/lib/tracks";
 import { simSectorRows } from "@/lib/sim";
 import { simChannelConfigs } from "@/lib/sim-channels";
+import { simSetting } from "@/lib/sim-settings";
 
 export const runtime = "nodejs";
 
@@ -91,6 +92,8 @@ export async function POST(req: Request) {
       sectorMargin: s.sectorMargin,
       channels: sim ? { ...simChannelConfigs(), ...channelConfigs(uid) } : channelConfigs(uid),
       ...(sim ? { sim: { offset: session.video_offset_s } } : {}),
+      // Sim renders: the frame-rate cap (admin max, lowered to 30 by the auto-throttle when the queue backed up).
+      ...(sim ? { maxFps: Math.min(Number(simSetting("maxRenderFps")) || 60, parseOpts(job.opts).maxFps ?? Infinity) } : {}),
       history,
       output: { local: relToData(renderPath(job.session_id)), upload: `/api/worker/upload/${job.id}` },
     };

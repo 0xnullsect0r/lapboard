@@ -130,6 +130,8 @@ export function storeSimAnalysis(uid: number, id: string, a: AnalysisT, opts: Jo
       id,
       uid,
     );
+    // Stars set on the website survive a re-analysis: a lap is starred if the .lbsim or the site says so.
+    const starredBefore = new Set(all<{ num: number }>("SELECT num FROM laps WHERE session_id = ? AND starred = 1", id).map((r) => r.num));
     run("DELETE FROM laps WHERE session_id = ?", id);
     run("DELETE FROM sectors WHERE session_id = ?", id);
     for (const l of a.laps) {
@@ -142,7 +144,7 @@ export function storeSimAnalysis(uid: number, id: string, a: AnalysisT, opts: Jo
         l.end_t,
         l.vmax,
         l.valid === false ? 0 : 1,
-        l.starred ? 1 : 0,
+        l.starred || starredBefore.has(l.num) ? 1 : 0,
       );
     }
     for (const x of a.sectors) {
@@ -171,9 +173,29 @@ export function storeSimAnalysis(uid: number, id: string, a: AnalysisT, opts: Jo
       return { render: "none" as const };
     }
     run("UPDATE sessions SET video_status = 'queued' WHERE id = ?", id);
-    enqueue("render", id);
+    enqueueSimRender(id);
     return { render: "queued" as const };
   });
+}
+
+/* ---------------------------------------------------------------- render queue */
+
+/** Sim clip renders waiting for a worker (other than `except`'s). */
+export const pendingSimRenders = (except = "") =>
+  one<{ n: number }>("SELECT COUNT(*) AS n FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE s.kind = 'sim' AND j.kind = 'render' AND j.status = 'queued' AND j.session_id != ?", except)?.n ?? 0;
+
+/** The auto-throttle (docs/spec/sim.md, "Video storage and cost"): on when the sim render queue is over the admin threshold. */
+export function simAutoThrottle(except = ""): { threshold: number; pending: number; active: boolean } {
+  const threshold = Number(simSetting("autoThrottleQueue")) || 0;
+  const pending = pendingSimRenders(except);
+  return { threshold, pending, active: threshold > 0 && pending > threshold };
+}
+
+/** Queues a sim clip render; while the queue is backed up the job carries maxFps 30 (render.maxFps for the worker). */
+export function enqueueSimRender(id: string): { jobId: number; maxFps: number | null } {
+  const throttled = simAutoThrottle(id).active;
+  const jobId = enqueue("render", id, "queued", throttled ? { maxFps: 30 } : undefined);
+  return { jobId, maxFps: throttled ? 30 : null };
 }
 
 /* ---------------------------------------------------------------- linking (filled in by lib/sim-link.ts) */
@@ -223,6 +245,13 @@ export function listSimSessions(uid: number, o: { simTrackId?: number; limit?: n
   return o.simTrackId
     ? all<SimSessionRow>(`${SIM_SELECT} WHERE s.user_id = ? AND s.kind = 'sim' AND s.sim_track_id = ? ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, uid, o.simTrackId, lim)
     : all<SimSessionRow>(`${SIM_SELECT} WHERE s.user_id = ? AND s.kind = 'sim' ORDER BY COALESCE(s.started_at, s.created_at) DESC LIMIT ?`, uid, lim);
+}
+
+/** The home tile (docs/spec/website.md, "Board"): the newest few sim sessions, or null when the user has none. */
+export function homeSimTile(uid: number, limit = 3): { total: number; recent: SimSessionRow[] } | null {
+  const total = one<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND kind = 'sim'", uid)?.n ?? 0;
+  if (!total) return null;
+  return { total, recent: listSimSessions(uid, { limit }) };
 }
 
 export const getSimSession = (uid: number, id: string) => one<SimSessionRow>(`${SIM_SELECT} WHERE s.id = ? AND s.user_id = ? AND s.kind = 'sim'`, id, uid);
@@ -376,20 +405,29 @@ export function simMeta(metaJson: string): SimBlockT | null {
   }
 }
 
-/** The driver's star on a lap (the companion uploads starred laps' video by default). */
+/**
+ * The driver's star on a lap, set on the website. It is kept across re-analysis (storeSimAnalysis ORs it
+ * with the .lbsim's star). The companion's upload policy uses the stars it knows at the end of the
+ * session (in-game); a star added here later doesn't make the companion upload that lap's clip.
+ */
 export function setLapStar(uid: number, id: string, num: number, starred: boolean): boolean {
   return Number(run("UPDATE laps SET starred = ? WHERE session_id = ? AND num = ? AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = ? AND s.user_id = ? AND s.kind = 'sim')", starred ? 1 : 0, id, num, id, uid).changes) === 1;
 }
 
-/** Shifts telemetry against the video (seconds, + = telemetry later) and re-renders. */
-export function setVideoOffset(uid: number, id: string, offset: number): boolean {
+/**
+ * Shifts telemetry against the video (seconds, + = telemetry later) and re-renders when the raw clip
+ * is still on the server. `rerender` false: saved, but retention already deleted the raw video, so the
+ * overlay can't be re-rendered with the new offset.
+ */
+export function setVideoOffset(uid: number, id: string, offset: number): { ok: boolean; rerender: boolean } {
   const o = Math.max(-5, Math.min(5, Math.round(offset * 1000) / 1000));
   const ok = Number(run("UPDATE sessions SET video_offset_s = ?, updated_at = ? WHERE id = ? AND user_id = ? AND kind = 'sim'", o, now(), id, uid).changes) === 1;
   if (ok && one("SELECT 1 AS x FROM files WHERE session_id = ? AND kind = 'video' AND deleted_at IS NULL AND received = size AND size > 0", id)) {
     run("UPDATE sessions SET video_status = 'queued' WHERE id = ?", id);
-    enqueue("render", id);
+    enqueueSimRender(id);
+    return { ok, rerender: true };
   }
-  return ok;
+  return { ok, rerender: false };
 }
 
 /** The sim track's stored centerline (re-checked: it's shared content), or null. */
@@ -431,6 +469,7 @@ export function simHealth() {
     links: n("SELECT COUNT(*) AS n FROM track_links"),
     queued: n("SELECT COUNT(*) AS n FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE s.kind = 'sim' AND j.kind = 'render' AND j.status = 'queued'"),
     rendering: n("SELECT COUNT(*) AS n FROM jobs j JOIN sessions s ON s.id = j.session_id WHERE s.kind = 'sim' AND j.kind = 'render' AND j.status = 'running'"),
+    autoThrottle: simAutoThrottle(),
     rawBytes: bytes("video"),
     renderBytes: bytes("render"),
     simBytes: bytes("sim"),

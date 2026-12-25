@@ -11,6 +11,7 @@ const Body = z.object({
   maxRenderHeight: z.union([z.literal(720), z.literal(1080)]).optional(),
   maxRenderFps: z.union([z.literal(30), z.literal(60)]).optional(),
   maxClips: z.number().int().min(1).max(20).optional(),
+  autoThrottleQueue: z.number().int().min(0).max(100).optional(),
 });
 
 /** Admin → Health → Sim racing: site-wide sim video controls (docs/spec/sim.md, "Video storage and cost"). */
