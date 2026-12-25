@@ -252,7 +252,7 @@ jobs:
           python apps/sim/packaging/make_icon.py apps/sim/packaging/icon.ico
       - run: pyinstaller --noconfirm --distpath dist --workpath build lapboard_sim.spec
         working-directory: apps/sim/packaging
-      - name: Smoke test (fake adapter and fake server: starts, pairs, uploads; no window)
+      - name: "Smoke test (fake adapter and fake server: starts, pairs, uploads; no window)"
         run: |
           export LOCALAPPDATA="$RUNNER_TEMP"
           apps/sim/packaging/dist/LapboardSim.exe smoke
