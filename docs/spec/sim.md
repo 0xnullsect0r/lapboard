@@ -131,6 +131,10 @@ track is linked.
 
 `GET /api/device/sim?sim&track&layout&car` gives the companion the user's PB on that track and car
 (valid laps) and the site's `maxClips`, so it can choose which laps to upload.
+`GET /api/device/sim/stars?sessions=<name>,<name>` (at most 50 names, the upload names the
+companion uses) → `{"<name>": [lap nums starred]}` for the device's user's sim sessions among them
+(others' sessions, real sessions and unknown names are left out): how the companion learns about
+stars added on the website after the session ended.
 
 ## Linking and comparing
 
@@ -221,6 +225,11 @@ Each queue item has a lock that the upload thread holds while it sends the item,
 rewrites the files or manifest of an item in flight: it is saved as `pending_push.json` and runs when
 that upload ends (also after a restart); a push rebuilds clips in `clips.new` and swaps them in only
 on success, and says why when a lap can't be cut (no video sync point, lap not on the recording).
+Every 10 minutes (first 30 s after start; not while a session is recorded or processed, nor with
+upload `none`) the companion asks `/api/device/sim/stars` about its uploaded sessions that still have
+the local recording and pushes each starred lap that has no clip yet, through the same push path
+(deferred while that item uploads). Each (session, lap) is tried once per run; offline it tries next
+time; a 404 (a server from before this endpoint) waits 6 h and logs once.
 Window: Status (pair, sim, recording/paused, version-mismatch warning, last lap, ★), Sessions (queue,
 open on Lapboard, push other laps' video, retry), Settings; a banner with **Download** (opens the
 release page) when `updater.py` finds a newer release. `--headless` for no window; it logs the same
@@ -248,7 +257,8 @@ keyframe earlier than asked, which would put the overlay a second off). Clips ar
 `<name>.mp4`; the `.lbsim` clip table says where each lap sits. Which laps: `policy.py` (best valid,
 faster than the PB from `/api/device/sim`, starred; at most `maxClips`; with no valid lap, the
 fastest). The full recording stays on the PC `keep_days` so other laps can be pushed later
-(Sessions → Push laps; the re-upload sends `replace: true`, since a changed `.lbsim` can keep its size).
+(Sessions → Push laps, or automatically when a lap is starred on the website: see Companion; the
+re-upload sends `replace: true`, since a changed `.lbsim` can keep its size).
 
 **Render** (`do_render_sim` in the worker): the joined video is split back into clips; each gets a
 telemetry CSV (`sim.clip_csv`: Time 0 = its first frame, `video_offset_s` applied, the clip's lap

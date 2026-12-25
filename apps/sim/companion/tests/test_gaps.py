@@ -321,3 +321,109 @@ def test_cleanup_applies_retention_to_failed_items(tmp_path):
     left = sorted(m["name"] for m in q.items())
     assert left == ["new-done", "new-failed", "queued"]
     assert not (tmp_path / "s-old-failed").exists() and (tmp_path / "s-new-failed" / "recording.mkv").exists()
+
+
+# ---------------------------------------------------------------- laps starred on the website get their video pushed
+
+@pytest.fixture
+def star_comp(tmp_path, monkeypatch):
+    from lapboard_sim.fakeserver import TOKEN
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
+    monkeypatch.setattr(config, "get_token", lambda server: TOKEN)
+    from lapboard_sim import service
+
+    with FakeLapboard() as srv:
+        logs = []
+        c = service.Companion(config.Settings(server=srv.url), log=logs.append, adapter_factory=_Adapter)
+        c.test_logs = logs
+        c.pushed = []
+        c._push_laps_locked = lambda n, laps: c.pushed.append((n, laps))
+        c.srv = srv
+        yield c
+        c.queue.stop()
+
+
+def _done_item(comp, tmp_path, name, clips=(1,), recording=True, status="done", video_t0=3.0, laps=(1, 2, 3)):
+    d = tmp_path / ("s-" + name)
+    d.mkdir()
+    rec = d / "recording.mkv"
+    if recording:
+        rec.write_bytes(b"\0")
+    meta = {"session_dir": str(d), "recording": str(rec), "video_t0": video_t0, "laps": [{"num": n} for n in laps], "clips": list(clips)}
+    comp.queue.add(name, [], meta)
+    qd = os.path.join(comp.queue.root, name)
+    m = comp.queue._read(qd)
+    m["status"] = status
+    comp.queue._write(qd, m)
+
+
+def test_sync_stars_pushes_website_stars_without_a_clip(star_comp, tmp_path):
+    c, srv = star_comp, star_comp.srv
+    _done_item(c, tmp_path, "Sim-A", clips=(1,))
+    _done_item(c, tmp_path, "Sim-B", clips=(2,))
+    _done_item(c, tmp_path, "Sim-gone", recording=False)   # recording past keep_days / deleted
+    _done_item(c, tmp_path, "Sim-nosync", video_t0=None)   # never lined up: nothing can be cut
+    _done_item(c, tmp_path, "Sim-queued", status="queued")
+    srv.stars = {"Sim-A": [1, 3, 9], "Sim-B": [2], "Sim-gone": [3], "Sim-nosync": [3], "Sim-queued": [3]}
+    assert c.sync_stars() == {"Sim-A": [3]}  # lap 1 already has its clip, lap 9 isn't in the session
+    assert c.pushed == [("Sim-A", [3])]
+    assert srv.star_requests == [["Sim-A", "Sim-B"]]
+    assert any("lap 3 starred on Lapboard" in l for l in c.test_logs)
+    # the same star isn't pushed again (the manifest's clips update only after the re-upload)
+    assert c.sync_stars() == {}
+    assert c.pushed == [("Sim-A", [3])]
+
+
+def test_sync_stars_batches_and_skips_while_recording(star_comp, tmp_path):
+    c, srv = star_comp, star_comp.srv
+    for i in range(53):
+        _done_item(c, tmp_path, f"Sim-{i:03d}")
+    srv.stars = {"Sim-052": [2]}
+    c.recorder.cur = object()  # a session is being recorded: no ffmpeg next to the game
+    assert c.sync_stars() == {} and srv.star_requests == []
+    c.recorder.cur = None
+    assert c.sync_stars() == {"Sim-052": [2]}
+    assert [len(r) for r in srv.star_requests] == [50, 3]
+
+
+def test_sync_stars_tolerates_old_servers_and_offline(star_comp, tmp_path):
+    from lapboard_sim import service
+
+    c, srv = star_comp, star_comp.srv
+    _done_item(c, tmp_path, "Sim-A")
+    srv.stars = {"Sim-A": [3]}
+    srv.stars_supported = False
+    before = time.monotonic()
+    assert c.sync_stars() == {}
+    assert c._stars_next >= before + service.STARS_OLD_SERVER - 1
+    assert c.sync_stars() == {}
+    assert sum("doesn't report website stars" in l for l in c.test_logs) == 1
+    assert c.pushed == []
+    # unreachable server: nothing happens, no exception
+    c.s.server = "http://127.0.0.1:9"
+    assert c.sync_stars() == {}
+    assert c.pushed == []
+
+
+def test_sync_stars_defers_when_the_item_is_uploading(star_comp, tmp_path):
+    c, srv = star_comp, star_comp.srv
+    _done_item(c, tmp_path, "Sim-A")
+    srv.stars = {"Sim-A": [2, 3]}
+    lk = c.queue.lock("Sim-A")
+    acquired, hold = threading.Event(), threading.Event()
+
+    def holder():
+        with lk:
+            acquired.set()
+            hold.wait(5)
+
+    threading.Thread(target=holder, daemon=True).start()
+    assert acquired.wait(5)
+    try:
+        assert c.sync_stars() == {"Sim-A": [2, 3]}
+        assert c.pushed == [] and c.queue.pending_push("Sim-A") == [2, 3]
+    finally:
+        hold.set()

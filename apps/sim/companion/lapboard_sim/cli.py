@@ -174,6 +174,9 @@ def smoke(s):
                 doc = json.loads(gzip.decompress(sent)) if same else {}
                 check("upload", bool(res.get("ok")) and sess.get("complete") and same and len(doc.get("t", [])) == 200,
                       f"{len(sent)} bytes, {res.get('url')}")
+                srv.stars = {"Sim-smoke": [1]}
+                st = Client(srv.url, c.token).sim_stars(["Sim-smoke", "Sim-other"])
+                check("stars", st == {"Sim-smoke": [1]}, f"{st}")
         except Exception as e:
             check("pair + upload", False, f"{type(e).__name__}: {e}")
 

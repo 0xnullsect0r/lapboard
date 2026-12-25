@@ -502,6 +502,41 @@ describe("sim sessions", () => {
     expect(stars).toEqual([1, 3]);
   });
 
+  it("GET /api/device/sim/stars: the device user's sim sessions' website stars, by client id", async () => {
+    const { GET } = await import("@/app/api/device/sim/stars/route");
+    const { setLapStar } = await import("@/lib/sim");
+    const { createDevice } = await import("@/lib/tokens");
+    const get = (q: string, token?: string) => GET(new Request(`http://x/api/device/sim/stars?sessions=${encodeURIComponent(q)}`, { headers: token ? { authorization: `Bearer ${token}` } : {} }));
+    const a = "Sim-20261220-093523-ssss0001";
+    const b = "Sim-20261220-093523-ssss0002";
+    const other = "Sim-20261220-093523-ssss0003";
+    const { id: ida } = await simSession(1, a);
+    await simSession(1, b);
+    const { id: ido } = await simSession(2, other);
+    const realId = await realSession();
+    expect(setLapStar(1, ida, 3, true)).toBe(true);
+    expect(setLapStar(1, ida, 1, true)).toBe(true);
+    expect(setLapStar(2, ido, 1, true)).toBe(true);
+
+    expect((await get(a)).status).toBe(401);
+    expect((await get(a, "nope")).status).toBe(401);
+
+    const { token } = createDevice(1, "Sim PC");
+    const res = await get(`${a},${b},${other},Log-20261203-192502,Sim-nope`, token);
+    expect(res.status).toBe(200);
+    // another user's session, a real session and an unknown name are left out
+    expect(await res.json()).toEqual({ [a]: [1, 3], [b]: [] });
+    expect(realId).toBeTruthy();
+    expect(await (await get("", token)).json()).toEqual({});
+
+    // at most 50 names are looked at
+    const many = [...Array.from({ length: 50 }, (_, i) => `Sim-x-${i}`), a].join(",");
+    expect(await (await get(many, token)).json()).toEqual({});
+
+    const { token: t2 } = createDevice(2, "Other PC");
+    expect(await (await get(`${a},${other}`, t2)).json()).toEqual({ [other]: [1] });
+  });
+
   it("a session never changes kind through an upload", async () => {
     const { startUpload, UploadError } = await import("@/lib/ingest");
     const { one } = await import("@/lib/db");

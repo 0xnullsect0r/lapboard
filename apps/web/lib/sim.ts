@@ -407,8 +407,9 @@ export function simMeta(metaJson: string): SimBlockT | null {
 
 /**
  * The driver's star on a lap, set on the website. It is kept across re-analysis (storeSimAnalysis ORs it
- * with the .lbsim's star). The companion's upload policy uses the stars it knows at the end of the
- * session (in-game); a star added here later doesn't make the companion upload that lap's clip.
+ * with the .lbsim's star). The companion picks up stars added here later through
+ * GET /api/device/sim/stars (every 10 minutes) and uploads that lap's clip while it still has the
+ * session's local recording (keep_days).
  */
 export function setLapStar(uid: number, id: string, num: number, starred: boolean): boolean {
   return Number(run("UPDATE laps SET starred = ? WHERE session_id = ? AND num = ? AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = ? AND s.user_id = ? AND s.kind = 'sim')", starred ? 1 : 0, id, num, id, uid).changes) === 1;

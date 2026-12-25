@@ -16,6 +16,11 @@ from .recorder import Recorder, Session, write_lbsim
 from .uploadq import UploadQueue
 from . import video as vid
 
+STARS_EVERY = 600.0            # how often to ask the website which laps were starred there (s)
+STARS_FIRST = 30.0             # the first check, this long after start
+STARS_OLD_SERVER = 6 * 3600.0  # after a 404: a server from before /api/device/sim/stars
+STARS_BATCH = 50               # session names per request (the server's cap)
+
 
 class Companion:
     def __init__(self, settings: config.Settings | None = None, log=None, adapter_factory=None):
@@ -38,6 +43,10 @@ class Companion:
         self.version_warning = ""      # the in-game app and the companion are from different releases
         self._warned_app = None
         self.update_info: dict | None = None   # a newer release (updater.latest()), when there is one
+        self._stars_next = time.monotonic() + STARS_FIRST
+        self._stars_busy = False
+        self._stars_tried: set[tuple[str, int]] = set()   # (session, lap) pushes already attempted for a website star
+        self._stars_warned_old = False
 
     # -------------------------------------------------------------- plumbing
     def log(self, msg):
@@ -148,6 +157,18 @@ class Companion:
     def _ticker(self):
         while not self.stop_ev.wait(1.0):
             self.recorder.tick()
+            if not self._stars_busy and time.monotonic() >= self._stars_next:
+                self._stars_next = time.monotonic() + STARS_EVERY
+                self._stars_busy = True
+                threading.Thread(target=self._sync_stars_bg, name="sync-stars", daemon=True).start()
+
+    def _sync_stars_bg(self):
+        try:
+            self.sync_stars()
+        except Exception as e:
+            self.log(f"checking stars on Lapboard failed: {e}")
+        finally:
+            self._stars_busy = False
 
     # -------------------------------------------------------------- recorder callbacks
     def _session_dir(self, s: Session) -> str:
@@ -278,6 +299,58 @@ class Companion:
         finally:
             lk.release()
         return "queued"
+
+    def sync_stars(self) -> dict[str, list[int]]:
+        """Laps starred on the website after the session ended get their video uploaded too
+        (docs/spec/sim.md, "What gets uploaded"): asks `/api/device/sim/stars` about the uploaded
+        sessions that still have their local recording (kept `keep_days`) and pushes the starred laps
+        that have no clip yet. Runs from the ticker every STARS_EVERY s, not while a session is being
+        recorded or processed (cutting clips would compete with the game). Offline: tried next time;
+        404 (an older server): checked again after STARS_OLD_SERVER. Returns {session: laps pushed}."""
+        if self.s.upload == "none" or self.recorder.cur is not None or self.processing:
+            return {}
+        c = self.client()
+        if not c:
+            return {}
+        cands = {}
+        for m in self.queue.items():
+            meta = m.get("meta") or {}
+            rec = meta.get("recording")
+            if m["status"] == "done" and meta.get("video_t0") is not None and rec and os.path.exists(rec):
+                cands[m["name"]] = m
+        names = list(cands)
+        pushed: dict[str, list[int]] = {}
+        for i in range(0, len(names), STARS_BATCH):
+            try:
+                stars = c.sim_stars(names[i:i + STARS_BATCH])
+            except Offline:
+                return pushed
+            except ApiError as e:
+                if e.status == 404:
+                    self._stars_next = time.monotonic() + STARS_OLD_SERVER
+                    if not self._stars_warned_old:
+                        self._stars_warned_old = True
+                        self.log("this Lapboard server doesn't report website stars yet: star laps in-game to upload their video")
+                return pushed
+            for name, laps in stars.items():
+                m = cands.get(name)
+                if not m:
+                    continue
+                meta = m["meta"]
+                have = set(meta.get("clips") or []) | set(self.queue.pending_push(name))
+                known = {l.get("num") for l in meta.get("laps") or []}
+                new = sorted(n for n in set(laps) if n not in have and (not known or n in known) and (name, n) not in self._stars_tried)
+                if not new:
+                    continue
+                self._stars_tried.update((name, n) for n in new)
+                what = ", ".join(f"lap {n}" for n in new)
+                self.log(f"{what} starred on Lapboard: uploading the video ({name})")
+                try:
+                    self.push_laps(name, new)
+                    pushed[name] = new
+                except Exception as e:  # ValueError says why (lap not on the recording…); ffmpeg errors too
+                    self.log(f"couldn't add the video of starred {what} to {name}: {e}")
+        return pushed
 
     def _run_pending_push(self, name: str):
         def go():
