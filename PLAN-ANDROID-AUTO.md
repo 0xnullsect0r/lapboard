@@ -249,7 +249,9 @@ If rejected: Android Auto ships in the GitHub build only while appealing. Sidelo
    Blindspot pack is installed or outside the US, with no camera avoidance there. The route preview
    says "Online route, no camera avoidance". Step 3 keeps `TripServices` for this path and deletes
    only Lapboard's own guidance code in `trip.kt` (guidance always runs on Blindspot's `Navigator`).
-2. **The car screen is view-only** (Ari, 2026-12-13). No start and no stop button on the car; recordings
+2. **The car screen is view-only** (Ari, 2026-12-13), amended 2026-12-24: Play's Android Auto review
+   requires "navigate to X" to lead to a route and guidance on the car, so the car can start a Navigate
+   trip (a GPS-only recording) and end a trip it started. Other recordings still
    are always started (and stopped) from the phone.
 3. **Play rejection fallback: ship GitHub-only while appealing.** Closed testing goes first.
 

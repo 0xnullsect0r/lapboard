@@ -25,25 +25,33 @@ class LapboardCarAppService : CarAppService() {
 class LapboardCarSession : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
         CarLink.connected(true)
+        CarDay.update(carContext)
         lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) = CarLink.connected(false)
         })
         val off = OffScreen(carContext)
         if (!Prefs(carContext).aaEnabled) return off
-        CarDestination.handle(carContext, intent)
+        val sm = carContext.getCarService(androidx.car.app.ScreenManager::class.java)
         // the "off" screen stays underneath, so turning the setting off later just pops back to it
-        carContext.getCarService(androidx.car.app.ScreenManager::class.java).push(off)
-        return CarMainScreen(carContext)
+        sm.push(off)
+        val main = CarMainScreen(carContext)
+        // a navigate intent that opened Lapboard: its answer goes on top of the main screen
+        val dest = CarDestination.screenFor(carContext, intent) ?: return main
+        sm.push(main)
+        return dest
     }
 
     /** Voice ("navigate to … with Lapboard") and other apps' destinations while the car shows Lapboard. */
     override fun onNewIntent(intent: Intent) {
         if (!Prefs(carContext).aaEnabled) return
-        CarDestination.handle(carContext, intent)
+        val dest = CarDestination.screenFor(carContext, intent) ?: return
         val sm = carContext.getCarService(androidx.car.app.ScreenManager::class.java)
-        // back to the main screen if something sits on top of it
-        if (sm.top !is CarMainScreen && sm.stackSize > 1) runCatching { sm.popToRoot(); sm.push(CarMainScreen(carContext)) }
+        runCatching { sm.popTo(MAIN_MARKER) }
+        sm.push(dest)
     }
+
+    /** Day/night switches the car map's style. */
+    override fun onCarConfigurationChanged(newConfiguration: android.content.res.Configuration) = CarDay.update(carContext)
 }
 
 /** Whether a car is showing Lapboard right now (for "Phone while connected" options; none in v1). */

@@ -87,6 +87,8 @@ data class CarScene(
     val zoomSteps: Int = 0,
     /** Bumped by Recenter / Overview to move the camera now. */
     val recenter: Int = 0,
+    /** The car is in day mode: the light map (Android Auto's quality rules: light by day, dark at night). */
+    val day: Boolean = false,
 )
 
 private const val ROUTE_BLUE = "#2E9BFF"
@@ -110,11 +112,19 @@ fun CarMap(scene: CarScene, visible: Rect?, input: CarInput) {
             onCreate(null)
             getMapAsync { m ->
                 m.uiSettings.setAllGesturesEnabled(false) // the car's gestures arrive through the surface callback
-                m.setStyle(Style.Builder().fromJson(styleJson(ctx))) { s -> addLayers(s, ctx.resources.displayMetrics.density * CAR_SCALE); style = s }
                 map = m
                 input.map = m
             }
         }
+    }
+    // The style follows the car's day/night mode; every layer effect below re-runs on the new style.
+    var styleDay by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(map, scene.day) {
+        val m = map ?: return@LaunchedEffect
+        if (styleDay == scene.day) return@LaunchedEffect
+        val day = scene.day
+        style = null
+        m.setStyle(Style.Builder().fromJson(styleJson(ctx, day))) { s -> addLayers(s, ctx.resources.displayMetrics.density * CAR_SCALE); styleDay = day; style = s }
     }
     DisposableEffect(Unit) {
         view.onStart(); view.onResume()

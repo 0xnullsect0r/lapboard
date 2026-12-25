@@ -1,68 +1,51 @@
 package dev.nullsect0r.lapboard.car
 
-import android.content.Context
 import android.content.Intent
 import androidx.car.app.CarContext
+import androidx.car.app.Screen
 import dev.nullsect0r.blindspot.car.auto.CarIntents
-import dev.nullsect0r.lapboard.Prefs
 import dev.nullsect0r.lapboard.core.Place
-import dev.nullsect0r.lapboard.nav.NavEngine
-import dev.nullsect0r.lapboard.nav.TripPlans
-import dev.nullsect0r.lapboard.ui.setup.HomeMode
-import dev.nullsect0r.lapboard.ui.setup.RecordTabMemory
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
  * Android Auto's navigate intent (NF-6: "Hey Google, navigate to … with Lapboard", or another app's
- * destination). The car is view-only (decision 2), so it never starts a trip: the destination goes into
- * the phone's Navigate plan (the Record tab switches to Navigate with it filled in) and the car says to
- * tap Go on the phone.
+ * destination), answered on the car: a place with coordinates goes straight to its route
+ * (CarRouteScreen: options, map, Start); a spoken name goes to search results first
+ * (CarSearchScreen). Play's Android Auto review (2026-12-22) asked for exactly this: results, a route
+ * and guidance for "navigate to X" on the car.
  */
 object CarDestination {
-    /** What the car says about it: null, "Finding …", the destination set, or why not. */
+    /** A note for the idle card (kept for messages about a destination; none set today). */
     data class Note(val title: String, val text: String)
 
     private val _note = MutableStateFlow<Note?>(null)
     val note: StateFlow<Note?> = _note
 
-    /** Where the car is (the car model keeps it), so a spoken place is searched nearby. */
+    /** Where the car is (the car model keeps it), so a spoken place is searched nearby and routes start here. */
     @Volatile var near: Pair<Double, Double>? = null
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     fun clear() { _note.value = null }
 
-    fun handle(ctx: Context, intent: Intent?) {
-        if (intent?.action != CarContext.ACTION_NAVIGATE) return
-        val target = CarIntents.parse(intent.dataString) ?: return
-        when (target) {
-            is CarIntents.At -> set(Place(target.label ?: coords(target.pos.lat, target.pos.lon), "", target.pos.lat, target.pos.lon))
-            is CarIntents.Find -> {
-                _note.value = Note("Finding ${target.query}…", "Lapboard is searching for it.")
-                scope.launch {
-                    val found = runCatching { NavEngine.searchPlaces(Prefs(ctx), target.query, near) }.getOrNull()?.firstOrNull()
-                    if (found != null) set(found)
-                    else _note.value = Note("Nothing found for ${target.query}", "Search on the phone's Record tab (Navigate).")
-                }
-            }
+    /** What a navigate intent asks for: a place, a search, or nothing (not a navigate intent). */
+    sealed interface Ask
+    data class Go(val place: Place) : Ask
+    data class Find(val query: String) : Ask
+
+    fun ask(intent: Intent?): Ask? {
+        if (intent?.action != CarContext.ACTION_NAVIGATE) return null
+        return when (val t = CarIntents.parse(intent.dataString) ?: return null) {
+            is CarIntents.At -> Go(Place(t.label ?: coords(t.pos.lat, t.pos.lon), "", t.pos.lat, t.pos.lon))
+            is CarIntents.Find -> Find(t.query)
         }
     }
 
-    /** Fill in the phone's plan; the phone plans the route itself as soon as it has a destination. */
-    private fun set(p: Place) {
-        val plan = TripPlans.current
-        plan.dest = p
-        plan.query = ""; plan.results = emptyList(); plan.searched = false; plan.pickingStart = false
-        plan.planned = null; plan.routeError = null; plan.routeTry++
-        RecordTabMemory.home = HomeMode.NAVIGATE
-        RecordTabMemory.carRequests.value++
-        _note.value = Note(p.name, "Destination set on the phone. Tap Go there to record and navigate.")
+    /** The car screen that answers [intent], or null. */
+    fun screenFor(car: CarContext, intent: Intent?): Screen? = when (val a = ask(intent)) {
+        is Go -> CarRouteScreen(car, a.place)
+        is Find -> CarSearchScreen(car, a.query)
+        null -> null
     }
 
     private fun coords(lat: Double, lon: Double) = "%.5f, %.5f".format(Locale.ROOT, lat, lon)
