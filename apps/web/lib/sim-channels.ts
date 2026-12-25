@@ -38,6 +38,7 @@ export const SIM_CHANNELS: Record<string, SimChannel> = {
   glong: { label: "Long. g", unit: "g", col: "G Long", group: "body", widget: "hide", decimals: 2 },
   gvert: { label: "Vertical g", unit: "g", col: "G Vert", group: "body", widget: "hide", decimals: 2 },
   heading: { label: "Heading", unit: "rad", col: "Heading (rad)", group: "body", widget: "hide", decimals: 3 },
+  yaw: { label: "Yaw rate", unit: "deg/s", col: "Yaw Rate (deg/s)", group: "body", widget: "hide", decimals: 1 },
   abs: { label: "ABS active", unit: "", col: "ABS Active", group: "aids", widget: "hide" },
   tc: { label: "TC active", unit: "", col: "TC Active", group: "aids", widget: "hide" },
   drs: { label: "DRS", unit: "", col: "DRS", group: "aids", widget: "hide" },

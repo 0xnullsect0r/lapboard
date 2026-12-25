@@ -5,14 +5,17 @@
 #   {"m":"hello", ...session info...}         every 2 s (also the heartbeat)
 #   {"m":"f", "sid", "q", ...one sample...}    20 Hz while the car is on track and not paused
 #   {"m":"lap", "sid", "num", "timeS", "sectors", "valid"}   when a lap completes
-#   {"m":"star", "sid", "lap"}                 the driver's "keep this lap" button
+#   {"m":"star", "sid", "lap"}                 the driver's "keep this lap" button or hotkey
+#   {"m":"pause", "sid", "paused": bool}       the game was paused / resumed (graphics status)
 #   {"m":"end", "sid"}                         the app shuts down (session over)
-# The companion answers each hello with {"m":"ack", "rec": bool, "paired": bool, "msg": str}.
+# The companion answers each hello with {"m":"ack", "rec": bool, "paused": bool, "paired": bool,
+# "msg": str, "cv": companion version, "update": "app"|"companion" when the two releases differ}.
 import json
+import math
 import struct
 
 PROTOCOL = 1
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.0.0-dev"  # stamped by release.yml / packaging/build_ac_zip.sh
 PORT = 9777
 HZ = 20.0
 
@@ -26,7 +29,7 @@ PHYS = {
     "wheelSlip": (56, "f", 4), "wheelLoad": (72, "f", 4), "pressure": (88, "f", 4), "tyreWear": (120, "f", 4),
     "coreTemp": (152, "f", 4), "susp": (184, "f", 4), "drs": (200, "f", 1), "tc": (204, "f", 1),
     "heading": (208, "f", 1), "damage": (224, "f", 5), "tyresOut": (244, "i", 1), "abs": (252, "f", 1),
-    "boost": (276, "f", 1), "kers": (256, "f", 1), "brakeTemp": (348, "f", 4), "clutch": (364, "f", 1),
+    "boost": (276, "f", 1), "kers": (256, "f", 1), "angVel": (296, "f", 3), "brakeTemp": (348, "f", 4), "clutch": (364, "f", 1),
 }
 PHYS_SIZE = 368
 # SPageFileGraphic
@@ -34,6 +37,8 @@ GRAPH = {"packet": (0, "i", 1), "status": (4, "i", 1), "session": (8, "i", 1), "
          "iCurrentTime": (140, "i", 1), "iLastTime": (144, "i", 1), "isInPit": (160, "i", 1),
          "sectorIndex": (164, "i", 1), "lastSectorTime": (168, "i", 1), "isInPitLane": (276, "i", 1)}
 GRAPH_SIZE = 280
+STATUS_OFF = 0
+STATUS_REPLAY = 1
 STATUS_LIVE = 2
 STATUS_PAUSE = 3
 # SPageFileStatic
@@ -103,6 +108,9 @@ def build_frame(sid, seq, state, phys):
         ch["tc"] = r(phys.get("tc", 0), 2)
         ch["drs"] = r(phys.get("drs", 0), 1)
         ch["offtrack"] = int(phys.get("tyresOut", 0))
+        av = phys.get("angVel")
+        if av and len(av) == 3:
+            ch["yaw"] = r(math.degrees(av[1]), 2)  # localAngularVel.y, rad/s -> deg/s (sim-channels.ts)
         dmg = phys.get("damage")
         if dmg:
             ch["damage"] = r(max(dmg), 2)
@@ -162,3 +170,79 @@ class Sampler(object):
                 self.acc = 0.0
             return True
         return False
+
+
+class PauseTracker(object):
+    """Turns AC's graphics status (shared memory) into pause/resume events. Only LIVE <-> PAUSE
+    counts: OFF and REPLAY are not a paused session."""
+
+    def __init__(self):
+        self.paused = False
+
+    def update(self, status):
+        if status == STATUS_PAUSE and not self.paused:
+            self.paused = True
+            return {"m": "pause", "paused": True}
+        if status == STATUS_LIVE and self.paused:
+            self.paused = False
+            return {"m": "pause", "paused": False}
+        return None
+
+
+# ---------------------------------------------------------------- star hotkey
+# AC's Python API has no keyboard hook (ac.addOnClickedListener is for the app's own buttons), so on
+# Windows (and Wine/Proton) the app polls user32.GetAsyncKeyState for a key combination, only while
+# AC is the foreground window. Configurable in lapboard.ini ([lapboard] star_key = ctrl+shift+s;
+# "none" turns it off).
+DEFAULT_STAR_KEY = "ctrl+shift+s"
+_VK_NAMES = {"ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12, "space": 0x20, "enter": 0x0D, "tab": 0x09,
+             "home": 0x24, "end": 0x23, "insert": 0x2D, "delete": 0x2E, "pageup": 0x21, "pagedown": 0x22}
+
+
+def parse_hotkey(spec):
+    """"ctrl+shift+s" -> [0x11, 0x10, 0x53] (Windows virtual-key codes); None if off or unknown."""
+    spec = (spec or "").strip().lower()
+    if not spec or spec == "none":
+        return None
+    out = []
+    for part in spec.replace(" ", "").split("+"):
+        if part in _VK_NAMES:
+            out.append(_VK_NAMES[part])
+        elif len(part) == 1 and (part.isalpha() or part.isdigit()):
+            out.append(ord(part.upper()))
+        elif part[:1] == "f" and part[1:].isdigit() and 1 <= int(part[1:]) <= 24:
+            out.append(0x70 + int(part[1:]) - 1)
+        else:
+            return None
+    return out or None
+
+
+class KeyEdge(object):
+    """True once each time a combination goes from not held to held."""
+
+    def __init__(self):
+        self.down = False
+
+    def update(self, held):
+        fire = bool(held) and not self.down
+        self.down = bool(held)
+        return fire
+
+
+def status_text(ack, age_s):
+    """The widget's status line from the companion's last ack (None: none yet)."""
+    if not ack or age_s >= 5:
+        return "Companion not running"
+    if ack.get("msg"):
+        return ack["msg"][:34]
+    txt = ("Paused" if ack.get("paused") else "\u25cf Recording") if ack.get("rec") else "Companion connected"
+    return txt + ("" if ack.get("paired", True) else " \u00b7 not paired")
+
+
+def update_text(ack):
+    """The widget's update hint when the app and the companion come from different releases."""
+    if not ack or not ack.get("update"):
+        return ""
+    if ack["update"] == "app":
+        return "Update app: companion is v%s" % ack.get("cv", "?")
+    return "Update the Lapboard companion"

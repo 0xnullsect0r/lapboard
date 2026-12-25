@@ -52,7 +52,18 @@ jobs:
       - run: pip install pytest
       # companion: recorder, policy, upload client, clip cutting; AC app: frame encoding + Python 3.3 syntax guard
       - run: python -m pytest -q
+      # starts, binds the adapter, records a synthetic session, pairs + uploads to a local fake server
       - run: python -m lapboard_sim smoke
+
+  sim-windows:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash, working-directory: apps/sim/companion } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      # the same smoke command the release's LapboardSim.exe runs
+      - run: LOCALAPPDATA="$RUNNER_TEMP" python -m lapboard_sim smoke
 
   android:
     runs-on: ubuntu-latest

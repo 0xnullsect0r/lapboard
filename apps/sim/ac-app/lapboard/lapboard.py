@@ -36,9 +36,15 @@ try:
 except Exception:
     mmap = None
 
+try:  # the star hotkey (Windows / Wine): user32.GetAsyncKeyState; without it only the button stars
+    import ctypes
+    _user32 = ctypes.windll.user32
+except Exception:
+    _user32 = None
+
 APP = None
 state = {"sock": None, "sid": None, "seq": 0, "last_hello": 0.0, "ack": None, "ack_at": 0.0, "laps": core.LapTracker(),
-         "sampler": core.Sampler(), "phys": None, "graph": None, "static": {}, "hello": None, "last_lap": None, "err": None}
+         "sampler": core.Sampler(), "pause": core.PauseTracker(), "star_keys": None, "star_edge": core.KeyEdge(), "phys": None, "graph": None, "static": {}, "hello": None, "last_lap": None, "err": None}
 ui = {}
 
 
@@ -124,6 +130,39 @@ def poll_ack():
             state["ack_at"] = time.time()
 
 
+def read_ini():
+    """lapboard.ini next to the app (optional): [lapboard] star_key = ctrl+shift+s | none."""
+    try:
+        import configparser
+        cp = configparser.ConfigParser()
+        cp.read(os.path.join(APP_DIR, "lapboard.ini"))
+        return dict(cp.items("lapboard")) if cp.has_section("lapboard") else {}
+    except Exception:
+        return {}
+
+
+def ac_is_foreground():
+    try:
+        pid = ctypes.c_ulong(0)
+        _user32.GetWindowThreadProcessId(_user32.GetForegroundWindow(), ctypes.byref(pid))
+        return pid.value == os.getpid()
+    except Exception:
+        return True
+
+
+def poll_star_key():
+    keys = state["star_keys"]
+    if not keys or _user32 is None:
+        return
+    try:
+        held = all(_user32.GetAsyncKeyState(k) & 0x8000 for k in keys) and ac_is_foreground()
+    except Exception:
+        state["star_keys"] = None  # no working GetAsyncKeyState here: button only
+        return
+    if state["star_edge"].update(held):
+        on_star()
+
+
 def on_star(*args):
     lap = state["laps"].lap_count
     send({"m": "star", "sid": state["sid"], "lap": lap})
@@ -134,7 +173,7 @@ def on_star(*args):
 def acMain(ac_version):
     global APP
     APP = ac.newApp("Lapboard")
-    ac.setSize(APP, 230, 120)
+    ac.setSize(APP, 230, 136)
     ac.setTitle(APP, "Lapboard")
     ui["status"] = ac.addLabel(APP, "Starting…")
     ac.setPosition(ui["status"], 10, 30)
@@ -144,6 +183,9 @@ def acMain(ac_version):
     ac.setPosition(ui["star"], 10, 80)
     ac.setSize(ui["star"], 210, 26)
     ac.addOnClickedListener(ui["star"], on_star)
+    ui["upd"] = ac.addLabel(APP, "")
+    ac.setPosition(ui["upd"], 10, 110)
+    state["star_keys"] = core.parse_hotkey(read_ini().get("star_key", core.DEFAULT_STAR_KEY))
     state["sid"] = "%x%04x" % (int(time.time()), os.getpid() & 0xFFFF)
     if socket is None:
         state["err"] = "Missing stdlib64/_socket.pyd: reinstall the app."
@@ -195,6 +237,11 @@ def acUpdate(delta_t):
             send(state["hello"])
         gr = core.unpack(read_shm(state["graph"], core.GRAPH_SIZE), core.GRAPH)
         live = gr.get("status", core.STATUS_LIVE) == core.STATUS_LIVE
+        pev = state["pause"].update(gr.get("status", core.STATUS_LIVE))
+        if pev:
+            pev["sid"] = state["sid"]
+            send(pev)
+        poll_star_key()
         cs = car_state()
         ev = state["laps"].update(int(cs["lapCount"]), bool(cs["invalid"]), int(ac.getCarState(0, acsys.CS.LastLap)), list(ac.getLastSplits(0) or []))
         if ev:
@@ -208,13 +255,8 @@ def acUpdate(delta_t):
             state["seq"] += 1
             send(core.build_frame(state["sid"], state["seq"], cs, phys))
         ack = state["ack"]
-        if ack and now - state["ack_at"] < 5:
-            txt = ("● Recording" if ack.get("rec") else "Companion connected") + ("" if ack.get("paired", True) else " · not paired")
-            if ack.get("msg"):
-                txt = ack["msg"][:34]
-        else:
-            txt = "Companion not running"
-        ac.setText(ui["status"], txt)
+        ac.setText(ui["status"], core.status_text(ack, now - state["ack_at"]))
+        ac.setText(ui["upd"], core.update_text(ack))
         ll = state["last_lap"]
         if ll:
             t = ll["timeS"]

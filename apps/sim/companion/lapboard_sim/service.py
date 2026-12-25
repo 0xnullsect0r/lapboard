@@ -7,7 +7,7 @@ import time
 import traceback
 from datetime import datetime
 
-from . import config
+from . import VERSION, config
 from .adapters.ac import ACAdapter
 from .api import ApiError, Client, Offline
 from .capture import CaptureError, make as make_capture
@@ -25,8 +25,9 @@ class Companion:
         self.listeners = []
         self.root = config.app_dir()
         os.makedirs(os.path.join(self.root, "sessions"), exist_ok=True)
-        self.queue = UploadQueue(os.path.join(self.root, "queue"), self.client, log=self.log, on_change=self.changed, keep_days=self.s.keep_days)
-        self.recorder = Recorder(on_start=self._on_start, on_end=self._on_end, on_lap=self._on_lap)
+        self.queue = UploadQueue(os.path.join(self.root, "queue"), self.client, log=self.log, on_change=self.changed, keep_days=self.s.keep_days,
+                                 on_idle=self._run_pending_push)
+        self.recorder = Recorder(on_start=self._on_start, on_end=self._on_end, on_lap=self._on_lap, on_pause=self._on_pause)
         self.adapter = (adapter_factory or (lambda sink, status: ACAdapter(sink, status, port=self.s.udp_port)))(self.recorder.feed, self.ack)
         self.capture = None
         self.cap_error = ""
@@ -34,6 +35,9 @@ class Companion:
         self.last_lap = None
         self.processing = 0
         self.stop_ev = threading.Event()
+        self.version_warning = ""      # the in-game app and the companion are from different releases
+        self._warned_app = None
+        self.update_info: dict | None = None   # a newer release (updater.latest()), when there is one
 
     # -------------------------------------------------------------- plumbing
     def log(self, msg):
@@ -84,12 +88,49 @@ class Companion:
             msg = "Lapboard: pair the companion"
         elif self.cap_error:
             msg = "Video off: " + self.cap_error[:22]
-        return {"rec": cur is not None, "paired": self.paired, "video": bool(self.capture and self.capture.recording), "msg": msg}
+        out = {"rec": cur is not None, "paused": self.recorder.paused, "paired": self.paired, "video": bool(self.capture and self.capture.recording), "msg": msg, "cv": VERSION}
+        upd = self.check_app_version(getattr(self.adapter, "app_version", None))
+        if upd:
+            out["update"] = upd  # the in-game widget says which side to update
+        return out
+
+    def check_app_version(self, app_version) -> str | None:
+        """Compares the in-game app's version (from its hello) with ours; warns once per app version."""
+        from .updater import version_mismatch
+
+        upd = version_mismatch(app_version, VERSION)
+        if app_version != self._warned_app:
+            self._warned_app = app_version
+            if upd == "app":
+                self.version_warning = (f"The Assetto Corsa app is v{app_version}, the companion v{VERSION}: "
+                                        "install the matching lapboard-sim-ac-app.zip.")
+            elif upd == "companion":
+                self.version_warning = f"The Assetto Corsa app is v{app_version}, newer than the companion (v{VERSION}): update the companion."
+            else:
+                self.version_warning = ""
+            if self.version_warning:
+                self.log("version mismatch: " + self.version_warning)
+        return upd
+
+    def check_update(self) -> dict | None:
+        """Looks for a newer release on GitHub; logs it and keeps it in `update_info` for the window."""
+        from .updater import latest
+
+        r = latest()
+        if r and r.get("newer"):
+            self.update_info = r
+            self.log(f"Lapboard Sim {r['version']} is out: {r['url']}")
+            self.changed()
+        return self.update_info
 
     # -------------------------------------------------------------- lifecycle
     def start(self):
         self.adapter.start()
         self.queue.start()
+        # pushes left waiting for an upload when the companion last closed
+        for m in self.queue.items():
+            if m["status"] not in ("queued", "uploading", "offline") and self.queue.pending_push(m["name"]):
+                self._run_pending_push(m["name"])
         threading.Thread(target=self._ticker, daemon=True).start()
         self.log(f"listening for Assetto Corsa on UDP 127.0.0.1:{self.s.udp_port}")
 
@@ -152,6 +193,10 @@ class Companion:
         self.last_lap = lap
         self.log(f"lap {lap.num}: {lap.timeS:.3f}{'' if lap.valid else ' (invalid)'}{' ★' if lap.starred else ''}")
 
+    def _on_pause(self, s: Session | None, paused: bool):
+        self.log("game paused" if paused else "game resumed")
+        self.changed()
+
     def _on_end(self, s: Session):
         cap, self.capture = self.capture, None
         self.processing += 1
@@ -175,6 +220,7 @@ class Companion:
         name = self.session_name(s)
         rec = cap.stop() if cap else None
         video_meta, clips, files = {}, [], []
+        v_t0 = None
         laps = [{"num": l.num, "startT": l.startT, "endT": l.endT, "timeS": l.timeS, "valid": l.valid, "starred": l.starred} for l in s.laps]
         self.log(f"session over: {len(s.laps)} laps, {s.t[-1]:.0f} s")
         if rec and laps:
@@ -207,14 +253,41 @@ class Companion:
         write_lbsim(sim_path, s.to_lbsim(clips, video_meta))
         files.insert(0, sim_path)
         # the full recording stays for `keep_days` so other laps can be pushed later
-        meta = {"session_dir": d, "recording": rec, "video_t0": video_meta.get("t0"), "laps": laps, "track": s.hello.get("trackName"),
+        meta = {"session_dir": d, "recording": rec, "video_t0": video_meta.get("t0", round(v_t0, 4) if v_t0 is not None else None), "laps": laps, "track": s.hello.get("trackName"),
                 "car": s.hello.get("carName"), "clips": [c["lap"] for c in clips]}
         self.queue.add(name, files, meta)
         self.log(f"queued {name} for upload")
 
     # -------------------------------------------------------------- later pushes
-    def push_laps(self, name: str, lap_nums: list[int]):
-        """Adds laps' video to an already uploaded (or queued) session and uploads it again."""
+    def push_laps(self, name: str, lap_nums: list[int]) -> str:
+        """Adds laps' video to an already uploaded (or queued) session and uploads it again. While
+        that session is uploading its files are left alone: the push waits for the upload to end
+        ("deferred"); otherwise the files are rebuilt and re-queued ("queued"). Raises ValueError
+        with a message for the user when the laps can't be cut."""
+        lk = self.queue.lock(name)
+        if not lk.acquire(blocking=False):
+            self.queue.defer_push(name, lap_nums)
+            self.log(f"{name} is uploading: the extra lap video follows when it's done")
+            return "deferred"
+        try:
+            self._push_laps_locked(name, lap_nums)
+        finally:
+            lk.release()
+        return "queued"
+
+    def _run_pending_push(self, name: str):
+        def go():
+            laps = self.queue.take_pending_push(name)
+            if not laps:
+                return
+            try:
+                self.push_laps(name, laps)
+            except Exception as e:
+                self.log(f"couldn't add lap video to {name}: {e}")
+
+        threading.Thread(target=go, name="push-laps", daemon=True).start()
+
+    def _push_laps_locked(self, name: str, lap_nums: list[int]):
         m = next((x for x in self.queue.items() if x["name"] == name), None)
         if not m:
             raise ValueError("no such session")
@@ -222,6 +295,8 @@ class Companion:
         rec = meta.get("recording")
         if not rec or not os.path.exists(rec):
             raise ValueError("the local recording is gone")
+        if meta.get("video_t0") is None:
+            raise ValueError("this session's recording was never lined up with the telemetry (no lap was on video), so no lap can be cut from it")
         import gzip
         import json
 
@@ -230,15 +305,25 @@ class Companion:
             doc = json.load(f)
         want = sorted(set(meta.get("clips", [])) | set(lap_nums))
         laps = [l for l in doc["laps"] if l["num"] in want]
+        if not laps:
+            raise ValueError(f"no lap {', '.join(map(str, lap_nums))} in this session")
         d = meta["session_dir"]
-        shutil.rmtree(os.path.join(d, "clips"), ignore_errors=True)
-        cl, paths = vid.lap_clips(rec, meta["video_t0"], laps, os.path.join(d, "clips"))
+        # cut into a fresh folder and swap in only when everything worked: a failure keeps the old files
+        new_dir = os.path.join(d, "clips.new")
+        shutil.rmtree(new_dir, ignore_errors=True)
+        cl, paths = vid.lap_clips(rec, meta["video_t0"], laps, new_dir)
+        if not paths:
+            shutil.rmtree(new_dir, ignore_errors=True)
+            raise ValueError(f"lap {', '.join(str(l['num']) for l in laps)} isn't in the recording (capture started late or stopped early)")
         out = os.path.join(d, name + ".mp4")
-        starts = vid.concat(paths, out)
+        starts = vid.concat(paths, out + ".part.mp4")
         for c, st in zip(cl, starts):
             c["videoStart"] = st
         doc["clips"] = cl
+        os.replace(out + ".part.mp4", out)
         write_lbsim(sim_path, doc)
+        shutil.rmtree(os.path.join(d, "clips"), ignore_errors=True)
+        os.replace(new_dir, os.path.join(d, "clips"))
         meta["clips"] = [c["lap"] for c in cl]
-        files = [sim_path, out]
-        self.queue.add(name, files, meta, replace=True)
+        self.queue.add(name, [sim_path, out], meta, replace=True)
+        self.log(f"lap video {', '.join('lap %d' % c['lap'] for c in cl)} queued for {name}")

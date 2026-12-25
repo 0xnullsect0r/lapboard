@@ -90,7 +90,7 @@ CHANNELS = {
     "thr": ("Throttle (%)", 100), "brk": ("Brake (%)", 100), "clu": ("Clutch (%)", 100),
     "steer": ("Steering (deg)", 1), "gear": ("Gear", 1), "rpm": ("RPM", 1), "boost": ("Boost (bar)", 1),
     "fuel": ("Fuel (L)", 1), "glat": ("G Lat", 1), "glong": ("G Long", 1), "gvert": ("G Vert", 1),
-    "heading": ("Heading (rad)", 1), "abs": ("ABS Active", 1), "tc": ("TC Active", 1), "drs": ("DRS", 1),
+    "heading": ("Heading (rad)", 1), "yaw": ("Yaw Rate (deg/s)", 1), "abs": ("ABS Active", 1), "tc": ("TC Active", 1), "drs": ("DRS", 1),
     "ers": ("ERS (%)", 100), "spline": ("Spline", 1), "pit": ("In Pit", 1), "offtrack": ("Tyres Out", 1),
     "damage": ("Damage", 1),
 }

@@ -72,10 +72,12 @@ class Recorder:
     """Feed it adapter messages with `feed(msg)`; it calls `on_start(session)` when driving begins and
     `on_end(session)` when a session is over (game closed, new session, idle). Thread-safe."""
 
-    def __init__(self, on_start=None, on_end=None, on_lap=None, clock=time.monotonic):
+    def __init__(self, on_start=None, on_end=None, on_lap=None, clock=time.monotonic, on_pause=None):
         self.on_start = on_start
         self.on_end = on_end
         self.on_lap = on_lap
+        self.on_pause = on_pause
+        self.paused = False   # the game is paused (the in-game app's "pause" message); frames stop meanwhile
         self.clock = clock
         self.cur: Session | None = None
         self.hello: dict | None = None
@@ -89,6 +91,8 @@ class Recorder:
             self.last_msg = rt
             kind = m.get("m")
             if kind == "hello":
+                if self.hello and m.get("sid") != self.hello.get("sid"):
+                    self.paused = False
                 if self.cur and m.get("sid") != self.cur.sid:
                     self._end()
                 if self.hello and self.cur and self._context(self.hello) != self._context(m):
@@ -100,7 +104,14 @@ class Recorder:
                 self._lap(m, rt)
             elif kind == "star":
                 self._star(rt)
+            elif kind == "pause":
+                if self.hello and m.get("sid") == self.hello.get("sid") and bool(m.get("paused")) != self.paused:
+                    self.paused = bool(m.get("paused"))
+                    if self.on_pause:
+                        self.on_pause(self.cur, self.paused)
             elif kind == "end":
+                if self.hello and m.get("sid") == self.hello.get("sid"):
+                    self.paused = False
                 if self.cur and m.get("sid") == self.cur.sid:
                     self._end()
 
