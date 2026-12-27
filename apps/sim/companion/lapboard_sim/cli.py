@@ -166,6 +166,18 @@ def smoke(s):
     except Exception as e:
         check("monitors", False, f"{type(e).__name__}: {e}")
 
+    if sys.platform == "win32":
+        from .capture.winaudio import Loopback
+
+        try:
+            lb = Loopback()
+            time.sleep(0.3)
+            n = sum(len(d) for _at, d in lb.read())
+            check("game audio", True, f"{lb.format} {lb.rate} Hz x{lb.channels}, {n} bytes")
+            lb.close()
+        except OSError as e:  # a machine without a sound device (CI) is fine, a broken call isn't
+            check("game audio", "0x80070490" in str(e), str(e))
+
     if got:
         path = os.path.join(tmp, "Sim-smoke.lbsim")
         write_lbsim(path, got[0].to_lbsim())

@@ -66,6 +66,19 @@ def keyframes(path: str) -> list[float]:
     return sorted(out)
 
 
+def add_audio(video: str, audio: str, offset: float) -> None:
+    """Joins `audio`, which starts `offset` s after the video's first frame, into `video` in
+    place, without re-encoding. The file then starts at 0 instead of a wall-clock stamp."""
+    out = os.path.splitext(video)[0] + ".audio.mkv"
+    r = run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-i", video, "-itsoffset", f"{offset:.4f}", "-i", audio,
+             "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-t", f"{probe(video)['duration']:.4f}", out])
+    if r.returncode:
+        if os.path.exists(out):
+            os.remove(out)
+        raise RuntimeError(f"adding the sound failed: {r.stderr.strip()[:300]}")
+    os.replace(out, video)
+
+
 def cut(src: str, dst: str, start: float, dur: float, kfs: list[float] | None = None) -> tuple[float, float]:
     """Copies [start, start+dur] of `src` (file seconds) into `dst`, starting on the keyframe at or
     before `start`. Returns (actual start in file seconds, duration)."""

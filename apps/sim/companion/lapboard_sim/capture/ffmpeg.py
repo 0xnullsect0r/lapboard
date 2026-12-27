@@ -10,9 +10,10 @@ import sys
 import threading
 import time
 
-from ..video import NOWIN, ffmpeg_bin, run
+from ..video import NOWIN, add_audio, ffmpeg_bin, run
 from . import monitor
 from .base import Capture, CaptureError
+from .winaudio import AudioRecorder
 
 
 def encoders() -> set[str]:
@@ -122,6 +123,23 @@ class DDAGrab(_FFmpegCapture):
     name = "ddagrab"
     label = "Windows desktop duplication (ffmpeg)"
     t0_uncertainty = 0.08
+
+    def start(self, path):
+        super().start(path)
+        self.audio = AudioRecorder(os.path.splitext(path)[0] + ".sound.mka", self.log) if self.s.audio else None
+
+    def stop(self):
+        path = super().stop()
+        audio, self.audio = getattr(self, "audio", None), None
+        sound = audio.stop() if audio else None
+        if path and sound:
+            try:
+                add_audio(path, sound, max(0.0, audio.t0 - self.t0))
+            except (OSError, RuntimeError) as e:
+                self.log(f"game audio: {e}; the video has no sound")
+        if sound:
+            os.remove(sound)
+        return path
 
     def available(self):
         if sys.platform != "win32":

@@ -176,7 +176,7 @@ class App:
         self.v_obspw = tk.StringVar(value=self.s.obs_password)
         row("OBS password", ttk.Entry(f, textvariable=self.v_obspw, width=24, show="•"))
         self.v_audio = tk.BooleanVar(value=self.s.audio)
-        row("Game audio", ttk.Checkbutton(f, variable=self.v_audio))
+        row("Game audio", ttk.Checkbutton(f, variable=self.v_audio), "everything the PC plays, voice chat too (gsr, ddagrab)")
         ttk.Button(f, text="Save", style="Accent.TButton", command=self.save_settings).grid(row=r, column=1, sticky="w", padx=8, pady=12)
         ttk.Label(f, text="Only the sim's monitor is recorded, and only while a session runs. Notifications on that\nmonitor are recorded too.",
                   style="Dim.TLabel").grid(row=r + 1, column=0, columnspan=3, sticky="w")

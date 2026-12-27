@@ -18,9 +18,9 @@ State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
     tested). Released as v0.19.6.
 - Sim racing: shipped in v0.19.3 (docs/spec/sim.md). Checked against its plan 2026-12-26: the pages,
   data model, compare, overlay and release assets are there. Added since (needs a release): the
-  companion records the monitor the game is on, not the first one. Left:
-  - "Game audio" only works with gpu-screen-recorder; on Windows (`ddagrab`) the box does nothing.
-  - Never tried on a real Windows PC with AC, or on a multi-monitor PC (parsing and CI only).
+  companion records the monitor the game is on, not the first one, and records game audio on
+  Windows (WASAPI loopback). Left: a drive with AC on a real Windows PC (sound on), and one on a
+  multi-monitor PC; both changes are only covered by tests and CI, whose runners have no sound card.
 
 ## Next unfinished
 

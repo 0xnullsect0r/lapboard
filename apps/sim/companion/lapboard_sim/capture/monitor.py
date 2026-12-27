@@ -150,46 +150,36 @@ def dxgi_outputs() -> list[str]:
     import ctypes
     from ctypes import wintypes as wt
 
-    class GUID(ctypes.Structure):
-        _fields_ = [("a", wt.DWORD), ("b", wt.WORD), ("c", wt.WORD), ("d", ctypes.c_ubyte * 8)]
+    from .wincom import GUID, OUT_PTR, guid, method, release
 
     class OutputDesc(ctypes.Structure):
         _fields_ = [("DeviceName", wt.WCHAR * 32), ("DesktopCoordinates", wt.RECT), ("AttachedToDesktop", wt.BOOL),
                     ("Rotation", ctypes.c_int), ("Monitor", wt.HMONITOR)]
 
-    def method(obj, slot, *argtypes):
-        """A COM method by its place in the object's vtable."""
-        vtbl = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-        fn = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *argtypes)(vtbl[slot])
-        return lambda *args: fn(obj, *args)
-
-    release = 2
     enum = 7  # IDXGIFactory::EnumAdapters and IDXGIAdapter::EnumOutputs
     get_desc = 7  # IDXGIOutput::GetDesc
-    out_ptr = ctypes.POINTER(ctypes.c_void_p)
-    # IID_IDXGIFactory1 {770aae78-f26f-4dba-a829-253c83d1b387}
-    iid = GUID(0x770AAE78, 0xF26F, 0x4DBA, (ctypes.c_ubyte * 8)(0xA8, 0x29, 0x25, 0x3C, 0x83, 0xD1, 0xB3, 0x87))
+    iid = guid("770aae78-f26f-4dba-a829-253c83d1b387")  # IDXGIFactory1
     create = ctypes.WinDLL("dxgi").CreateDXGIFactory1
-    create.argtypes, create.restype = [ctypes.POINTER(GUID), out_ptr], ctypes.c_long
+    create.argtypes, create.restype = [ctypes.POINTER(GUID), OUT_PTR], ctypes.c_long
     factory, adapter, names = ctypes.c_void_p(), ctypes.c_void_p(), []
     if create(ctypes.byref(iid), ctypes.byref(factory)) != 0:
         return names
     try:
-        if method(factory, enum, wt.UINT, out_ptr)(0, ctypes.byref(adapter)) != 0:
+        if method(factory, enum, wt.UINT, OUT_PTR)(0, ctypes.byref(adapter)) != 0:
             return names
         try:
             while True:
                 output = ctypes.c_void_p()
-                if method(adapter, enum, wt.UINT, out_ptr)(len(names), ctypes.byref(output)) != 0:
+                if method(adapter, enum, wt.UINT, OUT_PTR)(len(names), ctypes.byref(output)) != 0:
                     return names
                 desc = OutputDesc()
                 method(output, get_desc, ctypes.POINTER(OutputDesc))(ctypes.byref(desc))
-                method(output, release)()
+                release(output)
                 names.append(desc.DeviceName)
         finally:
-            method(adapter, release)()
+            release(adapter)
     finally:
-        method(factory, release)()
+        release(factory)
 
 
 def output_index(target: str, log=print) -> int:
