@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
+State as of 2026-12-27. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
 
 ## Owner's standing requirements
 
@@ -25,8 +25,17 @@ State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
 
 ## Next unfinished
 
-1. Look at a session with real timed laps on a phone (the emulator's sessions had none; the
-   replay debug harness didn't move the car with a synthetic loop CSV, not investigated).
-2. Android Auto: a real-car check and a day-mode check on a real head unit (PLAN-ANDROID-AUTO.md
+1. Android Auto: a real-car check and a day-mode check on a real head unit (PLAN-ANDROID-AUTO.md
    step 7).
-3. Next release: bump `lapboard-web` past the v0.19.5 pin on the web LXC (`.env`).
+2. Each plain release: bump `LAPBOARD_WEB_IMAGE` in the web LXC's `/opt/aricummings/deploy/.env`
+   (back it up first) or delete the line so web follows `:latest` like the worker.
+3. Play Alpha feedback: none reachable from here (no Lapboard Play key outside the GitHub secret,
+   no tester reports); the server logs (web, worker) were clean for the 72 h to 2026-12-27.
+
+## Checked 2026-12-27
+
+- Timed laps on the emulator (`RecorderDebugActivity` replaying `scripts/loop-replay.py`'s 3-split loop at
+  ×10, circuit mode, track from the CSV header): the recording screen's street map with the lap
+  in blue, PB banner, predicted and sector cells; the session's laps, sector cells, best and
+  theoretical readouts in Plex Mono, nothing clipped. (The 2026-12-26 "car didn't move" run was a
+  stale RecorderDebugActivity instance taking the intent; a fresh start works.)

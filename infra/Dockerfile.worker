@@ -10,6 +10,8 @@ RUN useradd -u 1000 -m worker && mkdir -p /scratch /data && chown worker /scratc
 WORKDIR /app
 COPY apps/worker/lapboard_worker ./lapboard_worker
 ENV PYTHONUNBUFFERED=1 LAPBOARD_URL=http://web:3000 LAPBOARD_DATA=/data WORKER_SCRATCH=/scratch RENDER_ENCODER=libx264
+# under compose's init: true, docker-init is PID 1; let tini reap as a subreaper instead of warning at every start
+ENV TINI_SUBREAPER=1
 USER worker
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["python3", "-m", "lapboard_worker.worker"]
