@@ -265,6 +265,10 @@ plays, so packets are placed by capture time and gaps filled with silence. No de
 video goes on without sound and the log says why. `x11grab` records no sound; OBS uses its own settings.
 The rendered overlay video keeps the sound.
 
+With an NVIDIA card `ddagrab` keeps frames on the GPU from capture to NVENC; if that doesn't start, it
+tries once more through system memory. CI's Windows machines have no GPU, so `ddagrab` itself never runs
+there: its command line does, with a test picture as the source.
+
 Recordings are H.264, keyframe every second, 8 Mbps, 1080p60 by default (720p/30 selectable; the
 site's admin limits cap them). `sync.py` cross-checks the picture's sideways motion against the
 car's yaw rate and corrects only clocks the backend is unsure of (OBS, old gsr), on a clear match.

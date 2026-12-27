@@ -83,10 +83,16 @@ class _FFmpegCapture(Capture):
                     if us > 0:
                         self.t0 = self.now() - us / 1e6
                         got.set()
+            got.set()  # ffmpeg ended: don't wait out the timeout
 
         self.reader = threading.Thread(target=read, daemon=True)
         self.reader.start()
-        if not got.wait(8):
+        got.wait(8)
+        if self.t0 is None:
+            try:
+                self.proc.wait(1)  # its output just closed: let it exit, to read why
+            except subprocess.TimeoutExpired:
+                pass
             err = ""
             if self.proc.poll() is not None:
                 err = (self.proc.stderr.read() or "").strip().splitlines()[-1:] or [""]
@@ -130,8 +136,18 @@ class DDAGrab(_FFmpegCapture):
     label = "Windows desktop duplication (ffmpeg)"
     t0_uncertainty = 0.08
 
+    #: frames stay on the GPU from capture to NVENC; dropped for the session when a PC can't do it
+    gpu = True
+
     def start(self, path):
-        super().start(path)
+        try:
+            super().start(path)
+        except CaptureError as e:
+            if self._enc != "h264_nvenc":
+                raise
+            self.log(f"{e}; trying again without the GPU path")
+            self.gpu = False
+            super().start(path)
         self.audio = AudioRecorder(os.path.splitext(path)[0] + ".sound.mka", self.log) if self.s.audio else None
 
     def stop(self):
@@ -162,7 +178,7 @@ class DDAGrab(_FFmpegCapture):
         h = int(self.s.resolution or 1080)
         enc = self.pick_encoder()
         self._enc = enc
-        if enc == "h264_nvenc":
+        if enc == "h264_nvenc" and self.gpu:
             return ["-init_hw_device", "d3d11va", "-filter_complex", f"ddagrab={idx}:framerate={fps},{WALLCLOCK},scale_d3d11=-2:{h}"]
         return ["-filter_complex", f"ddagrab={idx}:framerate={fps},{WALLCLOCK},hwdownload,format=bgra,scale=-2:{h}"]
 
