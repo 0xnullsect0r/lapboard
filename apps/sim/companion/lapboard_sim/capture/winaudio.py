@@ -11,6 +11,7 @@ import time
 from ctypes import wintypes as wt
 
 from ..video import NOWIN, ffmpeg_bin
+from .wincom import GUID, OUT_PTR, check, guid, method, release
 
 TOLERANCE_S = 0.03
 SILENT = 2  # AUDCLNT_BUFFERFLAGS_SILENT
@@ -42,9 +43,6 @@ class Loopback:
     """An open loopback stream. Create, read and close it on one thread (COM)."""
 
     def __init__(self):
-        from .wincom import GUID, OUT_PTR, check, method, release
-
-        self._method, self._release, self._check = method, release, check
         self._ole = ctypes.WinDLL("ole32")
         self._ole.CoCreateInstance.argtypes = [ctypes.POINTER(GUID), ctypes.c_void_p, wt.DWORD, ctypes.POINTER(GUID), OUT_PTR]
         self._ole.CoCreateInstance.restype = ctypes.c_long
@@ -59,8 +57,6 @@ class Loopback:
             raise
 
     def _open(self):
-        from .wincom import GUID, OUT_PTR, check, guid, method, release
-
         enumerator, device, fmt = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
         try:
             check(self._ole.CoCreateInstance(ctypes.byref(guid("bcde0395-e52f-467c-8e3d-c4579291692e")), None, 1,
@@ -87,21 +83,21 @@ class Loopback:
         """The packets waiting: (capture time on time.perf_counter()'s clock, bytes)."""
         while True:
             data, frames, flags, qpc = ctypes.c_void_p(), wt.UINT(), wt.DWORD(), ctypes.c_ulonglong()
-            hr = self._method(self._capture, 3, OUT_PTR, ctypes.POINTER(wt.UINT), ctypes.POINTER(wt.DWORD), ctypes.c_void_p,
+            hr = method(self._capture, 3, OUT_PTR, ctypes.POINTER(wt.UINT), ctypes.POINTER(wt.DWORD), ctypes.c_void_p,
                               ctypes.POINTER(ctypes.c_ulonglong))(ctypes.byref(data), ctypes.byref(frames), ctypes.byref(flags), None, ctypes.byref(qpc))
-            self._check(hr, "reading audio")
+            check(hr, "reading audio")
             if not frames.value:
                 return
             n = frames.value * self.align
             out = bytes(n) if flags.value & SILENT else ctypes.string_at(data, n)
-            self._check(self._method(self._capture, 4, wt.UINT)(frames.value), "reading audio")
+            check(method(self._capture, 4, wt.UINT)(frames.value), "reading audio")
             yield qpc.value / 1e7, out
 
     def close(self):
         if self._capture:
-            self._method(self._client, 11)()
-        self._release(self._capture)
-        self._release(self._client)
+            method(self._client, 11)()
+        release(self._capture)
+        release(self._client)
         self._capture = self._client = None
         self._ole.CoUninitialize()
 
