@@ -11,7 +11,11 @@ State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
   - Website: **done** 2026-12-10 (vendored `packages/brand`, design.md).
   - Android colours: **done** 2026-12-26 (brand tokens, accent `#3C77E0` / bright `#6E98EE`,
     `BrandPaletteTest` guards drift and contrast). Not checked on a device or emulator yet.
-- Sim racing: shipped in v0.19.3 (docs/spec/sim.md).
+- Sim racing: shipped in v0.19.3 (docs/spec/sim.md). Checked against its plan 2026-12-26: the pages,
+  data model, compare, overlay and release assets are there. Added since (needs a release): the
+  companion records the monitor the game is on, not the first one. Left:
+  - "Game audio" only works with gpu-screen-recorder; on Windows (`ddagrab`) the box does nothing.
+  - Never tried on a real Windows PC with AC, or on a multi-monitor PC (parsing and CI only).
 
 ## Next unfinished
 

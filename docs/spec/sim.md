@@ -247,6 +247,16 @@ and stopped when it ends. Each backend dates the first frame on the telemetry cl
 | `x11grab` ffmpeg | X11 Linux | same as ddagrab |
 | `obs` OBS websocket v5 | any | `GetRecordStatus.outputDuration` right after `StartRecord` |
 
+**Which monitor** (`capture/monitor.py`). `capture_target` `auto` records the monitor showing most of
+the game's window when the session starts, else the primary one (logged). Linux: `xwininfo` finds the
+window (AC under Proton is an X11 window, on Wayland too, and XWayland's monitor names are the
+connector names `gsr` takes) and `xrandr` lists the monitors; without those tools `gsr` takes its first
+monitor and `x11grab` the whole desktop. Windows: the window of `acs.exe` → its monitor's device name →
+its place among the first graphics adapter's DXGI outputs, `ddagrab`'s number; a monitor on another
+adapter can't be recorded this way, so the first output is used and the log says so. The Monitor
+setting also takes a name (`DP-1`, `DISPLAY2`) or, for `ddagrab`, an output number. OBS records whatever
+its scene shows. `status` lists the monitors, and the smoke test runs the lookup.
+
 Recordings are H.264, keyframe every second, 8 Mbps, 1080p60 by default (720p/30 selectable; the
 site's admin limits cap them). `sync.py` cross-checks the picture's sideways motion against the
 car's yaw rate and corrects only clocks the backend is unsure of (OBS, old gsr), on a clear match.

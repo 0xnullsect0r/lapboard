@@ -61,10 +61,12 @@ def main(argv=None):
         return
     if a.cmd == "status":
         from .capture import describe
+        from .capture.monitor import describe_monitors
 
         print(f"server {s.server} · paired {bool(config.get_token(s.server))} · data {config.app_dir()}")
         for name, ok, why in describe(s):
             print(f"  capture {name:8} {'ok' if ok else 'no: ' + why}")
+        print(f"  monitors: {describe_monitors()}")
         return
     if a.cmd == "capture-test":
         from .capture import make
@@ -133,6 +135,7 @@ def smoke(s):
 
     from .adapters.ac import ACAdapter
     from .api import Client
+    from .capture.monitor import describe_monitors
     from .fakeserver import PAIR_CODE, FakeLapboard
     from .recorder import Recorder, write_lbsim
 
@@ -157,6 +160,11 @@ def smoke(s):
     ad.bind()
     check("adapter", True, f"UDP bound on port {ad.sock.getsockname()[1]}")
     ad.sock.close()
+
+    try:
+        check("monitors", True, describe_monitors())
+    except Exception as e:
+        check("monitors", False, f"{type(e).__name__}: {e}")
 
     if got:
         path = os.path.join(tmp, "Sim-smoke.lbsim")

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+from . import monitor
 from .base import Capture, CaptureError
 
 # Without -write-first-frame-ts (gpu-screen-recorder < 5.x): spawn to first frame, roughly. With it
@@ -52,6 +53,10 @@ class GSR(Capture):
         if t and t != "auto":
             return t
         mons = self.monitors()
+        if len(mons) > 1:
+            m = monitor.pick_x11(monitor.x11_monitors(), self.log)
+            if m and m.name in mons:
+                return m.name
         return mons[0] if mons else "screen"
 
     def start(self, path):
