@@ -17,10 +17,14 @@ State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
     and timing readouts (a long lap time clipped at 34 sp; now shrinks to fit, `FittedTiming`,
     tested). Released as v0.19.6.
 - Sim racing: shipped in v0.19.3 (docs/spec/sim.md). Checked against its plan 2026-12-26: the pages,
-  data model, compare, overlay and release assets are there. Added since (needs a release): the
-  companion records the monitor the game is on, not the first one, and records game audio on
-  Windows (WASAPI loopback). Left: a drive with AC on a real Windows PC (sound on), and one on a
-  multi-monitor PC; both changes are only covered by tests and CI, whose runners have no sound card.
+  data model, compare, overlay and release assets are there. On main since (needs a release), all in
+  the companion: it records the monitor the game is on, not the first one; game audio on Windows
+  (WASAPI loopback); Windows recordings are dated by the wall clock, so lap video is in sync (it was
+  a rough estimate); Windows capture retries when the NVENC-on-GPU path fails. Left:
+  - A drive with AC on a real Windows PC with a GPU, sound on, and one on a multi-monitor PC. CI's
+    Windows machines have no GPU or sound card, so real screen and sound capture never ran on Windows
+    (loopback ran under Wine).
+  - Sound in lap clips leads the picture by up to 0.05 s; re-encoding it in `video.cut` would fix that.
 
 ## Next unfinished
 
