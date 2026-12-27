@@ -2,6 +2,8 @@ package dev.nullsect0r.lapboard.ui.theme
 
 import android.app.Activity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -76,30 +79,31 @@ val DarkColors = LapboardColors(
     slow = Color(0xFFF2C94C), // data-slow
 )
 
-/** Numerals only: every time, delta, speed and readout. Upright, tabular. */
-val FiraCondensed = FontFamily(
-    Font(R.font.fira_sans_condensed_regular, FontWeight.Normal),
-    Font(R.font.fira_sans_condensed_semibold, FontWeight.SemiBold),
-    Font(R.font.fira_sans_condensed_bold, FontWeight.Bold),
-    Font(R.font.fira_sans_condensed_extrabold, FontWeight.ExtraBold),
+/** The brand's mono (aricummings.com): the name, headings, labels, controls and every number. Tabular by design. */
+val PlexMono = FontFamily(
+    Font(R.font.plex_mono_regular, FontWeight.Normal),
+    Font(R.font.plex_mono_medium, FontWeight.Medium),
+    Font(R.font.plex_mono_semibold, FontWeight.SemiBold),
+    Font(R.font.plex_mono_bold, FontWeight.Bold),
 )
 
-/** The interface voice. */
-val FiraSans = FontFamily(
-    Font(R.font.fira_sans_regular, FontWeight.Normal),
-    Font(R.font.fira_sans_medium, FontWeight.Medium),
-    Font(R.font.fira_sans_semibold, FontWeight.SemiBold),
+/** The brand's body voice. */
+val PlexSans = FontFamily(
+    Font(R.font.plex_sans_regular, FontWeight.Normal),
+    Font(R.font.plex_sans_medium, FontWeight.Medium),
+    Font(R.font.plex_sans_semibold, FontWeight.SemiBold),
 )
 
 /**
- * Type roles from design.md: two voices. Fira Sans in sentence case for the interface,
- * Fira Sans Condensed (upright, tabular lining figures) for numbers. No uppercase except
- * the wordmark, no italics, normal tracking.
+ * Type roles, the brand's two voices: IBM Plex Mono for the name, headings, labels, controls
+ * and every number; IBM Plex Sans for body text. Sentence case, no uppercase except the
+ * wordmark, no italics, normal tracking. (The recording screen keeps Fira Sans Condensed:
+ * RecorderType.)
  */
 object LbType {
     /** Times, deltas, speeds, counts. */
     fun timing(size: TextUnit, weight: FontWeight = FontWeight.SemiBold) = TextStyle(
-        fontFamily = FiraCondensed,
+        fontFamily = PlexMono,
         fontWeight = weight,
         fontSize = size,
         lineHeight = size * 1.15f,
@@ -108,7 +112,7 @@ object LbType {
 
     /** Page title (one per screen). */
     fun heading(size: TextUnit = 26.sp) = TextStyle(
-        fontFamily = FiraSans,
+        fontFamily = PlexMono,
         fontWeight = FontWeight.SemiBold,
         fontSize = size,
         lineHeight = size * 1.2f,
@@ -116,25 +120,25 @@ object LbType {
     )
 
     /** Section heading. */
-    val section = TextStyle(fontFamily = FiraSans, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp)
+    val section = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp)
 
     /** Field and column labels: 12 sp, medium, muted by the caller, sentence case. */
-    val label = TextStyle(fontFamily = FiraSans, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
+    val label = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
     val labelBold = label.copy(fontWeight = FontWeight.SemiBold)
 
-    val body = TextStyle(fontFamily = FiraSans, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp)
-    val bodySmall = TextStyle(fontFamily = FiraSans, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 19.sp)
-    val bodyStrong = TextStyle(fontFamily = FiraSans, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 22.sp)
-    val title = TextStyle(fontFamily = FiraSans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp)
+    val body = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp)
+    val bodySmall = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 19.sp)
+    val bodyStrong = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 22.sp)
+    val title = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp)
 
     /** Buttons, tabs, segmented controls. */
-    val control = TextStyle(fontFamily = FiraSans, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
+    val control = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
 
     /** Ids, coordinates, the pairing code. */
     val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp)
 
     /** LAPBOARD: the only uppercase text. */
-    val wordmark = TextStyle(fontFamily = FiraCondensed, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, letterSpacing = 0.14.em)
+    val wordmark = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, letterSpacing = 0.14.em)
 }
 
 val LocalLb = staticCompositionLocalOf { DarkColors }
@@ -178,6 +182,10 @@ fun LapboardTheme(content: @Composable () -> Unit) {
         headlineSmall = LbType.heading(24.sp), headlineMedium = LbType.heading(28.sp), headlineLarge = LbType.heading(32.sp),
     )
     CompositionLocalProvider(LocalLb provides c) {
-        MaterialTheme(colorScheme = scheme, typography = type, content = content)
+        MaterialTheme(colorScheme = scheme, typography = type, shapes = SquareShapes, content = content)
     }
 }
+
+/** Material's own components (menus, dialogs, sheets, fields) get the brand's square corners too. */
+private val Square = RoundedCornerShape(0.dp)
+private val SquareShapes = Shapes(extraSmall = Square, small = Square, medium = Square, large = Square, extraLarge = Square)

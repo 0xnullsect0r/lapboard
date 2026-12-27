@@ -10,14 +10,15 @@ State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
 - One aricummings.com style with Lapboard's darker-blue accent.
   - Website: **done** 2026-12-10 (vendored `packages/brand`, design.md).
   - Android colours: **done** 2026-12-26 (brand tokens, accent `#3C77E0` / bright `#6E98EE`,
-    `BrandPaletteTest` guards drift and contrast). Not checked on a device or emulator yet.
+    `BrandPaletteTest` guards drift and contrast). Type (IBM Plex Mono / Sans) and square
+    corners: **done** 2026-12-26; the recording screen keeps Fira Sans Condensed (design.md).
+    Not checked on a device or emulator yet.
 - Sim racing: shipped in v0.19.3 (docs/spec/sim.md).
 
 ## Next unfinished
 
-1. Android type and shape to the brand: IBM Plex Mono (numbers, labels, headings) and IBM Plex
-   Sans (body) instead of Fira; square corners instead of the 6–8 dp radii. Needs the Plex
-   fonts bundled (OFL) and a screenshot pass on the emulator (DHU/emulator notes in memory).
+1. Screenshot pass of the restyled app on the emulator (Plex Mono is wider than Fira
+   Condensed: look for clipped times in session, review and sessions lists), then a release.
 2. Android Auto: a real-car check and a day-mode check on a real head unit (PLAN-ANDROID-AUTO.md
    step 7).
 3. Next release: bump `lapboard-web` past the v0.19.5 pin on the web LXC (`.env`).

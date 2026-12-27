@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.nullsect0r.lapboard.ui.theme.ControlShape
 import dev.nullsect0r.lapboard.BuildConfig
 import dev.nullsect0r.lapboard.ui.theme.Lb
 import dev.nullsect0r.lapboard.ui.theme.LbType
@@ -195,7 +196,7 @@ internal fun MapRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 private fun MapButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     val c = Lb.c
     Box(
-        Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(c.panel).border(1.dp, c.lineStrong, RoundedCornerShape(6.dp)).clickable(onClick = onClick),
+        Modifier.size(48.dp).clip(ControlShape).background(c.panel).border(1.dp, c.lineStrong, ControlShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = c.fg) }
 }

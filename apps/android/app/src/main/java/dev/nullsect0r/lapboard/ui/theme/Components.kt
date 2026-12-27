@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,10 +74,10 @@ import kotlinx.coroutines.delay
 
 /* ---------------------------------------------------------------- shapes and spacing */
 
-/** 6 dp for controls, 8 dp for real surfaces (map, video, dialogs), 3 dp for sector cells. */
-val ControlShape = RoundedCornerShape(6.dp)
-val SurfaceShape = RoundedCornerShape(8.dp)
-val CellShape = RoundedCornerShape(3.dp)
+/** The brand's square corners (0 radius, 1 dp borders) for controls, surfaces and sector cells. */
+val ControlShape = RectangleShape
+val SurfaceShape = RectangleShape
+val CellShape = RectangleShape
 
 /** Page gutter: 20 dp on phones, wider in landscape (pro-rules: adaptive gutters). */
 @Composable

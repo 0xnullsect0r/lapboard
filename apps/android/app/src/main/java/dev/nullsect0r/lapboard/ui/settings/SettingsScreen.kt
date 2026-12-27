@@ -335,6 +335,7 @@ fun SettingsScreen(onPair: () -> Unit, onImport: () -> Unit, onDemo: () -> Unit 
                     dev.nullsect0r.lapboard.StoreLinks.open(ctx, dev.nullsect0r.lapboard.StoreLinks.terms(p.server))
                 })
                 Divider()
+                SettingRow("IBM Plex Mono and IBM Plex Sans", sub = "SIL Open Font License 1.1", onClick = { license = "licenses/IBMPlex-OFL.txt" })
                 SettingRow("Fira Sans and Fira Sans Condensed", sub = "SIL Open Font License 1.1", onClick = { license = "licenses/FiraSans-OFL.txt" })
                 SettingRow("MapLibre Native, OpenStreetMap, OpenMapTiles", sub = "BSD 2-Clause; map data ODbL", onClick = { license = "licenses/MapLibre-BSD2.txt" })
                 // Blindspot's engine (third_party/blindspot) and what it brings.
