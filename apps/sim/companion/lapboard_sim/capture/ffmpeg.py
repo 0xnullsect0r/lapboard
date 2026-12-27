@@ -1,7 +1,7 @@
 """ffmpeg capture: DXGI desktop duplication on Windows (ddagrab), x11grab on X11 Linux.
 
-Frames are stamped with the wall clock as they are captured (`-use_wallclock_as_timestamps 1`) and
-the stamps kept (`-copyts`), so after recording the file's start time is the first frame's wall-clock
+Frames are stamped with the wall clock as they are captured (`-use_wallclock_as_timestamps 1`; ddagrab
+is a filter, not an input, so there `WALLCLOCK` does it) and the stamps kept (`-copyts`), so after recording the file's start time is the first frame's wall-clock
 time; with the companion's wall-to-monotonic offset that dates it on the telemetry clock to a few ms.
 While recording, ffmpeg's progress reports give a rougher t0 (they lag by the encoder's delay)."""
 import os
@@ -16,14 +16,20 @@ from .base import Capture, CaptureError
 from .winaudio import AudioRecorder
 
 
+# Moves a filter source's timestamps to the wall clock time at which its first frame came through.
+WALLCLOCK = "settb=AVTB,setpts='if(eq(N,0),st(0,RTCTIME))*0+PTS-STARTPTS+ld(0)'"
+
+
 def encoders() -> set[str]:
     r = run([ffmpeg_bin(), "-hide_banner", "-encoders"])
     return {line.split()[1] for line in r.stdout.splitlines() if line.startswith(" V")}
 
 
-def _works(args: list[str]) -> bool:
+def _error(args: list[str]) -> str:
+    """Why ffmpeg can't run these inputs/filters ('' = it can)."""
     r = run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", *args, "-t", "0.2", "-f", "null", "-"], timeout=20)
-    return r.returncode == 0
+    lines = r.stderr.strip().splitlines()
+    return "" if r.returncode == 0 else (lines[0] if lines else f"ffmpeg exit code {r.returncode}")
 
 
 class _FFmpegCapture(Capture):
@@ -40,7 +46,8 @@ class _FFmpegCapture(Capture):
         br = f"{self.s.bitrate_mbps}M"
         enc = getattr(self, "_enc", None) or self.pick_encoder()
         self._enc = enc
-        common = ["-g", str(fps), "-keyint_min", str(fps), "-b:v", br, "-maxrate", br, "-bufsize", f"{self.s.bitrate_mbps * 2}M"]
+        # no B-frames: their reordering delay would shift the picture against the sound when a lap is cut
+        common = ["-bf", "0", "-g", str(fps), "-keyint_min", str(fps), "-b:v", br, "-maxrate", br, "-bufsize", f"{self.s.bitrate_mbps * 2}M"]
         if enc == "h264_nvenc":
             return ["-c:v", enc, "-preset", "p4", "-rc", "cbr", *common]
         if enc in ("h264_amf", "h264_qsv"):
@@ -50,7 +57,7 @@ class _FFmpegCapture(Capture):
     def pick_encoder(self) -> str:
         have = encoders()
         for e in ("h264_nvenc", "h264_amf", "h264_qsv"):
-            if e in have and _works(["-f", "lavfi", "-i", "color=s=640x360", "-c:v", e]):
+            if e in have and not _error(["-f", "lavfi", "-i", "color=s=640x360", "-c:v", e]):
                 return e
         return "libx264"
 
@@ -58,7 +65,7 @@ class _FFmpegCapture(Capture):
         base, _ = os.path.splitext(path)
         self.path = base + ".mkv"
         self.wall_minus_mono = time.time() - time.monotonic()
-        cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-use_wallclock_as_timestamps", "1", *self.input_args(),
+        cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", *self.input_args(),
                *self.encode_args(), "-an", "-copyts", "-progress", "pipe:1", "-stats_period", "0.1", self.path]
         self.log("capture: " + " ".join(cmd))
         try:
@@ -77,10 +84,16 @@ class _FFmpegCapture(Capture):
                     if us > 0:
                         self.t0 = self.now() - us / 1e6
                         got.set()
+            got.set()  # ffmpeg ended: don't wait out the timeout
 
         self.reader = threading.Thread(target=read, daemon=True)
         self.reader.start()
-        if not got.wait(8):
+        got.wait(8)
+        if self.t0 is None:
+            try:
+                self.proc.wait(1)  # its output just closed: let it exit, to read why
+            except subprocess.TimeoutExpired:
+                pass
             err = ""
             if self.proc.poll() is not None:
                 err = (self.proc.stderr.read() or "").strip().splitlines()[-1:] or [""]
@@ -124,8 +137,18 @@ class DDAGrab(_FFmpegCapture):
     label = "Windows desktop duplication (ffmpeg)"
     t0_uncertainty = 0.08
 
+    #: frames stay on the GPU from capture to NVENC; dropped for the session when a PC can't do it
+    gpu = True
+
     def start(self, path):
-        super().start(path)
+        try:
+            super().start(path)
+        except CaptureError as e:
+            if self._enc != "h264_nvenc":
+                raise
+            self.log(f"{e}; trying again without the GPU path")
+            self.gpu = False
+            super().start(path)
         self.audio = AudioRecorder(os.path.splitext(path)[0] + ".sound.mka", self.log) if self.s.audio else None
 
     def stop(self):
@@ -145,10 +168,10 @@ class DDAGrab(_FFmpegCapture):
         if sys.platform != "win32":
             return False, "Windows only"
         try:
-            ok = _works(["-f", "lavfi", "-i", "ddagrab=0:framerate=5,hwdownload,format=bgra"])
+            err = _error(["-f", "lavfi", "-i", "ddagrab=0:framerate=5,hwdownload,format=bgra"])
         except (OSError, subprocess.TimeoutExpired):
             return False, "ffmpeg missing"
-        return (True, "") if ok else (False, "ddagrab not available (ffmpeg 6.1+ with D3D11 needed)")
+        return (False, f"ddagrab not available ({err})") if err else (True, "")
 
     def input_args(self):
         fps = int(self.s.fps or 60)
@@ -156,9 +179,9 @@ class DDAGrab(_FFmpegCapture):
         h = int(self.s.resolution or 1080)
         enc = self.pick_encoder()
         self._enc = enc
-        if enc == "h264_nvenc":
-            return ["-init_hw_device", "d3d11va", "-filter_complex", f"ddagrab={idx}:framerate={fps},scale_d3d11=-2:{h}"]
-        return ["-filter_complex", f"ddagrab={idx}:framerate={fps},hwdownload,format=bgra,scale=-2:{h}"]
+        if enc == "h264_nvenc" and self.gpu:
+            return ["-init_hw_device", "d3d11va", "-filter_complex", f"ddagrab={idx}:framerate={fps},{WALLCLOCK},scale_d3d11=-2:{h}"]
+        return ["-filter_complex", f"ddagrab={idx}:framerate={fps},{WALLCLOCK},hwdownload,format=bgra,scale=-2:{h}"]
 
 
 class X11Grab(_FFmpegCapture):
@@ -184,7 +207,7 @@ class X11Grab(_FFmpegCapture):
         m = next((m for m in mons if m.name == t), None) or monitor.pick_x11(mons, self.log)
         if m:
             size, src = ["-video_size", f"{m.w}x{m.h}"], f"{src}+{m.x},{m.y}"
-        return ["-f", "x11grab", "-framerate", str(fps), *size, "-i", src, "-vf", f"scale=-2:{h}"]
+        return ["-use_wallclock_as_timestamps", "1", "-f", "x11grab", "-framerate", str(fps), *size, "-i", src, "-vf", f"scale=-2:{h}"]
 
 
 def _sleep(s):

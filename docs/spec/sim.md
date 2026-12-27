@@ -243,8 +243,8 @@ and stopped when it ends. Each backend dates the first frame on the telemetry cl
 | Backend | OS | How t0 is known |
 | --- | --- | --- |
 | `gsr` gpu-screen-recorder | Linux (Wayland/X11, KMS, NVENC/VAAPI) | `-write-first-frame-ts`: the first frame's CLOCK_MONOTONIC, exact |
-| `ddagrab` ffmpeg desktop duplication | Windows | `-use_wallclock_as_timestamps 1 -copyts`: the file's start is the first frame's wall time; minus the companion's wall−monotonic offset |
-| `x11grab` ffmpeg | X11 Linux | same as ddagrab |
+| `ddagrab` ffmpeg desktop duplication | Windows | a `setpts` filter puts the first frame on the wall clock, `-copyts` keeps it: the file's start is the first frame's wall time; minus the companion's wall−monotonic offset |
+| `x11grab` ffmpeg | X11 Linux | the same, stamped by `-use_wallclock_as_timestamps 1` |
 | `obs` OBS websocket v5 | any | `GetRecordStatus.outputDuration` right after `StartRecord` |
 
 **Which monitor** (`capture/monitor.py`). `capture_target` `auto` records the monitor showing most of
@@ -263,7 +263,12 @@ output device through WASAPI loopback (`capture/winaudio.py`, ctypes), encodes i
 ffmpeg while the video records, and joins the two when the session ends. Loopback goes quiet when nothing
 plays, so packets are placed by capture time and gaps filled with silence. No device, or a failure: the
 video goes on without sound and the log says why. `x11grab` records no sound; OBS uses its own settings.
-The rendered overlay video keeps the sound.
+The rendered overlay video keeps the sound. Recordings
+have no B-frames: their reordering delay would shift picture against sound in a lap clip.
+
+With an NVIDIA card `ddagrab` keeps frames on the GPU from capture to NVENC; if that doesn't start, it
+tries once more through system memory. CI's Windows machines have no GPU, so `ddagrab` itself never runs
+there: its command line does, with a test picture as the source.
 
 Recordings are H.264, keyframe every second, 8 Mbps, 1080p60 by default (720p/30 selectable; the
 site's admin limits cap them). `sync.py` cross-checks the picture's sideways motion against the

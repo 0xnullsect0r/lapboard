@@ -1,10 +1,14 @@
 """`capture_target = auto` records the monitor the game is on, not just the first one."""
+import shutil
+import time
+
 import pytest
 
-from lapboard_sim.capture import monitor
+from lapboard_sim.capture import CaptureError, monitor
 from lapboard_sim.capture.ffmpeg import DDAGrab, X11Grab
 from lapboard_sim.capture.gsr import GSR
 from lapboard_sim.config import Settings
+from lapboard_sim.video import probe
 
 XRANDR = """Monitors: 3
  0: +*DP-2 1920/600x1080/340+1080+0  DP-2
@@ -94,3 +98,51 @@ def test_ddagrab_output(monkeypatch, target, game, want):
     args = DDAGrab(Settings(capture_target=target), log.append).input_args()
     assert f"ddagrab={want}:" in args[-1]
     assert ("isn't on the first graphics adapter" in "".join(log)) == (bool(game) and game[0].endswith("9"))
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_filter_source_is_dated_on_the_monotonic_clock(tmp_path, monkeypatch):
+    """ddagrab has no input to stamp: its frames must still carry the wall clock (they started at 0, so
+    Windows video was synced from ffmpeg's late progress reports)."""
+    monkeypatch.setattr(monitor, "output_index", lambda *_: 0)
+    monkeypatch.setattr(DDAGrab, "pick_encoder", lambda self: "libx264")
+    real = DDAGrab.input_args
+    monkeypatch.setattr(DDAGrab, "input_args", lambda self: [a.replace("ddagrab=0:framerate=60", "testsrc2=s=320x180:r=60,realtime")
+                                                              .replace("hwdownload,", "") for a in real(self)])
+    cap = DDAGrab(Settings(resolution=180), lambda _l: None)
+    before = time.monotonic()
+    cap.start(str(tmp_path / "r.mkv"))
+    started = time.monotonic()
+    time.sleep(0.5)
+    path = cap.stop()
+    assert before < cap.t0 < started and cap.t0_uncertainty == 0.01
+    assert probe(path)["fps"] == pytest.approx(60, abs=1)
+
+
+def test_ddagrab_retries_without_the_gpu_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(monitor, "output_index", lambda *_: 0)
+    monkeypatch.setattr(DDAGrab, "pick_encoder", lambda self: "h264_nvenc")
+    tried = []
+
+    def start(self, path):
+        tried.append(self.input_args()[-1])
+        self._enc = "h264_nvenc"
+        if "hwdownload" not in tried[-1]:
+            raise CaptureError("ffmpeg capture didn't start")
+
+    monkeypatch.setattr(DDAGrab.__mro__[1], "start", start)
+    log = []
+    DDAGrab(Settings(), log.append).start(str(tmp_path / "r.mkv"))
+    assert len(tried) == 2 and "without the GPU path" in log[0]
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+def test_a_capture_that_dies_fails_fast_and_says_why(tmp_path, monkeypatch):
+    monkeypatch.setattr(DDAGrab, "pick_encoder", lambda self: "libx264")
+    monkeypatch.setattr(DDAGrab, "input_args", lambda self: ["-i", "no-such-file"])
+    t = time.monotonic()
+    with pytest.raises(CaptureError, match="No such file"):
+        cap = DDAGrab(Settings(), lambda _l: None)
+        cap._enc = "libx264"
+        cap.start(str(tmp_path / "r.mkv"))
+    assert time.monotonic() - t < 5
