@@ -57,7 +57,7 @@ import dev.nullsect0r.lapboard.data.SessionData
 import dev.nullsect0r.lapboard.data.Units
 import dev.nullsect0r.lapboard.ui.theme.ControlShape
 import dev.nullsect0r.lapboard.ui.theme.EmptyState
-import dev.nullsect0r.lapboard.ui.theme.FiraSans
+import dev.nullsect0r.lapboard.ui.theme.PlexMono
 import dev.nullsect0r.lapboard.ui.theme.Lb
 import dev.nullsect0r.lapboard.ui.theme.LbIcons
 import dev.nullsect0r.lapboard.ui.theme.LbType
@@ -193,7 +193,7 @@ private fun CompareChart(cmp: Comparison, factor: Double, units: Units, cursor: 
     val c = Lb.c
     val bCol = lapBColor()
     val measurer = rememberTextMeasurer()
-    val axis = TextStyle(color = c.muted, fontSize = 11.sp, fontFamily = FiraSans)
+    val axis = TextStyle(color = c.muted, fontSize = 11.sp, fontFamily = PlexMono)
     val axisNum = LbType.timing(12.sp).copy(color = c.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)
     val density = LocalDensity.current
     val xs = cmp.distM

@@ -287,9 +287,9 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 
     val modeSection: @Composable () -> Unit = {
         Section("Mode") {
-            // six options: give the long single word room so "Navigate" doesn't break mid-word
+            // six options in a mono face: share the width by label length so "Navigate" stays whole and "Point to point" takes two lines
             Segmented(homeModes.map { it.label to it }, home, { pick(it) }, Modifier.fillMaxWidth(), compact = true, equalWidth = true, wrap = true,
-                weights = homeModes.map { when (it) { HomeMode.NAVIGATE -> 1.3f; HomeMode.CIRCUIT -> 1.1f; HomeMode.SEGMENT -> 1f; HomeMode.RAW -> 0.8f; else -> 0.85f } })
+                weights = homeModes.map { when (it) { HomeMode.NAVIGATE, HomeMode.SEGMENT -> 1.15f; HomeMode.CIRCUIT -> 1.05f; HomeMode.TRAIL -> 0.85f; HomeMode.DRAG -> 0.75f; HomeMode.RAW -> 0.7f } })
             Spacer(Modifier.height(10.dp))
             ModePager(homeModes, home, { pick(it) }) { h -> if (h == home) modeNote ?: modeHint(h) else modeHint(h) }
         }

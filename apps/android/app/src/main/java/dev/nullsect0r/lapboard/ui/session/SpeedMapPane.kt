@@ -61,6 +61,7 @@ import dev.nullsect0r.lapboard.ui.common.ReplayPlayback
 import dev.nullsect0r.lapboard.ui.common.ReplayReadouts
 import dev.nullsect0r.lapboard.ui.common.ReplayState
 import dev.nullsect0r.lapboard.ui.common.cornerPins
+import dev.nullsect0r.lapboard.ui.theme.FittedTiming
 import dev.nullsect0r.lapboard.ui.theme.ControlShape
 import dev.nullsect0r.lapboard.ui.theme.Divider
 import dev.nullsect0r.lapboard.ui.theme.GhostButton
@@ -345,7 +346,7 @@ private fun LapSummary(
 private fun Cell(label: String, value: String, modifier: Modifier, color: Color = Lb.c.fg, size: Int = 20) {
     Column(modifier) {
         LabelText(label)
-        Text(value, color = color, style = LbType.timing(size.sp), maxLines = 1, softWrap = false)
+        FittedTiming(value, color, size)
     }
 }
 

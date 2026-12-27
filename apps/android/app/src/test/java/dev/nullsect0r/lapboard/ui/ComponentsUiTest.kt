@@ -17,12 +17,22 @@ import dev.nullsect0r.lapboard.ui.common.LapRow
 import dev.nullsect0r.lapboard.ui.sessions.SessionRow
 import dev.nullsect0r.lapboard.ui.theme.DangerButton
 import dev.nullsect0r.lapboard.ui.theme.LapboardTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import dev.nullsect0r.lapboard.ui.theme.Readout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
@@ -62,5 +72,16 @@ class ComponentsUiTest {
         assertEquals(0, n)
         rule.onNodeWithText("Tap again to unpair").performClick()
         assertEquals(1, n)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun aLongLapTimeShrinksToFitItsReadoutInsteadOfClipping() {
+        // a portrait half-width readout; Plex Mono at 34 sp needs ~184 dp for this
+        rule.setContent { LapboardTheme { Box(Modifier.width(150.dp)) { Readout("Best lap", "13:28.937", size = 34) } } }
+        val node = rule.onAllNodesWithText("13:28.937")[0].fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        val r = results.single()
+        assertTrue("clipped: needs ${r.multiParagraph.intrinsics.maxIntrinsicWidth} px, has ${r.size.width}", r.multiParagraph.intrinsics.maxIntrinsicWidth <= r.size.width + 0.5f)
     }
 }

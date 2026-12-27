@@ -45,8 +45,17 @@ for fills, lines and markers (ink text on a fill) and `accentBright` `#6E98EE` f
 text, links, icons and selected marks. Timing colours stay the shared data tokens.
 `BrandPaletteTest` fails when the app drifts from `apps/web/vendor/brand/tokens.json` or an
 accent/text pair drops under 4.5:1. The map's route line stays its own bright blue (`#2E9BFF`,
-a map line, not an accent; brighter reads better on a dark street map in a car). Not yet
-moved: the app's type (still Fira, the brand is IBM Plex) and its rounded corners.
+a map line, not an accent; brighter reads better on a dark street map in a car).
+
+Type and shape followed the same day: IBM Plex Mono (`PlexMono`: the wordmark, headings,
+section titles, labels, controls and every number in `LbType`) and IBM Plex Sans (`PlexSans`:
+body text), bundled under `res/font/plex_*` (OFL, listed in Settings → About). Controls,
+surfaces, sector cells and Material's own components are square (`ControlShape`,
+`SurfaceShape`, `CellShape`, the theme's `Shapes`). The recording screen (`RecorderType`)
+keeps Fira Sans Condensed on purpose: its big timing numerals are sized for a condensed face
+at arm's length, and Plex Mono is wider. Round dots and pills stay round. Big readouts
+(`Readout`, the speed map's cells) go through `FittedTiming`: Plex Mono's figures are 0.6 em,
+so the size steps down just enough to fit the column instead of clipping a long lap time.
 
 Everything below this section is the **Android app's** earlier design language (type, layout,
 components still apply; its colour table is replaced by the section above), and the website's
