@@ -16,14 +16,12 @@ State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
     detail, Tracks, Settings, Pair): fixed the mode picker ("Point to point" lost its last word)
     and timing readouts (a long lap time clipped at 34 sp; now shrinks to fit, `FittedTiming`,
     tested). Released as v0.19.6.
-- Sim racing: shipped in v0.19.3 (docs/spec/sim.md). Checked against its plan 2026-12-26: the pages,
-  data model, compare, overlay and release assets are there. On main since (needs a release), all in
-  the companion: it records the monitor the game is on, not the first one; game audio on Windows
-  (WASAPI loopback); Windows recordings are dated by the wall clock, so lap video is in sync (it was
-  a rough estimate); Windows capture retries when the NVENC-on-GPU path fails. Left:
-  - A drive with AC on a real Windows PC with a GPU, sound on, and one on a multi-monitor PC. CI's
-    Windows machines have no GPU or sound card, so real screen and sound capture never ran on Windows
-    (loopback ran under Wine).
+- Sim racing: shipped in v0.19.3 (docs/spec/sim.md), checked against its plan 2026-12-26. v0.19.7
+  brought the companion fixes: it records the monitor the game is on; on Windows, game audio, lap
+  video dated by the wall clock, and a retry when the NVENC-on-GPU path fails. One item left, for a
+  person: drive Assetto Corsa on a real Windows PC with a GPU, Game audio on (with a second monitor if
+  there is one), and check the lap video's picture, sound and sync. CI's Windows machines have no GPU
+  or sound card, so real screen and sound capture never ran on Windows.
 
 ## Next unfinished
 
