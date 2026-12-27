@@ -118,7 +118,7 @@ fun TrackPickerSheet(
                         Text(i.distanceM?.let { Fmt.distance(it, units) } ?: "—", color = Lb.c.muted, style = LbType.timing(17.sp))
                         if (sel) {
                             Spacer(Modifier.width(10.dp))
-                            Icon(LbIcons.Check, "Selected", tint = Lb.c.accent, modifier = Modifier.size(20.dp))
+                            Icon(LbIcons.Check, "Selected", tint = Lb.c.accentBright, modifier = Modifier.size(20.dp))
                         }
                     }
                 }

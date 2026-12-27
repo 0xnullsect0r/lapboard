@@ -33,6 +33,8 @@ from it alone. Decisions the owner made are marked **Decided**.
   camera and heat behaviour are unproven until the owner drives with it; say so in reports.
 - **Decided:** OBD-II, external GPS, external cameras and live telemetry come later.
 - **Decided:** cyan timing-screen look (v0.2.0), distinct from fleetboard; no generic "AI" styling.
+  Superseded: the website (2026-12-10) and the app's colours (2026-12-26) use the aricummings.com
+  brand with Lapboard's darker-blue accent (design.md).
 - Lapboard times laps itself from its own track definitions (start/finish, splits, radius,
   heading). TrackAddict's CSV columns are only used when a track has no definition yet.
 - The app writes TrackAddict's RaceRender CSV format so the server worker, the overlay and every

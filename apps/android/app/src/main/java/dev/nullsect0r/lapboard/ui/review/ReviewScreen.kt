@@ -324,7 +324,7 @@ private fun LapsTab(data: SessionData, units: Units, a: Int?, b: Int?, onA: (Int
                             b -> "B"
                             else -> null
                         },
-                        markColor = if (lap.num == b) lapBColor() else Lb.c.accent,
+                        markColor = if (lap.num == b) lapBColor() else Lb.c.accentBright,
                         markColumn = true,
                         onClick = { if (lap.timeS != null) onA(lap.num) else onVideo(lap) },
                         onLongClick = { if (lap.timeS != null) onB(lap.num) else onVideo(lap) },
@@ -373,7 +373,7 @@ private fun ExportSheet(s: SessionEntity, onDismiss: () -> Unit) {
                         Text(k.label, color = if (available) Lb.c.fg else Lb.c.dim, style = LbType.bodyStrong)
                         Text(if (available) k.sub else "Not on this phone", color = Lb.c.muted, style = LbType.bodySmall)
                     }
-                    Text(if (busy == k) "Preparing…" else ".${k.ext}", color = if (busy == k) Lb.c.accent else Lb.c.dim, style = LbType.mono)
+                    Text(if (busy == k) "Preparing…" else ".${k.ext}", color = if (busy == k) Lb.c.accentBright else Lb.c.dim, style = LbType.mono)
                 }
             }
             error?.let { Note(it, Tone.CRIT, Modifier.padding(20.dp)) }

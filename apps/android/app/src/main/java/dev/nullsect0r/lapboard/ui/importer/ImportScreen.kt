@@ -206,7 +206,7 @@ private fun RecRow(
             if (!done) GhostButton(if (server != null) "Resume upload" else "Upload", { onUpload(r) }, Modifier.weight(1f))
             when {
                 inSessions -> GhostButton("Open", { onOpen(r.id) }, Modifier.weight(1f))
-                copying != null -> Text(copying, color = Lb.c.accent, style = LbType.bodySmall, modifier = Modifier.weight(1f).padding(12.dp))
+                copying != null -> Text(copying, color = Lb.c.accentBright, style = LbType.bodySmall, modifier = Modifier.weight(1f).padding(12.dp))
                 else -> GhostButton("Add to sessions", { onCopy(r) }, Modifier.weight(1f))
             }
         }

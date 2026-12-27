@@ -94,7 +94,7 @@ fun isLandscape(): Boolean = LocalConfiguration.current.let { it.screenWidthDp >
 fun Tone.color(): Color = when (this) {
     Tone.NEUTRAL -> Lb.c.fg
     Tone.MUTED -> Lb.c.muted
-    Tone.ACCENT -> Lb.c.accent
+    Tone.ACCENT -> Lb.c.accentBright
     Tone.PB -> Lb.c.pb
     Tone.OK -> Lb.c.ok
     Tone.SLOW -> Lb.c.slow
@@ -425,7 +425,7 @@ fun DangerButton(text: String, onConfirm: () -> Unit, modifier: Modifier = Modif
 
 /** Inline text action ("Change", "Allow"): accent, medium, with a 48 dp touch target. */
 @Composable
-fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Lb.c.accent, enabled: Boolean = true) {
+fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Lb.c.accentBright, enabled: Boolean = true) {
     Box(
         modifier.heightIn(min = 48.dp).clip(ControlShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
@@ -732,4 +732,4 @@ fun LbTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier:
 
 /** Dialog text button: sentence case, 48 dp. */
 @Composable
-fun DialogAction(text: String, onClick: () -> Unit, color: Color = Lb.c.accent) = TextAction(text, onClick, color = color)
+fun DialogAction(text: String, onClick: () -> Unit, color: Color = Lb.c.accentBright) = TextAction(text, onClick, color = color)

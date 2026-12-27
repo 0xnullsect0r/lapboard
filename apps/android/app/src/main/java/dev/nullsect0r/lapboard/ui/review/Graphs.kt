@@ -156,7 +156,7 @@ fun LapPicker(label: String, laps: List<LapView>, selected: Int?, color: Color, 
                     DropdownMenuItem(
                         {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Lap ${l.num}", style = LbType.body, color = if (l.num == selected) c.accent else c.fg, modifier = Modifier.widthIn(min = 64.dp))
+                                Text("Lap ${l.num}", style = LbType.body, color = if (l.num == selected) c.accentBright else c.fg, modifier = Modifier.widthIn(min = 64.dp))
                                 Text(Fmt.lap(l.timeS), style = LbType.timing(16.sp), color = if (l.isBest) c.pb else c.fg)
                             }
                         },

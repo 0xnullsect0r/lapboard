@@ -36,9 +36,21 @@ What that means here:
   `docs/restyle/before/`, `docs/restyle/after/` (`apps/web/e2e/restyle-shots.mjs`, seeded by
   `apps/web/scripts/seed-demo.mjs`).
 
-Everything below this section is the **Android app's** design language, and the website's
-history before the shared system (Fira, the cyan signal colour and the light theme are gone
-from the website). The overlay video keeps its own look.
+## The Android app's colours: the same tokens (owner, 2026-12-26)
+
+Since 2026-12-26 the app's palette (`ui/theme/Theme.kt` `DarkColors`; the recording screen's
+`RecorderColors` reads it) is the brand's: ink / ink-2 / ink-3 grounds, bone / paper / label
+text, the brand's lines and danger, and Lapboard's darker-blue accent pair: `accent` `#3C77E0`
+for fills, lines and markers (ink text on a fill) and `accentBright` `#6E98EE` for accent
+text, links, icons and selected marks. Timing colours stay the shared data tokens.
+`BrandPaletteTest` fails when the app drifts from `apps/web/vendor/brand/tokens.json` or an
+accent/text pair drops under 4.5:1. The map's route line stays its own bright blue (`#2E9BFF`,
+a map line, not an accent; brighter reads better on a dark street map in a car). Not yet
+moved: the app's type (still Fira, the brand is IBM Plex) and its rounded corners.
+
+Everything below this section is the **Android app's** earlier design language (type, layout,
+components still apply; its colour table is replaced by the section above), and the website's
+history before the shared system. The overlay video keeps its own look.
 
 ## Why Lapboard looked the way it did (Android app, and the website before 2026-12-10)
 

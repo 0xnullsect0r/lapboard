@@ -443,8 +443,8 @@ private fun TrackSection(
                     color = Lb.c.muted, style = LbType.bodySmall,
                 )
             }
-            Text("Change", color = Lb.c.accent, style = LbType.control)
-            Icon(LbIcons.ChevronRight, null, tint = Lb.c.accent, modifier = Modifier.size(18.dp))
+            Text("Change", color = Lb.c.accentBright, style = LbType.control)
+            Icon(LbIcons.ChevronRight, null, tint = Lb.c.accentBright, modifier = Modifier.size(18.dp))
         }
         if (picked?.distanceM != null || picked?.bestLapS != null) {
             Spacer(Modifier.height(16.dp))

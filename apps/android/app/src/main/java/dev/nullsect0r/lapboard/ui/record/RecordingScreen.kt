@@ -690,7 +690,7 @@ private fun HoldToStop(enabled: Boolean, stopping: Boolean, onStop: () -> Unit, 
         if (pressed || stopping) {
             Spacer(Modifier.width(8.dp))
             Text(if (stopping) "Saving…" else "Hold", style = RecorderType.label, fontSize = 17.sp,
-                color = if (stopping) C.accent else C.fg,
+                color = if (stopping) C.accentBright else C.fg,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(NavColors.bg.copy(alpha = 0.88f)).padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
@@ -755,7 +755,7 @@ private fun BoxScope.LevelIndicator() {
     Box(Modifier.align(Alignment.Center).fillMaxWidth(0.34f).height(2.dp).rotate(-r)
         .background((if (level) C.accent else C.fg).copy(alpha = 0.55f)))
     Text("%s%.1f°".format(Locale.ROOT, if (r < 0) MINUS else "+", abs(r)), style = RecorderType.label,
-        color = (if (level) C.accent else C.fg).copy(alpha = 0.7f),
+        color = (if (level) C.accentBright else C.fg).copy(alpha = 0.7f),
         modifier = Modifier.align(Alignment.Center).offset(y = 14.dp))
 }
 

@@ -265,7 +265,7 @@ private fun <T> Picker(label: String, value: String, options: List<Pair<T, Strin
             Icon(LbIcons.ChevronDown, null, tint = c.muted, modifier = Modifier.size(18.dp))
         }
         DropdownMenu(open, { open = false }, containerColor = c.panel) {
-            options.forEach { (k, t) -> DropdownMenuItem({ Text(t, style = LbType.body, color = if (t == value) c.accent else c.fg) }, { open = false; onPick(k) }) }
+            options.forEach { (k, t) -> DropdownMenuItem({ Text(t, style = LbType.body, color = if (t == value) c.accentBright else c.fg) }, { open = false; onPick(k) }) }
         }
     }
 }
@@ -449,7 +449,7 @@ private fun CornerDetail(
         )
         Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.weight(1.6f))
-            Text(line.label, color = c.accent, style = LbType.label, textAlign = TextAlign.End, modifier = Modifier.weight(0.8f), maxLines = 1)
+            Text(line.label, color = c.accentBright, style = LbType.label, textAlign = TextAlign.End, modifier = Modifier.weight(0.8f), maxLines = 1)
             if (cmp != null) {
                 Text(cmp.label, color = c.muted, style = LbType.label, textAlign = TextAlign.End, modifier = Modifier.weight(0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Diff", color = c.muted, style = LbType.label, textAlign = TextAlign.End, modifier = Modifier.weight(0.6f))

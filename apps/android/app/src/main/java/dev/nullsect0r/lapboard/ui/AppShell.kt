@@ -304,7 +304,7 @@ private fun NavItem(d: Dest, selected: Boolean, modifier: Modifier, rail: Boolea
             else Box(Modifier.align(Alignment.TopCenter).size(width = 40.dp, height = 2.dp).background(c.accent, RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(d.icon, contentDescription = null, tint = if (selected) c.accent else c.muted, modifier = Modifier.size(22.dp))
+            Icon(d.icon, contentDescription = null, tint = if (selected) c.accentBright else c.muted, modifier = Modifier.size(22.dp))
             Spacer(Modifier.height(4.dp))
             Text(d.label, color = if (selected) c.fg else c.muted, style = LbType.label.copy(fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium))
         }

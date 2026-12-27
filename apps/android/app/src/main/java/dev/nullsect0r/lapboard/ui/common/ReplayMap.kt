@@ -292,15 +292,15 @@ private class LineOverlay(private val density: Float) : Overlay() {
                 else -> 0xFF3DD68C.toInt()
             }
             canvas.drawCircle(x, y, r, fill)
-            stroke.color = if (m.kind == MarkPin.Kind.MIN) 0xFF13161B.toInt() else 0xFFFFFFFF.toInt()
+            stroke.color = if (m.kind == MarkPin.Kind.MIN) 0xFF0D100D.toInt() else 0xFFFFFFFF.toInt()
             stroke.strokeWidth = 2.5f * density
             canvas.drawCircle(x, y, r - 1.2f * density, stroke)
             if (m.label.isNotEmpty()) {
                 label.textSize = 13 * density
-                label.color = 0xFFE8EBEF.toInt()
+                label.color = 0xFFE2DAC2.toInt()
                 val w = label.measureText(m.label)
                 val lx = x + r + 6 * density
-                fill.color = 0xE00C0E11.toInt()
+                fill.color = 0xE0070907.toInt()
                 canvas.drawRoundRect(lx - 5 * density, y - 10 * density, lx + w + 5 * density, y + 9 * density, 3 * density, 3 * density, fill)
                 canvas.drawText(m.label, lx, y + 4.5f * density, label)
             }
@@ -326,12 +326,12 @@ private class LineOverlay(private val density: Float) : Overlay() {
             tagRects[c.n] = r
             fill.color = 0x8C000000.toInt()
             canvas.drawRoundRect(RectF(r.left - 1.5f * density, r.top - 1.5f * density, r.right + 1.5f * density, r.bottom + 1.5f * density), 5 * density, 5 * density, fill)
-            fill.color = 0xFF13161B.toInt()
+            fill.color = 0xFF0D100D.toInt()
             canvas.drawRoundRect(r, 4 * density, 4 * density, fill)
-            stroke.color = 0xD9E8EBEF.toInt()
+            stroke.color = 0xD9E2DAC2.toInt()
             stroke.strokeWidth = 1.5f * density
             canvas.drawRoundRect(r, 4 * density, 4 * density, stroke)
-            text.color = 0xFFE8EBEF.toInt()
+            text.color = 0xFFE2DAC2.toInt()
             canvas.drawText(c.n.toString(), cx, cy + 4.6f * density, text)
         }
     }

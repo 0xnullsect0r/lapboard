@@ -36,7 +36,10 @@ data class LapboardColors(
     val dim: Color,
     val line: Color,
     val lineStrong: Color,
+    /** Fills, lines and markers you can act on (with [accentInk] text on a fill). */
     val accent: Color,
+    /** Accent text, links, icons and selected marks: ≥ 4.5:1 on every surface. */
+    val accentBright: Color,
     val accentInk: Color,
     val accentSoft: Color,
     val crit: Color,
@@ -48,22 +51,29 @@ data class LapboardColors(
     val onData: Color get() = bg
 }
 
+/**
+ * The aricummings.com brand tokens (packages/brand tokens.css, vendored in
+ * apps/web/vendor/brand): the same ground, text and lines as every one of Ari's sites, with
+ * Lapboard's darker-blue accent pair. Timing colours (pb / ok / slow) are the shared data tokens.
+ * BrandPaletteTest keeps these in step with tokens.json.
+ */
 val DarkColors = LapboardColors(
-    bg = Color(0xFF0C0E11),
-    panel = Color(0xFF13161B),
-    panel2 = Color(0xFF1A1E24),
-    fg = Color(0xFFE8EBEF),
-    muted = Color(0xFF9AA3AE),
-    dim = Color(0xFF7A838F),
-    line = Color(0xFF22272E),
-    lineStrong = Color(0xFF313842),
-    accent = Color(0xFF2CC9DE),
-    accentInk = Color(0xFF03161A),
-    accentSoft = Color(0x1F2CC9DE),
-    crit = Color(0xFFF2555A),
-    pb = Color(0xFFB57BFF),
-    ok = Color(0xFF3DD68C),
-    slow = Color(0xFFF2C94C),
+    bg = Color(0xFF070907), // ink
+    panel = Color(0xFF0D100D), // ink-2
+    panel2 = Color(0xFF151914), // ink-3
+    fg = Color(0xFFE2DAC2), // bone
+    muted = Color(0xFFB2AC94), // paper
+    dim = Color(0xFF8C8972), // label
+    line = Color(0xFF262A22), // line
+    lineStrong = Color(0xFF5F6357), // line-strong
+    accent = Color(0xFF3C77E0), // accent-lapboard
+    accentBright = Color(0xFF6E98EE), // accent-lapboard-bright
+    accentInk = Color(0xFF070907), // ink on an accent fill
+    accentSoft = Color(0x1F3C77E0),
+    crit = Color(0xFFE5705C), // danger
+    pb = Color(0xFFB57BFF), // data-best
+    ok = Color(0xFF3DD68C), // data-usual
+    slow = Color(0xFFF2C94C), // data-slow
 )
 
 /** Numerals only: every time, delta, speed and readout. Upright, tabular. */

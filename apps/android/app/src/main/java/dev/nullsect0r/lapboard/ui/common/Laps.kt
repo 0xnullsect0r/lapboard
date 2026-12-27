@@ -67,7 +67,7 @@ fun LapTableHeader(modifier: Modifier = Modifier, marks: Boolean = false, noun: 
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun LapRow(lap: LapView, bestS: Double?, modifier: Modifier = Modifier, noun: String = "Lap", mark: String? = null, markColor: Color = Lb.c.accent, markColumn: Boolean = false, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null, onShare: (() -> Unit)? = null, shareColumn: Boolean = false) {
+fun LapRow(lap: LapView, bestS: Double?, modifier: Modifier = Modifier, noun: String = "Lap", mark: String? = null, markColor: Color = Lb.c.accentBright, markColumn: Boolean = false, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null, onShare: (() -> Unit)? = null, shareColumn: Boolean = false) {
     val c = Lb.c
     val out = lap.num == 0
     Column(

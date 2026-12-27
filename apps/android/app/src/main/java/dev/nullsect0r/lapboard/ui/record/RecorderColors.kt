@@ -1,6 +1,5 @@
 package dev.nullsect0r.lapboard.ui.record
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -8,23 +7,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.nullsect0r.lapboard.R
+import dev.nullsect0r.lapboard.ui.theme.DarkColors
 
-/** design.md dark tokens (same values as the website's dark theme). The recording screen is always dark: it's in a car, often at night. */
+/** The app's brand palette ([DarkColors], aricummings.com tokens). The recording screen is always dark: it's in a car, often at night. */
 object RecorderColors {
-    val bg = Color(0xFF0C0E11)
-    val panel = Color(0xFF13161B)
-    val panel2 = Color(0xFF1A1E24)
-    val fg = Color(0xFFE8EBEF)
-    val muted = Color(0xFF9AA3AE)
-    val dim = Color(0xFF7A838F)
-    val line = Color(0xFF22272E)
-    val lineStrong = Color(0xFF313842)
-    val accent = Color(0xFF2CC9DE)
-    val accentInk = Color(0xFF03161A)
-    val crit = Color(0xFFF2555A)
-    val pb = Color(0xFFB57BFF)
-    val ok = Color(0xFF3DD68C)
-    val slow = Color(0xFFF2C94C)
+    val bg = DarkColors.bg
+    val panel = DarkColors.panel
+    val panel2 = DarkColors.panel2
+    val fg = DarkColors.fg
+    val muted = DarkColors.muted
+    val dim = DarkColors.dim
+    val line = DarkColors.line
+    val lineStrong = DarkColors.lineStrong
+    val accent = DarkColors.accent
+    val accentBright = DarkColors.accentBright
+    val accentInk = DarkColors.accentInk
+    val crit = DarkColors.crit
+    val pb = DarkColors.pb
+    val ok = DarkColors.ok
+    val slow = DarkColors.slow
 }
 
 /**

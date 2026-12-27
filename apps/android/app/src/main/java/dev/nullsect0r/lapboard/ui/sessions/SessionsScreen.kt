@@ -320,7 +320,7 @@ fun ItemRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selecting) {
-                Icon(if (selected) LbIcons.Checked else LbIcons.Unchecked, if (selected) "Selected" else "Not selected", tint = if (selected) c.accent else if (it.local == null) c.line else c.dim)
+                Icon(if (selected) LbIcons.Checked else LbIcons.Unchecked, if (selected) "Selected" else "Not selected", tint = if (selected) c.accentBright else if (it.local == null) c.line else c.dim)
                 Spacer(Modifier.width(14.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -396,9 +396,9 @@ private fun TrackFilter(filters: List<String>, value: String, onPick: (String) -
         DropdownMenu(open, { open = false }, containerColor = c.panel) {
             filters.forEach { f ->
                 DropdownMenuItem(
-                    { Text(if (f == SessionsLogic.ALL) "All tracks" else f, style = LbType.body, color = if (f == value) c.accent else c.fg) },
+                    { Text(if (f == SessionsLogic.ALL) "All tracks" else f, style = LbType.body, color = if (f == value) c.accentBright else c.fg) },
                     { open = false; onPick(f) },
-                    trailingIcon = if (f == value) ({ Icon(LbIcons.Check, null, tint = c.accent, modifier = Modifier.size(18.dp)) }) else null,
+                    trailingIcon = if (f == value) ({ Icon(LbIcons.Check, null, tint = c.accentBright, modifier = Modifier.size(18.dp)) }) else null,
                 )
             }
         }
@@ -465,7 +465,7 @@ fun SessionRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selecting) {
-                Icon(if (selected) LbIcons.Checked else LbIcons.Unchecked, if (selected) "Selected" else "Not selected", tint = if (selected) c.accent else c.dim)
+                Icon(if (selected) LbIcons.Checked else LbIcons.Unchecked, if (selected) "Selected" else "Not selected", tint = if (selected) c.accentBright else c.dim)
                 Spacer(Modifier.width(14.dp))
             }
             Column(Modifier.weight(1f)) {

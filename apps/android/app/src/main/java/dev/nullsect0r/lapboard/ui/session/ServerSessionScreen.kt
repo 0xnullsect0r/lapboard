@@ -563,8 +563,8 @@ private fun NamedPicker(label: String, value: Long?, options: List<SessionView.N
                 Icon(LbIcons.ChevronDown, null, tint = c.muted)
             }
             DropdownMenu(open, { open = false }, containerColor = c.panel) {
-                DropdownMenuItem({ Text(none, style = LbType.body, color = if (value == null) c.accent else c.fg) }, { open = false; onPick(null) })
-                options.forEach { o -> DropdownMenuItem({ Text(o.name, style = LbType.body, color = if (o.id == value) c.accent else c.fg) }, { open = false; onPick(o.id) }) }
+                DropdownMenuItem({ Text(none, style = LbType.body, color = if (value == null) c.accentBright else c.fg) }, { open = false; onPick(null) })
+                options.forEach { o -> DropdownMenuItem({ Text(o.name, style = LbType.body, color = if (o.id == value) c.accentBright else c.fg) }, { open = false; onPick(o.id) }) }
             }
         }
     }

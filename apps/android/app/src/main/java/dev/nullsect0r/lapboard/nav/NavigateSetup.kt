@@ -174,7 +174,7 @@ fun NavigateSetup(plan: TripPlan, here: Pair<Double, Double>?, units: Units) {
                     here != null -> "Current location"
                     else -> "Current location (waiting for GPS)"
                 },
-                color = if (plan.pickingStart) c.accent else c.fg, style = LbType.body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (plan.pickingStart) c.accentBright else c.fg, style = LbType.body, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             if (plan.start != null) TextAction("Use my location", { plan.start = null; plan.pickingStart = false })
