@@ -16,7 +16,11 @@ State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
     detail, Tracks, Settings, Pair): fixed the mode picker ("Point to point" lost its last word)
     and timing readouts (a long lap time clipped at 34 sp; now shrinks to fit, `FittedTiming`,
     tested). Released as v0.19.6.
-- Sim racing: shipped in v0.19.3 (docs/spec/sim.md).
+- Sim racing: shipped in v0.19.3 (docs/spec/sim.md). Checked against its plan 2026-12-26: the pages,
+  data model, compare, overlay and release assets are there. Added since (needs a release): the
+  companion records the monitor the game is on, not the first one. Left:
+  - "Game audio" only works with gpu-screen-recorder; on Windows (`ddagrab`) the box does nothing.
+  - Never tried on a real Windows PC with AC, or on a multi-monitor PC (parsing and CI only).
 
 ## Next unfinished
 

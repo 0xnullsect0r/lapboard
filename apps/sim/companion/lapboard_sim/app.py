@@ -161,7 +161,7 @@ class App:
         row("Video capture", ttk.Combobox(f, textvariable=self.v_capture, values=names, state="readonly", width=12),
             ", ".join(f"{n}: {'ok' if ok else 'no'}" for n, ok, _w in avail if n != "none"))
         self.v_target = tk.StringVar(value=self.s.capture_target)
-        row("Monitor", ttk.Entry(f, textvariable=self.v_target, width=14), "auto = the primary monitor")
+        row("Monitor", ttk.Entry(f, textvariable=self.v_target, width=14), "auto = the monitor the game is on; or a name (DP-1, DISPLAY2)")
         self.v_res = tk.StringVar(value=str(self.s.resolution))
         row("Resolution", ttk.Combobox(f, textvariable=self.v_res, values=["720", "1080"], state="readonly", width=6))
         self.v_fps = tk.StringVar(value=str(self.s.fps))

@@ -11,6 +11,7 @@ import threading
 import time
 
 from ..video import NOWIN, ffmpeg_bin, run
+from . import monitor
 from .base import Capture, CaptureError
 
 
@@ -133,10 +134,7 @@ class DDAGrab(_FFmpegCapture):
 
     def input_args(self):
         fps = int(self.s.fps or 60)
-        idx = 0
-        t = self.s.capture_target
-        if t and t != "auto" and t.isdigit():
-            idx = int(t)
+        idx = monitor.output_index(self.s.capture_target or "auto", self.log)
         h = int(self.s.resolution or 1080)
         enc = self.pick_encoder()
         self._enc = enc
@@ -162,7 +160,13 @@ class X11Grab(_FFmpegCapture):
     def input_args(self):
         fps = int(self.s.fps or 60)
         h = int(self.s.resolution or 1080)
-        return ["-f", "x11grab", "-framerate", str(fps), "-i", os.environ.get("DISPLAY", ":0"), "-vf", f"scale=-2:{h}"]
+        size, src = [], os.environ.get("DISPLAY", ":0")
+        mons = monitor.x11_monitors()
+        t = self.s.capture_target or "auto"
+        m = next((m for m in mons if m.name == t), None) or monitor.pick_x11(mons, self.log)
+        if m:
+            size, src = ["-video_size", f"{m.w}x{m.h}"], f"{src}+{m.x},{m.y}"
+        return ["-f", "x11grab", "-framerate", str(fps), *size, "-i", src, "-vf", f"scale=-2:{h}"]
 
 
 def _sleep(s):

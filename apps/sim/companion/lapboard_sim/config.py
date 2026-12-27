@@ -27,7 +27,7 @@ class Settings:
     device_name: str = ""
     # video
     capture: str = "auto"          # auto | gsr | obs | ddagrab | x11grab | none
-    capture_target: str = "auto"   # monitor name / window title; auto = the monitor AC is on (or the primary)
+    capture_target: str = "auto"   # monitor name (DP-1, DISPLAY2); auto = the monitor AC is on, else the primary
     resolution: int = 1080         # 720 | 1080 (output height)
     fps: int = 60                  # 30 | 60
     bitrate_mbps: float = 8.0
