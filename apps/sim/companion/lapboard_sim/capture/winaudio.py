@@ -42,7 +42,7 @@ class Loopback:
     """An open loopback stream. Create, read and close it on one thread (COM)."""
 
     def __init__(self):
-        from .wincom import GUID, OUT_PTR, check, guid, method, release
+        from .wincom import GUID, OUT_PTR, check, method, release
 
         self._method, self._release, self._check = method, release, check
         self._ole = ctypes.WinDLL("ole32")
@@ -52,6 +52,15 @@ class Loopback:
         self._ole.CoTaskMemFree.restype = None
         check(self._ole.CoInitializeEx(None, 0), "COM")
         self._client, self._capture = ctypes.c_void_p(), ctypes.c_void_p()
+        try:
+            self._open()
+        except BaseException:
+            self.close()
+            raise
+
+    def _open(self):
+        from .wincom import GUID, OUT_PTR, check, guid, method, release
+
         enumerator, device, fmt = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
         try:
             check(self._ole.CoCreateInstance(ctypes.byref(guid("bcde0395-e52f-467c-8e3d-c4579291692e")), None, 1,
@@ -68,10 +77,7 @@ class Loopback:
             check(method(self._client, 14, ctypes.POINTER(GUID), OUT_PTR)(
                 ctypes.byref(guid("c8adbd64-e71e-48a0-a4de-185c395cd317")), ctypes.byref(self._capture)), "loopback capture")
             check(method(self._client, 10)(), "starting audio")
-        except BaseException:
-            self.close()
-            raise
-        finally:
+        finally:  # before close(), which ends COM: releasing after that crashes
             if fmt:
                 self._ole.CoTaskMemFree(fmt)
             release(device)
