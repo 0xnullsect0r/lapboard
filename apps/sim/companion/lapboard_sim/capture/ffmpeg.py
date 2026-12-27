@@ -46,7 +46,8 @@ class _FFmpegCapture(Capture):
         br = f"{self.s.bitrate_mbps}M"
         enc = getattr(self, "_enc", None) or self.pick_encoder()
         self._enc = enc
-        common = ["-g", str(fps), "-keyint_min", str(fps), "-b:v", br, "-maxrate", br, "-bufsize", f"{self.s.bitrate_mbps * 2}M"]
+        # no B-frames: their reordering delay would shift the picture against the sound when a lap is cut
+        common = ["-bf", "0", "-g", str(fps), "-keyint_min", str(fps), "-b:v", br, "-maxrate", br, "-bufsize", f"{self.s.bitrate_mbps * 2}M"]
         if enc == "h264_nvenc":
             return ["-c:v", enc, "-preset", "p4", "-rc", "cbr", *common]
         if enc in ("h264_amf", "h264_qsv"):

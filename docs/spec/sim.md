@@ -263,8 +263,8 @@ output device through WASAPI loopback (`capture/winaudio.py`, ctypes), encodes i
 ffmpeg while the video records, and joins the two when the session ends. Loopback goes quiet when nothing
 plays, so packets are placed by capture time and gaps filled with silence. No device, or a failure: the
 video goes on without sound and the log says why. `x11grab` records no sound; OBS uses its own settings.
-The rendered overlay video keeps the sound. In a lap clip it can lead the picture by up to 0.05 s: the cut
-copies whole AAC packets.
+The rendered overlay video keeps the sound. Recordings
+have no B-frames: their reordering delay would shift picture against sound in a lap clip.
 
 With an NVIDIA card `ddagrab` keeps frames on the GPU from capture to NVENC; if that doesn't start, it
 tries once more through system memory. CI's Windows machines have no GPU, so `ddagrab` itself never runs

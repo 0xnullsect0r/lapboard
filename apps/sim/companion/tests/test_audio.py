@@ -60,7 +60,7 @@ def beeps(path, times, dur):
 def test_sound_stays_in_sync_through_join_and_cut(tmp_path, offset):
     # the video keeps wall-clock stamps, like ddagrab's; beeps at 1, 5 and 8 s of the video
     rec, snd = tmp_path / "recording.mkv", tmp_path / "s.mka"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=30", "-t", "12", "-c:v", "libx264", "-g", "30",
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=30", "-t", "12", "-c:v", "libx264", "-bf", "0", "-g", "30",
                     "-keyint_min", "30", "-sc_threshold", "0", "-output_ts_offset", "1800000000", str(rec)], check=True)
     assert video.probe(str(rec))["start"] > 1e9
     beeps(snd, [t - offset for t in (1, 5, 8)], 14)
@@ -69,8 +69,7 @@ def test_sound_stays_in_sync_through_join_and_cut(tmp_path, offset):
     assert p["start"] < 0.05 and p["duration"] == pytest.approx(12, abs=0.1)
     assert tone_starts(str(rec)) == pytest.approx([1, 5, 8], abs=0.03)
     clips, paths = video.lap_clips(str(rec), 100.0, [{"num": 1, "startT": 104.5, "endT": 109}], str(tmp_path / "clips"))
-    # a cut copies whole AAC packets, padding included: the sound leads by up to 0.05 s (measured, ffmpeg 8 master)
-    assert tone_starts(paths[0]) == pytest.approx([105 - clips[0]["startT"], 108 - clips[0]["startT"]], abs=0.06)
+    assert tone_starts(paths[0]) == pytest.approx([105 - clips[0]["startT"], 108 - clips[0]["startT"]], abs=0.03)
 
 
 class FakeLoopback:

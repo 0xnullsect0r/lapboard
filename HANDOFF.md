@@ -24,7 +24,6 @@ State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
   - A drive with AC on a real Windows PC with a GPU, sound on, and one on a multi-monitor PC. CI's
     Windows machines have no GPU or sound card, so real screen and sound capture never ran on Windows
     (loopback ran under Wine).
-  - Sound in lap clips leads the picture by up to 0.05 s; re-encoding it in `video.cut` would fix that.
 
 ## Next unfinished
 
