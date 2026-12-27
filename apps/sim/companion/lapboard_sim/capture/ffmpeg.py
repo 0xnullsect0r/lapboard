@@ -25,9 +25,11 @@ def encoders() -> set[str]:
     return {line.split()[1] for line in r.stdout.splitlines() if line.startswith(" V")}
 
 
-def _works(args: list[str]) -> bool:
+def _error(args: list[str]) -> str:
+    """Why ffmpeg can't run these inputs/filters ('' = it can)."""
     r = run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", *args, "-t", "0.2", "-f", "null", "-"], timeout=20)
-    return r.returncode == 0
+    lines = r.stderr.strip().splitlines()
+    return "" if r.returncode == 0 else (lines[0] if lines else f"ffmpeg exit code {r.returncode}")
 
 
 class _FFmpegCapture(Capture):
@@ -54,7 +56,7 @@ class _FFmpegCapture(Capture):
     def pick_encoder(self) -> str:
         have = encoders()
         for e in ("h264_nvenc", "h264_amf", "h264_qsv"):
-            if e in have and _works(["-f", "lavfi", "-i", "color=s=640x360", "-c:v", e]):
+            if e in have and not _error(["-f", "lavfi", "-i", "color=s=640x360", "-c:v", e]):
                 return e
         return "libx264"
 
@@ -149,10 +151,10 @@ class DDAGrab(_FFmpegCapture):
         if sys.platform != "win32":
             return False, "Windows only"
         try:
-            ok = _works(["-f", "lavfi", "-i", "ddagrab=0:framerate=5,hwdownload,format=bgra"])
+            err = _error(["-f", "lavfi", "-i", "ddagrab=0:framerate=5,hwdownload,format=bgra"])
         except (OSError, subprocess.TimeoutExpired):
             return False, "ffmpeg missing"
-        return (True, "") if ok else (False, "ddagrab not available (ffmpeg 6.1+ with D3D11 needed)")
+        return (False, f"ddagrab not available ({err})") if err else (True, "")
 
     def input_args(self):
         fps = int(self.s.fps or 60)
