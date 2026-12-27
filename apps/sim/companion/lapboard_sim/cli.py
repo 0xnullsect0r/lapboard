@@ -79,7 +79,12 @@ def main(argv=None):
         cap.start(out)
         time.sleep(a.seconds)
         path = cap.stop()
-        print(path, probe(path) if path else "nothing recorded")
+        if not path:
+            sys.exit("nothing recorded")
+        # `clock`: how exactly the first frame is dated (s); 0.01 or less = by the capture itself
+        print(path, probe(path), f"clock ±{cap.t0_uncertainty}")
+        if cap.t0_uncertainty > 0.01 and cap.name in ("ddagrab", "x11grab"):
+            sys.exit("the recording has no wall-clock stamps: lap video would be out of sync")
         return
     if a.cmd == "smoke":
         return smoke(s)

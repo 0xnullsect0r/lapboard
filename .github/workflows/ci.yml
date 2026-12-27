@@ -64,6 +64,14 @@ jobs:
         with: { python-version: "3.12" }
       # the same smoke command the release's LapboardSim.exe runs
       - run: LOCALAPPDATA="$RUNNER_TEMP" python -m lapboard_sim smoke
+      # records the runner's desktop with the ffmpeg build the release bundles; fails if the frames aren't dated
+      - name: Screen capture (ddagrab)
+        run: |
+          curl -fsSL -o ff.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
+          python -m zipfile -e ff.zip ff
+          export PATH="$(echo "$PWD"/ff/*/bin):$PATH" LOCALAPPDATA="$RUNNER_TEMP"
+          python -m lapboard_sim status
+          python -m lapboard_sim capture-test
 
   android:
     runs-on: ubuntu-latest

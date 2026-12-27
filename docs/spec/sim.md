@@ -243,8 +243,8 @@ and stopped when it ends. Each backend dates the first frame on the telemetry cl
 | Backend | OS | How t0 is known |
 | --- | --- | --- |
 | `gsr` gpu-screen-recorder | Linux (Wayland/X11, KMS, NVENC/VAAPI) | `-write-first-frame-ts`: the first frame's CLOCK_MONOTONIC, exact |
-| `ddagrab` ffmpeg desktop duplication | Windows | `-use_wallclock_as_timestamps 1 -copyts`: the file's start is the first frame's wall time; minus the companion's wall−monotonic offset |
-| `x11grab` ffmpeg | X11 Linux | same as ddagrab |
+| `ddagrab` ffmpeg desktop duplication | Windows | a `setpts` filter puts the first frame on the wall clock, `-copyts` keeps it: the file's start is the first frame's wall time; minus the companion's wall−monotonic offset |
+| `x11grab` ffmpeg | X11 Linux | the same, stamped by `-use_wallclock_as_timestamps 1` |
 | `obs` OBS websocket v5 | any | `GetRecordStatus.outputDuration` right after `StartRecord` |
 
 **Which monitor** (`capture/monitor.py`). `capture_target` `auto` records the monitor showing most of

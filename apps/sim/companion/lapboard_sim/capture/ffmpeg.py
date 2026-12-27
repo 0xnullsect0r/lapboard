@@ -1,7 +1,7 @@
 """ffmpeg capture: DXGI desktop duplication on Windows (ddagrab), x11grab on X11 Linux.
 
-Frames are stamped with the wall clock as they are captured (`-use_wallclock_as_timestamps 1`) and
-the stamps kept (`-copyts`), so after recording the file's start time is the first frame's wall-clock
+Frames are stamped with the wall clock as they are captured (`-use_wallclock_as_timestamps 1`; ddagrab
+is a filter, not an input, so there `WALLCLOCK` does it) and the stamps kept (`-copyts`), so after recording the file's start time is the first frame's wall-clock
 time; with the companion's wall-to-monotonic offset that dates it on the telemetry clock to a few ms.
 While recording, ffmpeg's progress reports give a rougher t0 (they lag by the encoder's delay)."""
 import os
@@ -14,6 +14,10 @@ from ..video import NOWIN, add_audio, ffmpeg_bin, run
 from . import monitor
 from .base import Capture, CaptureError
 from .winaudio import AudioRecorder
+
+
+# Moves a filter source's timestamps to the wall clock time at which its first frame came through.
+WALLCLOCK = "settb=AVTB,setpts='if(eq(N,0),st(0,RTCTIME))*0+PTS-STARTPTS+ld(0)'"
 
 
 def encoders() -> set[str]:
@@ -58,7 +62,7 @@ class _FFmpegCapture(Capture):
         base, _ = os.path.splitext(path)
         self.path = base + ".mkv"
         self.wall_minus_mono = time.time() - time.monotonic()
-        cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-use_wallclock_as_timestamps", "1", *self.input_args(),
+        cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", *self.input_args(),
                *self.encode_args(), "-an", "-copyts", "-progress", "pipe:1", "-stats_period", "0.1", self.path]
         self.log("capture: " + " ".join(cmd))
         try:
@@ -157,8 +161,8 @@ class DDAGrab(_FFmpegCapture):
         enc = self.pick_encoder()
         self._enc = enc
         if enc == "h264_nvenc":
-            return ["-init_hw_device", "d3d11va", "-filter_complex", f"ddagrab={idx}:framerate={fps},scale_d3d11=-2:{h}"]
-        return ["-filter_complex", f"ddagrab={idx}:framerate={fps},hwdownload,format=bgra,scale=-2:{h}"]
+            return ["-init_hw_device", "d3d11va", "-filter_complex", f"ddagrab={idx}:framerate={fps},{WALLCLOCK},scale_d3d11=-2:{h}"]
+        return ["-filter_complex", f"ddagrab={idx}:framerate={fps},{WALLCLOCK},hwdownload,format=bgra,scale=-2:{h}"]
 
 
 class X11Grab(_FFmpegCapture):
@@ -184,7 +188,7 @@ class X11Grab(_FFmpegCapture):
         m = next((m for m in mons if m.name == t), None) or monitor.pick_x11(mons, self.log)
         if m:
             size, src = ["-video_size", f"{m.w}x{m.h}"], f"{src}+{m.x},{m.y}"
-        return ["-f", "x11grab", "-framerate", str(fps), *size, "-i", src, "-vf", f"scale=-2:{h}"]
+        return ["-use_wallclock_as_timestamps", "1", "-f", "x11grab", "-framerate", str(fps), *size, "-i", src, "-vf", f"scale=-2:{h}"]
 
 
 def _sleep(s):
