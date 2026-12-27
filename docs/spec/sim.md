@@ -257,6 +257,14 @@ adapter can't be recorded this way, so the first output is used and the log says
 setting also takes a name (`DP-1`, `DISPLAY2`) or, for `ddagrab`, an output number. OBS records whatever
 its scene shows. `status` lists the monitors, and the smoke test runs the lookup.
 
+**Game audio** (`audio`, off by default) is everything the PC plays, voice chat included. `gsr` records it
+itself. ffmpeg can't record Windows' own output, so with `ddagrab` the companion reads the default
+output device through WASAPI loopback (`capture/winaudio.py`, ctypes), encodes it to AAC in a second
+ffmpeg while the video records, and joins the two when the session ends. Loopback goes quiet when nothing
+plays, so packets are placed by capture time and gaps filled with silence. No device, or a failure: the
+video goes on without sound and the log says why. `x11grab` records no sound; OBS uses its own settings.
+The rendered overlay video keeps the sound.
+
 Recordings are H.264, keyframe every second, 8 Mbps, 1080p60 by default (720p/30 selectable; the
 site's admin limits cap them). `sync.py` cross-checks the picture's sideways motion against the
 car's yaw rate and corrects only clocks the backend is unsure of (OBS, old gsr), on a clear match.

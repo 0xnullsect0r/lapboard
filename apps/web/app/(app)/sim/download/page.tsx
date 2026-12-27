@@ -64,7 +64,8 @@ export default function SimDownload() {
           <p>
             Telemetry for the whole session (position, speed, inputs, gear and rpm, tyres, brakes, fuel, aids) and video of the screen the game is on, only while a
             session is running. <b className="text-bone">Anything else on that screen is recorded too</b>, including notifications and overlays: turn them off or
-            use OBS with a game-only capture if that matters to you.
+            use OBS with a game-only capture if that matters to you. Sound is off unless you turn on <b>Game audio</b>, which records everything the PC plays, voice
+            chat too.
           </p>
           <p>
             Only chosen laps leave your PC: by default the session&apos;s best valid lap, any lap that beats your best on that track and car, and laps you star
