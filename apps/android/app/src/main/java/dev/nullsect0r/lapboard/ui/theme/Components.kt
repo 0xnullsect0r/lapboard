@@ -251,10 +251,26 @@ fun Readout(label: String, value: String, modifier: Modifier = Modifier, sub: St
     Column(modifier.padding(end = 10.dp)) {
         LabelText(label)
         Spacer(Modifier.height(4.dp))
-        Text(value, color = valueColor, style = LbType.timing(size.sp), maxLines = 1, softWrap = false)
+        FittedTiming(value, valueColor, size)
         if (sub != null) Text(sub, color = Lb.c.muted, style = LbType.bodySmall.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/**
+ * One line of timing numerals at [size] sp, made smaller just enough to fit the width instead of
+ * being clipped: IBM Plex Mono's figures are 0.6 em wide, so "1:42.317" at 34 sp needs ~163 dp.
+ */
+@Composable
+fun FittedTiming(value: String, color: Color, size: Int, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier) {
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val fit = if (constraints.hasBoundedWidth && value.isNotEmpty()) maxWidth.value / (value.length * MONO_ADVANCE_EM * fontScale) else Float.MAX_VALUE
+        Text(value, color = color, style = LbType.timing(minOf(size.toFloat(), fit).sp), maxLines = 1, softWrap = false)
+    }
+}
+
+/** IBM Plex Mono's advance width, in em. */
+const val MONO_ADVANCE_EM = 0.6f
 
 /** Readouts in one ruled strip (hairline above and below), like the web's board. */
 @Composable
@@ -484,7 +500,7 @@ fun <T> Segmented(
                         on -> c.fg
                         else -> c.muted
                     },
-                    style = LbType.control.copy(fontSize = if (compact) 14.sp else 15.sp, lineHeight = if (wrap) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified), maxLines = if (wrap) 2 else 1,
+                    style = LbType.control.copy(fontSize = if (wrap) 13.sp else if (compact) 14.sp else 15.sp, lineHeight = if (wrap) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified), maxLines = if (wrap) 2 else 1,
                     textAlign = if (wrap) androidx.compose.ui.text.style.TextAlign.Center else null,
                     modifier = if (wrap) Modifier.padding(vertical = 4.dp) else Modifier,
                 )

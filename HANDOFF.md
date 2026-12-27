@@ -12,13 +12,16 @@ State as of 2026-12-26. Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
   - Android colours: **done** 2026-12-26 (brand tokens, accent `#3C77E0` / bright `#6E98EE`,
     `BrandPaletteTest` guards drift and contrast). Type (IBM Plex Mono / Sans) and square
     corners: **done** 2026-12-26; the recording screen keeps Fira Sans Condensed (design.md).
-    Not checked on a device or emulator yet.
+    Emulator screenshot pass 2026-12-26 (Record, mode cards, Navigate setup, Sessions, session
+    detail, Tracks, Settings, Pair): fixed the mode picker ("Point to point" lost its last word)
+    and timing readouts (a long lap time clipped at 34 sp; now shrinks to fit, `FittedTiming`,
+    tested). Released as v0.19.6.
 - Sim racing: shipped in v0.19.3 (docs/spec/sim.md).
 
 ## Next unfinished
 
-1. Screenshot pass of the restyled app on the emulator (Plex Mono is wider than Fira
-   Condensed: look for clipped times in session, review and sessions lists), then a release.
+1. Look at a session with real timed laps on a phone (the emulator's sessions had none; the
+   replay debug harness didn't move the car with a synthetic loop CSV, not investigated).
 2. Android Auto: a real-car check and a day-mode check on a real head unit (PLAN-ANDROID-AUTO.md
    step 7).
 3. Next release: bump `lapboard-web` past the v0.19.5 pin on the web LXC (`.env`).

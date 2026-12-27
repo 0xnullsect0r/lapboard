@@ -53,7 +53,9 @@ body text), bundled under `res/font/plex_*` (OFL, listed in Settings → About).
 surfaces, sector cells and Material's own components are square (`ControlShape`,
 `SurfaceShape`, `CellShape`, the theme's `Shapes`). The recording screen (`RecorderType`)
 keeps Fira Sans Condensed on purpose: its big timing numerals are sized for a condensed face
-at arm's length, and Plex Mono is wider. Round dots and pills stay round.
+at arm's length, and Plex Mono is wider. Round dots and pills stay round. Big readouts
+(`Readout`, the speed map's cells) go through `FittedTiming`: Plex Mono's figures are 0.6 em,
+so the size steps down just enough to fit the column instead of clipping a long lap time.
 
 Everything below this section is the **Android app's** earlier design language (type, layout,
 components still apply; its colour table is replaced by the section above), and the website's
