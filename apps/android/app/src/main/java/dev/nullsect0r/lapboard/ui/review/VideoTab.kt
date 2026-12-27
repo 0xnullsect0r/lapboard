@@ -135,14 +135,14 @@ fun VideoTab(s: SessionEntity, data: SessionData?, units: Units, server: String,
             }, Modifier.fillMaxSize())
             if (frame != null) {
                 // Live-drawn overlay, same channels as the server render.
-                Column(Modifier.align(Alignment.BottomStart).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 2.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), ControlShape).padding(horizontal = 10.dp, vertical = 2.dp)) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(Fmt.speed(frame.speedMps, units), color = Color.White, style = LbType.timing(40.sp))
                         Spacer(Modifier.width(4.dp))
                         Text(Fmt.speedUnit(units), color = Color.White.copy(alpha = 0.75f), style = LbType.label.copy(fontSize = 13.sp), modifier = Modifier.padding(bottom = 7.dp))
                     }
                 }
-                Column(Modifier.align(Alignment.TopStart).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Column(Modifier.align(Alignment.TopStart).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), ControlShape).padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text(if ((frame.lap ?: 0) > 0) "Lap ${frame.lap}" else "Out lap", color = Color.White.copy(alpha = 0.8f), style = LbType.label.copy(fontSize = 13.sp))
                     Text(Fmt.lapTenths(frame.lapElapsedS), color = Color.White, style = LbType.timing(28.sp))
                     frame.deltaS?.let { d ->
@@ -218,7 +218,7 @@ private fun Scrub(pos: Double, dur: Double, laps: List<Double>, onSeek: (Double)
 @Composable
 fun MiniMap(lat: DoubleArray, lon: DoubleArray, curLat: Double?, curLon: Double?, modifier: Modifier = Modifier) {
     val accent = Lb.c.accent
-    Canvas(modifier.clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.5f)).padding(8.dp)) {
+    Canvas(modifier.clip(ControlShape).background(Color.Black.copy(alpha = 0.5f)).padding(8.dp)) {
         if (lat.size < 2) return@Canvas
         val la0 = lat.min()
         val la1 = lat.max()
