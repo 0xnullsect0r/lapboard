@@ -189,7 +189,7 @@ private fun LinkResult(url: String) {
 @Composable
 fun QrCode(text: String, modifier: Modifier = Modifier) {
     val m = remember(text) { runCatching { Qr.matrix(text) }.getOrNull() } ?: return
-    Box(modifier.clip(RoundedCornerShape(6.dp)).background(Color.White).semantics { contentDescription = "QR code for the link" }) {
+    Box(modifier.clip(ControlShape).background(Color.White).semantics { contentDescription = "QR code for the link" }) {
         Canvas(Modifier.matchParentSize()) {
             val n = m.size
             val cell = size.minDimension / n
