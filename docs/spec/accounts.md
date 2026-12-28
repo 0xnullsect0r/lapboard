@@ -488,8 +488,8 @@ No schema change (migration 7 already has everything). New deps: `@simplewebauth
   a note instead; same answer.
 - **/account** page (rail link + Settings → Account): name, email, password (`/api/auth/change`, now
   mails), authenticator app, recovery codes, passkeys, paired phones (Settings' `DevicesPanel`),
-  storage (local `storageUsed()` in `lib/account.ts` walks session folders — **TODO: switch to
-  lib/quota.ts**), sign out everywhere (`POST /api/account/signout`, this browser too), export
+  storage (`storageUsed()` in `lib/account.ts` reads `lib/quota.ts`'s `computeUsage`, the same
+  bytes uploads are refused at), sign out everywhere (`POST /api/account/signout`, this browser too), export
   (`GET /api/account/export`: zip with account/tracks/cars/sessions JSON + `csv/<client id>.csv`, no
   video), delete (`POST /api/account/delete {confirm: email, password, code? | passkey?}`; the last
   admin can't; cascades from `users`, removes session folders, drops outbox rows to the address,

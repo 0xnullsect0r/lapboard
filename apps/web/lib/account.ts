@@ -1,11 +1,11 @@
 import "server-only";
-import { createReadStream, readdirSync, statSync } from "node:fs";
-import path from "node:path";
+import { createReadStream } from "node:fs";
 import { Zip, ZipDeflate } from "fflate";
 import { accountDeletedMail, emailChangedMail, emailChangeMail, emailTakenMail } from "@/lib/account-mail";
 import { all, getSettings, hashToken, now, one, run, tx } from "@/lib/db";
 import { queueMail } from "@/lib/mail";
-import { fileSize, rawPath, removeTree, renderPath, sessionDir } from "@/lib/storage";
+import { computeUsage, quotaOf } from "@/lib/quota";
+import { fileSize, rawPath, removeTree, sessionDir } from "@/lib/storage";
 import { clearSamples } from "@/lib/upload-status";
 import { forgetLiveUser } from "@/lib/live";
 import { audit, consumeEmailToken, findUserByEmail, getUserById, issueEmailToken, markVerified, normEmail, rotateSessionSalt } from "@/lib/users";
@@ -19,26 +19,6 @@ const sessionIds = (uid: number) => all<{ id: string }>("SELECT id FROM sessions
 
 /* ---------------------------------------------------------------- storage */
 
-function treeSize(dir: string): number {
-  let n = 0;
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return 0;
-  }
-  for (const e of entries) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) n += treeSize(p);
-    else if (e.isFile()) {
-      try {
-        n += statSync(p).size;
-      } catch {}
-    }
-  }
-  return n;
-}
-
 export interface StorageUse {
   used: number;
   quota: number;
@@ -48,22 +28,13 @@ export interface StorageUse {
 }
 
 /**
- * Bytes on disk for a user's sessions, split into raw video, overlay renders and
- * the rest (telemetry, partial uploads). A plain walk of the session folders.
- * TODO(quota): switch to lib/quota.ts (cached per user) once it lands; this is
- * the local stand-in the account page uses until then.
+ * A user's storage as the quota counts it (lib/quota.ts: the files table, so the account page
+ * shows the same number uploads are refused at), split into raw video, overlay renders and the
+ * rest (telemetry, partial uploads).
  */
 export function storageUsed(uid: number): StorageUse {
-  let rawVideo = 0;
-  let overlays = 0;
-  let total = 0;
-  for (const id of sessionIds(uid)) {
-    total += treeSize(sessionDir(id));
-    rawVideo += fileSize(rawPath(id, "video"));
-    overlays += fileSize(renderPath(id));
-  }
-  const quota = one<{ quota_bytes: number }>("SELECT quota_bytes FROM users WHERE id = ?", uid)?.quota_bytes ?? 0;
-  return { used: total, quota, rawVideo, overlays, telemetry: Math.max(0, total - rawVideo - overlays) };
+  const u = computeUsage(uid);
+  return { used: u.total, quota: quotaOf(uid), rawVideo: u.video, overlays: u.render, telemetry: u.telemetry + u.exports };
 }
 
 /* ---------------------------------------------------------------- export */

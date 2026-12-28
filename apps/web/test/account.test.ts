@@ -476,15 +476,23 @@ async function seedSession(uid: number, id: string) {
 describe("export and delete", () => {
   beforeEach(fresh);
 
-  it("storage: raw video, overlays and the rest", async () => {
+  it("storage: raw video, overlays and the rest, as the quota counts them", async () => {
     const { createUser } = await import("@/lib/users");
     const u = await createUser({ email: "me@x.test", password: PW, verified: true });
     await seedSession(u.id, "u2-Log-1");
+    const { run } = await import("@/lib/db");
+    const file = (kind: string, size: number, received: number) =>
+      run("INSERT INTO files (session_id, kind, name, size, received, created_at, updated_at) VALUES ('u2-Log-1', ?, ?, ?, ?, 1, 1)", kind, kind, size, received);
+    file("video", 5000, 5000);
+    file("render", 3000, 0); // renders count by size
+    file("csv", 900, 400); // a partial upload counts what arrived
     const { storageUsed } = await import("@/lib/account");
+    const { usedBytes } = await import("@/lib/quota");
     const s = storageUsed(u.id);
     expect(s.rawVideo).toBe(5000);
     expect(s.overlays).toBe(3000);
-    expect(s.telemetry).toBeGreaterThan(0);
+    expect(s.telemetry).toBe(400);
+    expect(s.used).toBe(usedBytes(u.id));
     expect(s.used).toBe(s.rawVideo + s.overlays + s.telemetry);
     expect(s.quota).toBe(53687091200);
   });
