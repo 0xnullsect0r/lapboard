@@ -55,6 +55,10 @@ the worker (`apps/worker/lapboard_worker/sim.py`, limits below) and again by the
 * `t` is the companion's monotonic clock from the first sample. A lap's `startT`/`endT` are the
   line crossings on that clock (receipt time − the sim's "time since the line"), `timeS` is the
   sim's own lap time, unchanged: website lap times equal the sim's to the millisecond.
+  The first lap of a session has no crossing before it, so its start comes from the sim's lap clock.
+  It counts only when it was a whole lap (`Recorder._first_lap_start`): a race start does;
+  a lap joined midway, an out lap, or a practice start doesn't. In practice AC's clock already runs
+  while the car waits on the grid, so AC's time for that lap isn't a lap time.
 * AC world axes: x east, y up, z south.
 * Channels are a shared registry, `lib/sim-channels.ts` (names, units, overlay column, widget) and
   its Python mirror in `lapboard_worker/sim.py` (`test/sim.test.ts` checks they agree): inputs
