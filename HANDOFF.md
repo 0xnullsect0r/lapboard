@@ -25,8 +25,8 @@ State as of 2026-12-27 (v0.19.9: Blindspot engine 0.1.19, web pinned to v0.19.9)
 
 ## Next unfinished
 
-1. Android Auto: a day-mode pass on the desktop head unit (memory: DHU testing on AriPC), then
-   the owner's real-car drive in daylight (PLAN-ANDROID-AUTO.md step 7).
+1. Android Auto: the owner's real-car drive in daylight (PLAN-ANDROID-AUTO.md step 7). The
+   desktop head unit's day mode was checked 2026-12-27 (v0.19.9): idle map and Track screen.
 2. Each plain release: bump `LAPBOARD_WEB_IMAGE` in the web LXC's `/opt/aricummings/deploy/.env`
    (back it up first) or delete the line so web follows `:latest` like the worker.
 3. Play Alpha feedback: none reachable from here (no Lapboard Play key outside the GitHub secret,
