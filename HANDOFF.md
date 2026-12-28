@@ -19,7 +19,8 @@ State as of 2026-12-28 (v0.19.10 released; website pinned to it; Blindspot engin
 - Sim racing: shipped in v0.19.3 (docs/spec/sim.md), checked against its plan 2026-12-26. v0.19.7
   brought the companion fixes: it records the monitor the game is on; on Windows, game audio, lap
   video dated by the wall clock, and a retry when the NVENC-on-GPU path fails. v0.19.10 keeps a race's
-  first lap, which the companion used to drop. One item left, for a
+  first lap, which the companion used to drop. v0.19.11 adds AC's version and sector count (missing
+  before), hybrid charge and lap position. One item left, for a
   person: drive Assetto Corsa on a real Windows PC with a GPU, Game audio on (with a second monitor if
   there is one), and check the lap video's picture, sound and sync. CI's Windows machines have no GPU
   or sound card, so real screen and sound capture never ran on Windows.
@@ -32,7 +33,7 @@ State as of 2026-12-28 (v0.19.10 released; website pinned to it; Blindspot engin
    head unit's day mode was checked 2026-12-27 (v0.19.9): idle map and Track screen.
 2. **Assetto Corsa drive on a Windows PC with a GPU.** Lapboard Sim companion from the latest
    release, Game audio on (a second monitor if there is one); check the lap video's picture, sound
-   and sync on Lapboard. CI's Windows machines have no GPU or sound card.
+   and sync on Lapboard (test sheet: `docs/sim-windows-test.md`). CI's Windows machines have no GPU or sound card.
 
 Report either by telling Aetheris or opening a GitHub issue; the watcher below picks up issues.
 

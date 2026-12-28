@@ -352,3 +352,10 @@ falls back to another lap. Export-all-my-data includes `.lbsim` files, the sessi
 `sim_track_id`, `sim_car_id` (with the sim track's and car's key and name, so an unlinked session isn't bare ids),
 `video_offset_s`, and the user's `track_links` (in tracks.json); account deletion removes sim sessions and links
 (cascade; the shared sim tracks and cars stay). Both are tested in `test/account.test.ts`. Capture records only while a sim session is running; only chosen lap clips leave the PC.
+
+## Differences from the plan
+
+* Capture records the monitor the game is on, not only its window; the download page says so.
+* Release notes live on GitHub Releases, not in a CHANGELOG file.
+* Not built, as planned: BeamNG and other sims, public leaderboards, a signed Windows exe.
+* Not shown yet: capture on a real Windows PC. `docs/sim-windows-test.md` is the test sheet.
