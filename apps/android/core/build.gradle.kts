@@ -14,7 +14,7 @@ java {
 
 dependencies {
     // Blindspot's pure-Kotlin engine core (third_party/blindspot, composite build): Navigator, routes, cameras.
-    api("dev.nullsect0r.blindspot:core:0.1.18")
+    api("dev.nullsect0r.blindspot:core:0.1.19")
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
