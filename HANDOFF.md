@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2026-12-27 (v0.19.9: Blindspot engine 0.1.19; web pinned to v0.19.10-rc.1, which adds only the account page's storage from the quota accounting; the next plain release carries it to the app's release notes). Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
+State as of 2026-12-27 (v0.19.10 released; website pinned to it; Blindspot engine 0.1.19). Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
 
 ## Owner's standing requirements
 
