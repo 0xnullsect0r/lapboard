@@ -42,6 +42,46 @@ def test_laps_dated_from_crossings():
     assert doc["track"]["key"] == "magione" and len(doc["t"]) == len(doc["ch"]["thr"]) == 1200
 
 
+def first_lap(line_at=2.0, joined_ms=0, pit_until=0.0, pause=0.0, length=600, inv_until=0.0, parked=0.0, timed=20.0):
+    """One 20 s lap at 30 m/s; the sim's lap clock restarts at the line `line_at` seconds in."""
+    ended = []
+    r = Recorder(on_end=ended.append, clock=lambda: 0)
+    r.feed({**hello(lengthM=length), "rt": 100})
+    end = line_at + timed
+    for i in range(int(end * 20) + 1):
+        t = i / 20
+        lt = int(round((t - line_at if t >= line_at else t) * 1000)) + joined_ms
+        rt = 100 + t + (pause if t > line_at + 5 else 0)
+        r.feed({"m": "f", "sid": "a", "lap": 0, "lt": lt, "spd": 0 if t < line_at + parked else 30, "inv": int(t < inv_until), "ch": {"pit": int(t < pit_until)}, "rt": rt})
+    r.feed({"m": "lap", "sid": "a", "num": 1, "timeS": timed + joined_ms / 1000, "lt": 10, "rt": 100 + end + pause + 0.01})
+    r.close()
+    return ended[0].laps
+
+
+def test_first_lap_from_the_grid_counts():
+    laps = first_lap(inv_until=1.0)
+    assert [(l.num, l.timeS, l.valid) for l in laps] == [(1, 20.0, True)]
+    assert laps[0].startT == pytest.approx(2.0, abs=1e-3) and laps[0].endT == pytest.approx(22.0, abs=1e-3)
+    # pit lane before the line, then a full flying lap
+    assert len(first_lap(pit_until=1.5)) == 1
+
+
+def test_first_lap_paused_midway_keeps_its_start():
+    laps = first_lap(pause=60.0)
+    assert laps[0].startT == pytest.approx(2.0, abs=1e-3) and laps[0].endT == pytest.approx(82.0, abs=1e-3)
+
+
+def test_first_lap_that_is_not_whole_is_left_out():
+    assert first_lap(line_at=0.0, joined_ms=30000) == []   # companion started mid-lap
+    assert first_lap(pit_until=4.0) == []                  # out of the pits
+    assert first_lap(length=1000) == []                    # less than the track's length
+
+
+def test_first_lap_with_the_clock_running_on_the_grid_is_left_out():
+    assert len(first_lap(parked=2.0, length=540)) == 1     # a race start
+    assert first_lap(parked=12.0, length=200) == []        # practice: waiting counts in AC's time
+
+
 def test_new_session_on_new_sid_and_idle():
     ended = []
     now = {"t": 0.0}

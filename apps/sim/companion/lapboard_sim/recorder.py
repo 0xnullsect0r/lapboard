@@ -5,6 +5,7 @@ clock: a sample's time is its receipt time, and a lap's start/end are dated on i
 "time since the line" counter (crossing = receipt - lt), so lap boundaries are exact to the
 millisecond while lap *times* are the sim's own numbers, unchanged.
 """
+import bisect
 import gzip
 import json
 import os
@@ -17,6 +18,8 @@ from . import VERSION
 
 IDLE_END_S = 20.0       # no message at all for this long: the game is gone, close the session
 MIN_SAMPLES = 40        # shorter than ~2 s of driving: not worth a session
+FIRST_LAP_MIN = 0.95     # a session's first lap counts only if this much of the track was driven
+FIRST_LAP_STILL_S = 5.0  # ... and the car didn't sit on the grid longer than this with the lap clock running
 STAR_WINDOW_S = 15.0    # "keep this lap" within this long after a crossing keeps the lap just finished
 
 
@@ -47,6 +50,8 @@ class Session:
     laps: list = field(default_factory=list)
     last_crossing: float | None = None   # session seconds
     last_crossing_rt: float = 0.0
+    clock_start: float | None = None     # session seconds when the sim's lap clock last started
+    last_lt: int | None = None
     lap_count: int | None = None
     star_next: bool = False
     last_rt: float = 0.0
@@ -148,6 +153,12 @@ class Recorder:
         if s.lap_count is not None and lap < s.lap_count:
             s.last_crossing = None  # restarted: the next crossing starts a fresh lap
         s.lap_count = lap
+        lt = int(m.get("lt", 0))
+        if s.last_lt is None or lt < s.last_lt or lt == 0:
+            s.clock_start = round(t - lt / 1000.0, 4)
+            if s.last_crossing is None:
+                s.lap_inv_frames = 0
+        s.last_lt = lt
         if m.get("inv"):
             s.lap_inv_frames += 1
         n = len(s.t)
@@ -171,9 +182,10 @@ class Recorder:
         if s is None or m.get("sid") != s.sid:
             return
         crossing = round(rt - s.t0 - float(m.get("lt", 0)) / 1000.0, 4)
-        if s.last_crossing is not None and crossing > s.last_crossing:
+        start = s.last_crossing if s.last_crossing is not None else self._first_lap_start(s, crossing, m)
+        if start is not None and crossing > start:
             # invalid if the app says so, or if any sample of the lap carried the sim's invalid flag
-            lap = Lap(num=len(s.laps) + 1, startT=s.last_crossing, endT=crossing, timeS=float(m["timeS"]),
+            lap = Lap(num=len(s.laps) + 1, startT=start, endT=crossing, timeS=float(m["timeS"]),
                       valid=bool(m.get("valid", True)) and s.lap_inv_frames == 0,
                       sectors=[float(x) for x in m.get("sectors") or []], starred=s.star_next)
             s.star_next = False
@@ -183,6 +195,26 @@ class Recorder:
         s.last_crossing = crossing
         s.last_crossing_rt = rt
         s.lap_inv_frames = 0
+
+    @staticmethod
+    def _first_lap_start(s, crossing, m):
+        """Start of a lap with no crossing before it (a race start), from the sim's lap clock.
+        None unless it was a whole lap: not joined midway, not out of the pits, and not a practice
+        start, where AC's clock runs while the car waits on the grid (a 96 s lap timed as 211 s)."""
+        start, time_s = s.clock_start, float(m.get("timeS") or 0)
+        # The clock stops while the game is paused, so the lap can span more than its time, never less.
+        if start is None or start < 0 or time_s <= 0 or crossing - start < time_s - 0.5:
+            return None
+        i = bisect.bisect_left(s.t, start)
+        if any(s.ch.get("pit", [])[i:]):
+            return None
+        moving = next((t for t, v in zip(s.t[i:], s.spd[i:]) if v > 1), None)
+        if moving is None or moving - start > FIRST_LAP_STILL_S:
+            return None
+        driven = sum(v * min(b - a, 1.0) for v, a, b in zip(s.spd[i:], s.t[i:], s.t[i + 1:]))
+        if driven < FIRST_LAP_MIN * float(s.hello.get("lengthM") or 0):
+            return None
+        return start
 
     def _star(self, rt):
         s = self.cur
