@@ -117,8 +117,8 @@ dependencies {
     implementation(project(":core"))
     // Blindspot's engine from the third_party/blindspot submodule (settings.gradle.kts): on-device routing,
     // region packs, camera alerts, offline search, and the Android Auto pieces.
-    implementation("dev.nullsect0r.blindspot:navkit:0.1.18")
-    implementation("dev.nullsect0r.blindspot:carkit:0.1.18")
+    implementation("dev.nullsect0r.blindspot:navkit:0.1.19")
+    implementation("dev.nullsect0r.blindspot:carkit:0.1.19")
     val bom = platform("androidx.compose:compose-bom:2025.12.00")
     implementation(bom)
     implementation("androidx.compose.material3:material3")

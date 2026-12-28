@@ -224,7 +224,7 @@ If rejected: Android Auto ships in the GitHub build only while appealing. Sidelo
 | Phase | State |
 |---|---|
 | 1 Blindspot library split | Done: merged into Blindspot's main and released as v0.1.17 (4ff3c02) |
-| 2 Lapboard consumes it | Done (submodule pinned to `v0.1.18`) |
+| 2 Lapboard consumes it | Done (submodule pinned to `v0.1.19`) |
 | 3 Navigate on navkit | Done |
 | 4 Skeleton | Done |
 | 5 Navigate on the car | Done, checked on the DHU (turn card, next step, ETA, reroute; trip to NavigationManager) |
