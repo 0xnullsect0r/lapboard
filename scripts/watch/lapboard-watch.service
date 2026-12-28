@@ -1,0 +1,7 @@
+[Unit]
+Description=Lapboard watch: site, CI on main, release, issues and PRs
+
+[Service]
+Type=oneshot
+Nice=15
+ExecStart=%h/Projects/lapboard/scripts/watch/lapboard-watch.sh

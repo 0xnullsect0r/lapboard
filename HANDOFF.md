@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2026-12-27 (v0.19.10 released; website pinned to it; Blindspot engine 0.1.19). Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
+State as of 2026-12-28 (v0.19.10 released; website pinned to it; Blindspot engine 0.1.19). Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
 
 ## Owner's standing requirements
 
@@ -24,14 +24,39 @@ State as of 2026-12-27 (v0.19.10 released; website pinned to it; Blindspot engin
   there is one), and check the lap video's picture, sound and sync. CI's Windows machines have no GPU
   or sound card, so real screen and sound capture never ran on Windows.
 
-## Next unfinished
+## Waiting on the owner (nothing else is open)
 
-1. Android Auto: the owner's real-car drive in daylight (PLAN-ANDROID-AUTO.md step 7). The
-   desktop head unit's day mode was checked 2026-12-27 (v0.19.9): idle map and Track screen.
-2. Each plain release: bump `LAPBOARD_WEB_IMAGE` in the web LXC's `/opt/aricummings/deploy/.env`
-   (back it up first) or delete the line so web follows `:latest` like the worker.
-3. Play Alpha feedback: none reachable from here (no Lapboard Play key outside the GitHub secret,
-   no tester reports); the server logs (web, worker) were clean for the 72 h to 2026-12-27.
+1. **Android Auto drive in a real car, in daylight.** Run Lapboard on the car's screen for a real
+   drive (Navigate or a track recording). Look for the freeze seen only on the software-rendered
+   emulator, and check day mode on a real head unit (PLAN-ANDROID-AUTO.md step 7). The desktop
+   head unit's day mode was checked 2026-12-27 (v0.19.9): idle map and Track screen.
+2. **Assetto Corsa drive on a Windows PC with a GPU.** Lapboard Sim companion from the latest
+   release, Game audio on (a second monitor if there is one); check the lap video's picture, sound
+   and sync on Lapboard. CI's Windows machines have no GPU or sound card.
+
+Report either by telling Aetheris or opening a GitHub issue; the watcher below picks up issues.
+
+## Watcher
+
+systemd user timer `lapboard-watch.timer` on AriPC (every 3 h at :17, `Persistent=true`) runs
+`scripts/watch/lapboard-watch.sh`: the site answers (`/api/health`, `lapboard.aricummings.com`),
+CI on main, the latest release, open issues and PRs. It writes
+`~/.local/state/lapboard-watch/STATUS.md`, and on any change appends to `watch.log` there and puts
+up a desktop notification. Unit copies are in `scripts/watch/`. Remove once both drives are
+reported: `systemctl --user disable --now lapboard-watch.timer`.
+
+## Routine
+
+- Each plain release: bump `LAPBOARD_WEB_IMAGE` in the web LXC's `/opt/aricummings/deploy/.env`
+  (back it up first) or delete the line so web follows `:latest` like the worker.
+- Play Alpha feedback: none reachable from here (Lapboard's Play key is only a GitHub secret; no
+  tester reports so far). Server logs (web, worker) were clean for the 72 h to 2026-12-27.
+
+## Checked 2026-12-28
+
+- Accessibility: axe-core (WCAG 2.0/2.1 A and AA plus best practice) on the live public pages
+  (home, sign-in, sign-up, forgot, privacy, terms, delete-account; /sim redirects to sign-in) at
+  390 and 1440 px: 0 violations. The app's map zoom buttons now announce as buttons.
 
 ## Checked 2026-12-27
 

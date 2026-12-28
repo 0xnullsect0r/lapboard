@@ -196,7 +196,7 @@ internal fun MapRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 private fun MapButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     val c = Lb.c
     Box(
-        Modifier.size(48.dp).clip(ControlShape).background(c.panel).border(1.dp, c.lineStrong, ControlShape).clickable(onClick = onClick),
+        Modifier.size(48.dp).clip(ControlShape).background(c.panel).border(1.dp, c.lineStrong, ControlShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = c.fg) }
 }
