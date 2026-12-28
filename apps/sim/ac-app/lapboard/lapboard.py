@@ -44,7 +44,7 @@ except Exception:
 
 APP = None
 state = {"sock": None, "sid": None, "seq": 0, "last_hello": 0.0, "ack": None, "ack_at": 0.0, "laps": core.LapTracker(),
-         "sampler": core.Sampler(), "pause": core.PauseTracker(), "star_keys": None, "star_edge": core.KeyEdge(), "phys": None, "graph": None, "static": {}, "hello": None, "last_lap": None, "err": None}
+         "sampler": core.Sampler(), "pause": core.PauseTracker(), "star_keys": None, "star_edge": core.KeyEdge(), "phys": None, "graph": None, "static_shm": None, "static": {}, "hello": None, "last_lap": None, "err": None}
 ui = {}
 
 
@@ -199,12 +199,7 @@ def acMain(ac_version):
         state["err"] = "UDP: %s" % e
     state["phys"] = open_shm("acpmf_physics", core.PHYS_SIZE)
     state["graph"] = open_shm("acpmf_graphics", core.GRAPH_SIZE)
-    st = open_shm("acpmf_static", core.STATIC_SIZE)
-    state["static"] = core.static_info(read_shm(st, core.STATIC_SIZE))
-    try:
-        state["hello"] = session_info()
-    except Exception:
-        log(traceback.format_exc())
+    state["static_shm"] = open_shm("acpmf_static", core.STATIC_SIZE)
     return "Lapboard"
 
 
@@ -232,7 +227,9 @@ def acUpdate(delta_t):
         poll_ack()
         if now - state["last_hello"] > 2.0:
             state["last_hello"] = now
-            if state["hello"] is None:
+            if state["hello"] is None or not state["static"].get("acVersion"):
+                # AC fills the static block only after acMain, so read it until it's there
+                state["static"] = core.static_info(read_shm(state["static_shm"], core.STATIC_SIZE))
                 state["hello"] = session_info()
             send(state["hello"])
         gr = core.unpack(read_shm(state["graph"], core.GRAPH_SIZE), core.GRAPH)
@@ -253,7 +250,7 @@ def acUpdate(delta_t):
         if live and state["sampler"].tick(delta_t):
             phys = core.unpack(read_shm(state["phys"], core.PHYS_SIZE), core.PHYS)
             state["seq"] += 1
-            send(core.build_frame(state["sid"], state["seq"], cs, phys))
+            send(core.build_frame(state["sid"], state["seq"], cs, phys, state["static"].get("ers", False)))
         ack = state["ack"]
         ac.setText(ui["status"], core.status_text(ack, now - state["ack_at"]))
         ac.setText(ui["upd"], core.update_text(ack))

@@ -104,7 +104,7 @@ for _w in WHEELS:
     CHANNELS[f"susp{_w}"] = (f"Susp {_w} (mm)", 1000)
 
 # Channels the website keeps in the stored trace (10 Hz) for the sim tabs.
-TRACE_CHANNELS = ("thr", "brk", "clu", "steer", "gear", "rpm", "fuel", "abs", "tc", "boost") + tuple(
+TRACE_CHANNELS = ("thr", "brk", "clu", "steer", "gear", "rpm", "fuel", "abs", "tc", "boost", "ers") + tuple(
     f"{k}{w}" for k in ("tyreTemp", "tyrePress", "tyreWear", "brakeTemp") for w in WHEELS)
 
 # ---------------------------------------------------------------- limits (docs/spec/sim.md, "Validation")

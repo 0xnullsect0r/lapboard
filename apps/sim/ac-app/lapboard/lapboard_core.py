@@ -42,7 +42,7 @@ STATUS_REPLAY = 1
 STATUS_LIVE = 2
 STATUS_PAUSE = 3
 # SPageFileStatic
-STATIC_SIZE = 404
+STATIC_SIZE = 508
 
 
 def unpack(buf, table):
@@ -67,7 +67,8 @@ def wstr(buf, off, chars):
 def static_info(buf):
     if len(buf) < STATIC_SIZE:
         return {}
-    return {"acVersion": wstr(buf, 30, 15), "sectorCount": struct.unpack_from("<i", buf, 400)[0]}
+    has_ers, has_kers = struct.unpack_from("<ii", buf, 500)
+    return {"acVersion": wstr(buf, 30, 15), "sectorCount": struct.unpack_from("<i", buf, 400)[0], "ers": bool(has_ers or has_kers)}
 
 
 # ---------------------------------------------------------------- frames
@@ -79,10 +80,10 @@ def r(v, places):
         return 0.0
 
 
-def build_frame(sid, seq, state, phys):
+def build_frame(sid, seq, state, phys, ers=False):
     """One telemetry sample. `state` comes from the ac API (always present), `phys` from shared
     memory (may be empty when it can't be opened). Units: m, m/s, 0..1 inputs, degrees steer,
-    gear -1 = R, 0 = N, 1.. ."""
+    gear -1 = R, 0 = N, 1.. . `ers`: the car has a hybrid battery, so its charge (0..1) is sent."""
     f = {
         "m": "f", "sid": sid, "q": seq,
         "lap": int(state.get("lapCount", 0)), "lt": int(state.get("lapTime", 0)),
@@ -93,6 +94,7 @@ def build_frame(sid, seq, state, phys):
     ch = {
         "thr": r(state.get("gas", 0), 3), "brk": r(state.get("brake", 0), 3), "clu": r(state.get("clutch", 0), 3),
         "steer": r(state.get("steer", 0), 1), "gear": int(state.get("gear", 1)) - 1, "rpm": int(state.get("rpm", 0)),
+        "spline": r(state.get("spline", 0), 5),
     }
     acc = state.get("accG")
     if acc:
@@ -107,6 +109,8 @@ def build_frame(sid, seq, state, phys):
         ch["abs"] = r(phys.get("abs", 0), 2)
         ch["tc"] = r(phys.get("tc", 0), 2)
         ch["drs"] = r(phys.get("drs", 0), 1)
+        if ers:
+            ch["ers"] = r(phys.get("kers", 0), 3)
         ch["offtrack"] = int(phys.get("tyresOut", 0))
         av = phys.get("angVel")
         if av and len(av) == 3:

@@ -187,11 +187,11 @@ app ships CPython 3.3.5's `_socket.pyd` in `stdlib64/`; it also aliases the `idn
 (socket encodes every host with idna, whose `unicodedata` dependency AC lacks). It reads the `ac` API
 (position, speed, inputs, gear, rpm, g, lap count, current lap time, splits, LapInvalidated) and the
 `acpmf_physics/graphics/static` shared memory with `mmap` + `struct` (tyres, brakes, fuel, aids,
-damage, sector count, AC version), and sends JSON datagrams to `127.0.0.1:9777`:
+damage, sector count, AC version, hybrid battery charge as `ers` 0..1 on cars that have one), and sends JSON datagrams to `127.0.0.1:9777`:
 
 | `m` | When | Fields |
 | --- | --- | --- |
-| `hello` | every 2 s (heartbeat) | `v sid app sim simVersion track layout trackDir trackName lengthM car carName sectors` (`trackDir`: AC's `content/tracks/<track>` as the game sees it) |
+| `hello` | every 2 s (heartbeat; AC fills the static block only after `acMain`, so the first may lack `simVersion` and `sectors`) | `v sid app sim simVersion track layout trackDir trackName lengthM car carName sectors` (`trackDir`: AC's `content/tracks/<track>` as the game sees it) |
 | `f` | 20 Hz while live | `sid q lap lt pos inv x y z spd ch{…}` (`lt` = ms since the line) |
 | `lap` | lap completed | `sid num timeS sectors valid lt` |
 | `star` | "Keep this lap" button or the star hotkey | `sid lap` |
@@ -352,3 +352,10 @@ falls back to another lap. Export-all-my-data includes `.lbsim` files, the sessi
 `sim_track_id`, `sim_car_id` (with the sim track's and car's key and name, so an unlinked session isn't bare ids),
 `video_offset_s`, and the user's `track_links` (in tracks.json); account deletion removes sim sessions and links
 (cascade; the shared sim tracks and cars stay). Both are tested in `test/account.test.ts`. Capture records only while a sim session is running; only chosen lap clips leave the PC.
+
+## Differences from the plan
+
+* Capture records the monitor the game is on, not only its window; the download page says so.
+* Release notes live on GitHub Releases, not in a CHANGELOG file.
+* Not built, as planned: BeamNG and other sims, public leaderboards, a signed Windows exe.
+* Not shown yet: capture on a real Windows PC. `docs/sim-windows-test.md` is the test sheet.
