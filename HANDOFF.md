@@ -18,7 +18,8 @@ State as of 2026-12-27 (v0.19.9: Blindspot engine 0.1.19; web pinned to v0.19.10
     tested). Released as v0.19.6.
 - Sim racing: shipped in v0.19.3 (docs/spec/sim.md), checked against its plan 2026-12-26. v0.19.7
   brought the companion fixes: it records the monitor the game is on; on Windows, game audio, lap
-  video dated by the wall clock, and a retry when the NVENC-on-GPU path fails. One item left, for a
+  video dated by the wall clock, and a retry when the NVENC-on-GPU path fails. v0.19.10 keeps a race's
+  first lap, which the companion used to drop. One item left, for a
   person: drive Assetto Corsa on a real Windows PC with a GPU, Game audio on (with a second monitor if
   there is one), and check the lap video's picture, sound and sync. CI's Windows machines have no GPU
   or sound card, so real screen and sound capture never ran on Windows.
