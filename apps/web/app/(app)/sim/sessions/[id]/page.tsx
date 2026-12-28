@@ -18,7 +18,7 @@ import { pageUser } from "@/lib/session";
 import { simName } from "@/lib/sim-channels";
 import { simSessionPageData } from "@/lib/sim-view";
 
-const TRACE_LABEL: Record<string, string> = { thr: "throttle", brk: "brake", steer: "steering", gear: "gear", rpm: "RPM", fuel: "fuel", abs: "ABS", tc: "TC" };
+const TRACE_LABEL: Record<string, string> = { thr: "throttle", brk: "brake", steer: "steering", gear: "gear", rpm: "RPM", fuel: "fuel", abs: "ABS", tc: "TC", ers: "ERS" };
 
 /** A sim session: the real session page's parts plus the sim tabs (docs/spec/sim.md, "Website UI"). */
 export default async function SimSessionPage({ params }: { params: Promise<{ id: string }> }) {

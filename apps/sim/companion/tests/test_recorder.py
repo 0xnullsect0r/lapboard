@@ -94,6 +94,18 @@ def test_new_session_on_new_sid_and_idle():
     assert len(ended) == 2 and ended[1].sid == "b"
 
 
+def test_details_from_a_later_hello_are_kept():
+    ended = []
+    r = Recorder(on_end=ended.append, clock=lambda: 0)
+    r.feed({**hello(sectors=None, simVersion=""), "rt": 0})
+    for i in range(60):
+        r.feed({"m": "f", "sid": "a", "lap": 0, "x": i, "spd": 1, "rt": i * 0.05})
+        if i == 30:
+            r.feed({**hello(sectors=2, simVersion="1.16"), "rt": i * 0.05})
+    r.close()
+    assert len(ended) == 1 and ended[0].to_lbsim()["track"]["sectorCount"] == 2 and ended[0].hello["simVersion"] == "1.16"
+
+
 def test_invalid_frames_mark_the_lap():
     ended = []
     r = Recorder(on_end=ended.append, clock=lambda: 0)

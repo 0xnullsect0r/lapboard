@@ -40,7 +40,10 @@ const TABS: { id: string; label: string; rows: Row[] }[] = [
     label: "Brakes",
     rows: ["FL", "FR", "RL", "RR"].map((w) => ({ key: `brakeTemp${w}`, label: `${w} brake temp`, unit: "°C", decimals: 0 })),
   },
-  { id: "fuel", label: "Fuel", rows: [{ key: "fuel", label: "Fuel", unit: "L", decimals: 1 }] },
+  { id: "fuel", label: "Fuel", rows: [
+    { key: "fuel", label: "Fuel", unit: "L", decimals: 1 },
+    { key: "ers", label: "ERS charge", unit: "%", scale: 100, min: 0, max: 100 },
+  ] },
 ];
 
 function at(xs: number[], ys: number[], x: number): number {

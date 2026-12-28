@@ -106,6 +106,8 @@ class Recorder:
                 if self.hello and self.cur and self._context(self.hello) != self._context(m):
                     self._end()  # same AC process, different car/track
                 self.hello = m
+                if self.cur:
+                    self.cur.hello = dict(m)  # the app may learn details (AC version, sectors) after the first one
             elif kind == "f":
                 self._frame(m, rt)
             elif kind == "lap":

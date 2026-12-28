@@ -37,6 +37,8 @@ def test_frame_encoding_and_units():
     assert d["m"] == "f" and d["lap"] == 2 and d["lt"] == 12345
     assert d["ch"]["gear"] == 2  # AC counts 0 = R, 1 = N, 2 = 1st; Lapboard -1 = R, 0 = N, 1 = 1st (AC 3 = 2nd)
     assert d["ch"]["tyreTempFL"] == 80 and d["ch"]["tyrePressRR"] == 27 and d["ch"]["fuel"] == 40.5
+    assert d["ch"]["spline"] == 0.31 and "ers" not in d["ch"]
+    assert core.build_frame("sid", 8, st, dict(phys, kers=0.754), ers=True)["ch"]["ers"] == 0.754
     assert len(raw) < 1400  # one UDP datagram, no fragmentation on loopback worries
 
 
@@ -58,6 +60,16 @@ def test_shared_memory_offsets():
     struct.pack_into("<4f", buf, 348, 5, 6, 7, 8)  # brake temps
     p = core.unpack(bytes(buf), core.PHYS)
     assert p["fuel"] == 33.5 and p["coreTemp"] == [1, 2, 3, 4] and p["tyresOut"] == 3 and p["brakeTemp"] == [5, 6, 7, 8]
+
+
+def test_static_info():
+    buf = bytearray(core.STATIC_SIZE)
+    assert core.static_info(bytes(buf))["acVersion"] == ""  # not filled yet: the app reads it again
+    buf[30:38] = "1.16".encode("utf-16-le")
+    struct.pack_into("<i", buf, 400, 3)
+    assert core.static_info(bytes(buf)) == {"acVersion": "1.16", "sectorCount": 3, "ers": False}
+    struct.pack_into("<i", buf, 504, 1)  # hasKERS
+    assert core.static_info(bytes(buf))["ers"] is True
 
 
 def test_sampler():
