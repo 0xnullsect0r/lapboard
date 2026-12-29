@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2026-12-28 (v0.19.10 released; website pinned to it; Blindspot engine 0.1.19). Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
+State as of 2026-12-28 (v0.19.11 released; website pinned to it; Blindspot engine 0.1.19). Details live in `docs/spec/` and `PLAN-ANDROID-AUTO.md`.
 
 ## Owner's standing requirements
 
