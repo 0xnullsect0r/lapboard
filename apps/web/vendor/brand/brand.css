@@ -223,14 +223,102 @@ strong {
   border-bottom: var(--border) solid var(--line);
   background: var(--ink);
 }
+.crossnav__inner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
 .crossnav__list {
   display: flex;
-  gap: var(--space-4);
+  flex: 1;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+  row-gap: 0;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+/* Collapsed (script measured an overflow): only the first row shows; the arrow opens the rest. */
+.crossnav__list--collapsed {
+  max-height: 32px;
+  overflow: hidden;
+}
+.crossnav__more {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--paper);
+  cursor: pointer;
+}
+.crossnav__more:hover,
+.crossnav__more:focus-visible {
+  color: var(--bone);
+}
+.crossnav__arrow {
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.crossnav__arrow--up {
+  margin-top: 4px;
+  transform: rotate(-135deg);
+}
+/* The phone selector: hidden on wide screens and before script is running. */
+.crossnav__select {
+  display: none;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--paper);
+  cursor: pointer;
+  text-align: left;
+}
+.crossnav__select-hint {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+@media (max-width: 639px) {
+  .crossnav__inner[data-ready] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .crossnav__inner[data-ready] .crossnav__select {
+    display: flex;
+  }
+  .crossnav__inner[data-ready] .crossnav__more {
+    display: none;
+  }
+  /* The list opens as one column under the selector, in the same order. */
+  .crossnav__inner[data-ready] .crossnav__list {
+    display: none;
+    flex-direction: column;
+    max-height: none;
+    padding-bottom: var(--space-2);
+  }
+  .crossnav__inner[data-ready].crossnav__inner--open .crossnav__list {
+    display: flex;
+  }
+  .crossnav__inner[data-ready] .crossnav__link {
+    min-height: 40px;
+  }
 }
 .crossnav__link {
   display: flex;
@@ -263,9 +351,6 @@ strong {
 .crossnav__link[data-to="obelisk"]:hover { color: var(--accent-obelisk-bright); }
 .crossnav__link[data-to="ghost-kit"]:hover { color: var(--accent-ghost-kit-bright); }
 .crossnav__link[data-to="edex"]:hover { color: var(--accent-edex-bright); }
-/* eDEX Launcher and eDEX-OS are on the eDEX site and share its accent. */
-.crossnav__link[data-to="edex-launcher"]:hover { color: var(--accent-edex-bright); }
-.crossnav__link[data-to="edex-os"]:hover { color: var(--accent-edex-bright); }
 .crossnav__link[data-to="share"]:hover { color: var(--accent-share-bright); }
 .crossnav__link[data-to="ironkey"]:hover { color: var(--accent-ironkey-bright); }
 .crossnav__link[data-to="jobrythm"]:hover { color: var(--accent-jobrythm-bright); }
@@ -287,8 +372,6 @@ strong {
 .crossnav__link[data-to="obelisk"] .crossnav__mark { background: var(--accent-obelisk-bright); }
 .crossnav__link[data-to="ghost-kit"] .crossnav__mark { background: var(--accent-ghost-kit-bright); }
 .crossnav__link[data-to="edex"] .crossnav__mark { background: var(--accent-edex-bright); }
-.crossnav__link[data-to="edex-launcher"] .crossnav__mark { background: var(--accent-edex-bright); }
-.crossnav__link[data-to="edex-os"] .crossnav__mark { background: var(--accent-edex-bright); }
 .crossnav__link[data-to="share"] .crossnav__mark { background: var(--accent-share-bright); }
 .crossnav__link[data-to="ironkey"] .crossnav__mark { background: var(--accent-ironkey-bright); }
 .crossnav__link[data-to="jobrythm"] .crossnav__mark { background: var(--accent-jobrythm-bright); }
