@@ -438,7 +438,12 @@ class Repo private constructor(context: Context) {
     /** The cached planned route of [track] (null = none), for the nav and overview views. */
     suspend fun trackRoute(track: TrackEntity): dev.nullsect0r.lapboard.core.Route? = withContext(Dispatchers.IO) {
         TrackRoutes.load(prefs.trackRouteDir, track.serverId)
+            ?: BuiltInTracks.routeFor(builtIns(), track.name)?.let { dev.nullsect0r.lapboard.core.Route.parse(it) }
     }
+
+    private var builtInSeeds: List<BuiltInTracks.Seed>? = null
+    private fun builtIns(): List<BuiltInTracks.Seed> = builtInSeeds
+        ?: runCatching { BuiltInTracks.parse(ctx.assets.open(BuiltInTracks.ASSET).bufferedReader().use { it.readText() }) }.getOrDefault(emptyList()).also { builtInSeeds = it }
 
     /** The best previous lap on [track] for the recording screen (local sessions first, then the server's line). */
     suspend fun trackReference(track: TrackEntity): dev.nullsect0r.lapboard.recorder.TrackReference? = withContext(Dispatchers.Default) {
@@ -483,7 +488,7 @@ class Repo private constructor(context: Context) {
 
     /** Adds the app's built-in tracks to the track list, each once (BuiltInTracks). */
     suspend fun seedBuiltInTracks() = withContext(Dispatchers.IO) {
-        val seeds = runCatching { BuiltInTracks.parse(ctx.assets.open(BuiltInTracks.ASSET).bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())
+        val seeds = builtIns()
         val before = prefs.seededTracks
         val add = BuiltInTracks.toAdd(seeds, db.tracks().list().map { it.name }, before)
         for (s in add) {

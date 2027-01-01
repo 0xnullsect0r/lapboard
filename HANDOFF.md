@@ -33,6 +33,15 @@ track is left alone; a paired phone pushes them to the website). First: **Tail o
 (US-129)** northbound and southbound, point to point from the US 129 / NC 28 junction at Deals Gap
 to the TN end near 35.531 N 83.991 W (12.4 mi of OpenStreetMap geometry; gates 40 m in from each
 end, 25 m radius, with heading). `BuiltInTracksTest` drives the real geometry at 10 Hz and 1 Hz.
+Each direction also ships its planned route (built by the web's `lib/routes.ts` `buildRoute` from
+the same OSM data: 156 corners, side roads, road names), so the street map shows the run in blue
+with turn calls even on an unpaired phone (`Repo.trackRoute` falls back to it).
+
+v0.19.13 (2027-01-01) record-screen fixes found on the emulator: a long track name takes two lines
+(the direction was cut off); "To the start" for point-to-point tracks; Nearest only picks a track
+of the current mode (Circuit no longer picked the Dragon), and when only the other kind is near
+the card says so with a "Switch to Point to point" / "Switch to Circuit" button; picking a track
+of the other kind switches the mode.
 
 ## Waiting on the owner (nothing else is open)
 

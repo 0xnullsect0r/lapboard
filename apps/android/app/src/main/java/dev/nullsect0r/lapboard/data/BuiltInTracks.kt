@@ -11,15 +11,19 @@ import org.json.JSONObject
 object BuiltInTracks {
     const val ASSET = "tracks/builtin.json"
 
-    data class Seed(val name: String, val definition: String)
+    /** [route]: the planned route JSON (Route.parse's shape) for the street map, or null. */
+    data class Seed(val name: String, val definition: String, val route: String? = null)
 
     fun parse(json: String): List<Seed> {
         val arr = JSONObject(json).getJSONArray("tracks")
         return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
-            Seed(o.getString("name"), o.getJSONObject("definition").toString())
+            Seed(o.getString("name"), o.getJSONObject("definition").toString(), o.optJSONObject("route")?.toString())
         }
     }
+
+    /** The built-in route for a track named [name] (the server's cached route wins when there is one). */
+    fun routeFor(seeds: List<Seed>, name: String): String? = seeds.firstOrNull { it.name.equals(name, true) }?.route
 
     /** The seeds to add now, given the names already on the phone and the ones seeded before. */
     fun toAdd(seeds: List<Seed>, existing: Collection<String>, seededBefore: Set<String>): List<Seed> {

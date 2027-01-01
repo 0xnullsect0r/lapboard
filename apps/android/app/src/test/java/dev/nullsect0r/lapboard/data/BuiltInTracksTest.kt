@@ -77,6 +77,23 @@ class BuiltInTracksTest {
         assertTrue("$miles", miles in 10.0..13.0)
     }
 
+    @Test fun eachDirectionHasItsPlannedRouteForTheStreetMap() {
+        for (s in seeds) {
+            val r = dev.nullsect0r.lapboard.core.Route.parse(BuiltInTracks.routeFor(seeds, s.name.uppercase()))!!
+            assertTrue(s.name, r.lengthM in 19_000.0..21_000.0)
+            assertTrue(s.name, r.corners.size > 100)
+            val start = TrackJson.parse(s.definition)!!.start!!
+            assertTrue(s.name, metres(r.lat.first() to r.lon.first(), start.lat to start.lon) < 100)
+        }
+    }
+
+    @Test fun atDealsGapPointToPointPicksNorthboundAndCircuitPicksNothing() {
+        val tracks = seeds.mapIndexed { i, s -> TrackEntity(localId = i + 1L, serverId = null, name = s.name, definition = s.definition, version = 0, isDefault = false, dirty = true, updatedAt = 0) }
+        val infos = dev.nullsect0r.lapboard.ui.tracks.TrackInfos.build(tracks, emptyList(), 35.46575, -83.9199)
+        assertEquals("Tail of the Dragon (US-129) northbound", dev.nullsect0r.lapboard.ui.tracks.TrackInfos.nearest(infos, mode = TrackMode.SEGMENT)?.track?.name)
+        assertEquals(null, dev.nullsect0r.lapboard.ui.tracks.TrackInfos.nearest(infos, mode = TrackMode.CIRCUIT))
+    }
+
     @Test fun seedsOnceAndLeavesExistingNamesAlone() {
         val names = seeds.map { it.name }
         assertEquals(names, BuiltInTracks.toAdd(seeds, listOf("Willamina Loop"), emptySet()).map { it.name })

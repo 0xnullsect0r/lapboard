@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.nullsect0r.lapboard.data.def
 import dev.nullsect0r.lapboard.data.Fmt
 import dev.nullsect0r.lapboard.data.Repo
 import dev.nullsect0r.lapboard.data.Tone
@@ -73,6 +74,7 @@ import dev.nullsect0r.lapboard.recorder.VideoConfig
 import dev.nullsect0r.lapboard.recorder.VideoResolution
 import dev.nullsect0r.lapboard.ui.AppEvents
 import dev.nullsect0r.lapboard.ui.RecorderAccess
+import dev.nullsect0r.lapboard.ui.theme.GhostButton
 import dev.nullsect0r.lapboard.ui.theme.ControlShape
 import dev.nullsect0r.lapboard.ui.theme.Divider
 import dev.nullsect0r.lapboard.ui.theme.Lb
@@ -203,7 +205,8 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 
     val here = recState.gps.lastFix?.let { it.lat to it.lon } ?: remember(tick) { repo.lastLocation()?.let { it.latitude to it.longitude } }
     val infos = remember(tracks, sessions, here) { TrackInfos.build(tracks, sessions, here?.first, here?.second) }
-    val nearest = remember(infos) { TrackInfos.nearest(infos) }
+    val trackMode = when (mode) { RecordMode.CIRCUIT -> dev.nullsect0r.lapboard.core.TrackMode.CIRCUIT; RecordMode.SEGMENT -> dev.nullsect0r.lapboard.core.TrackMode.SEGMENT; else -> null }
+    val nearest = remember(infos, trackMode) { TrackInfos.nearest(infos, mode = trackMode) }
     val picked: TrackInfo? = if (auto) nearest else infos.firstOrNull { it.track.localId == chosen }
     val timed = mode == RecordMode.CIRCUIT || mode == RecordMode.SEGMENT
     val tapAtLine = timed && picked != null && !picked.hasDefinition
@@ -297,7 +300,9 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
 
     val trackSection: @Composable () -> Unit = {
         if (navigate) dev.nullsect0r.lapboard.nav.NavigateSetup(plan, here, prefs.units)
-        else if (timed) TrackSection(picked, auto, nearest == null && auto, tapAtLine, prefs.units, onAuto = { auto = it }, onChange = { picker = true }, onOpenTracks = onOpenTracks)
+        else if (timed) TrackSection(picked, auto, nearest == null && auto, tapAtLine, prefs.units,
+            otherKind = if (nearest == null && auto) TrackInfos.nearest(infos)?.takeIf { it.track.def() != null }?.let { it.track.name to (it.track.def()!!.mode == dev.nullsect0r.lapboard.core.TrackMode.SEGMENT) } else null,
+            onSwitch = { seg -> pick(if (seg) HomeMode.SEGMENT else HomeMode.CIRCUIT) }, onAuto = { auto = it }, onChange = { picker = true }, onOpenTracks = onOpenTracks)
         else Section("Track", note = "Not needed") {
             Text(
                 when (mode) {
@@ -400,6 +405,12 @@ fun SetupScreen(onStart: () -> Unit, onNewTrack: () -> Unit, onOpenTracks: () ->
                 auto = false
                 chosen = t?.localId ?: -1
                 prefs.selectedTrack = chosen
+                // picking a point-to-point track in Circuit (or a circuit in Point to point) switches the mode to fit it
+                when (t?.def()?.mode) {
+                    dev.nullsect0r.lapboard.core.TrackMode.SEGMENT -> if (mode == RecordMode.CIRCUIT) pick(HomeMode.SEGMENT)
+                    dev.nullsect0r.lapboard.core.TrackMode.CIRCUIT -> if (mode == RecordMode.SEGMENT) pick(HomeMode.CIRCUIT)
+                    null -> Unit
+                }
                 picker = false
             },
             onNewHere = { picker = false; onNewTrack() },
@@ -415,6 +426,9 @@ private fun TrackSection(
     noneNearby: Boolean,
     tapAtLine: Boolean,
     units: dev.nullsect0r.lapboard.data.Units,
+    /** The nearest track of the other kind (name, is point to point) when none of this kind is near. */
+    otherKind: Pair<String, Boolean>? = null,
+    onSwitch: (Boolean) -> Unit = {},
     onAuto: (Boolean) -> Unit,
     onChange: () -> Unit,
     onOpenTracks: () -> Unit,
@@ -431,12 +445,14 @@ private fun TrackSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    picked?.track?.name ?: if (noneNearby) "No track within 2 km" else "No track",
-                    color = Lb.c.fg, style = LbType.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    picked?.track?.name ?: if (noneNearby && otherKind != null) (if (otherKind.second) "No circuit within 2 km" else "No point-to-point track within 2 km") else if (noneNearby) "No track within 2 km" else "No track",
+                    // two lines: a long name's end (a direction like "northbound") must stay visible
+                    color = Lb.c.fg, style = LbType.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     when {
                         picked != null -> (if (auto) "Nearest · " else "") + (picked.sectors?.let { if (it == 1) "1 sector" else "$it sectors" } ?: "No timing points")
+                        noneNearby && otherKind != null -> "${otherKind.first} is ${if (otherKind.second) "point to point" else "a circuit"}: switch below."
                         noneNearby -> "Logging only. Make a track here or pick one."
                         else -> "Logging only, no lap timing."
                     },
@@ -446,10 +462,14 @@ private fun TrackSection(
             Text("Change", color = Lb.c.accentBright, style = LbType.control)
             Icon(LbIcons.ChevronRight, null, tint = Lb.c.accentBright, modifier = Modifier.size(18.dp))
         }
+        if (picked == null && otherKind != null) {
+            Spacer(Modifier.height(10.dp))
+            GhostButton(if (otherKind.second) "Switch to Point to point" else "Switch to Circuit", { onSwitch(otherKind.second) }, Modifier.fillMaxWidth())
+        }
         if (picked?.distanceM != null || picked?.bestLapS != null) {
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth()) {
-                if (picked.distanceM != null) Readout("To the start/finish", Fmt.distance(picked.distanceM, units), Modifier.weight(1f), size = 26)
+                if (picked.distanceM != null) Readout(if (picked.track.def()?.start != null) "To the start" else "To the start/finish", Fmt.distance(picked.distanceM, units), Modifier.weight(1f), size = 26)
                 if (picked.bestLapS != null) Readout("Your best", Fmt.lap(picked.bestLapS), Modifier.weight(1f), valueColor = Lb.c.pb, size = 26)
             }
         }

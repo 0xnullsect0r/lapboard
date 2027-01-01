@@ -1,5 +1,7 @@
 package dev.nullsect0r.lapboard.ui.tracks
 
+import dev.nullsect0r.lapboard.core.TrackMode
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,9 +63,15 @@ object TrackInfos {
         TrackInfo(t, dist, best, d?.sectorCount)
     }.sortedWith(compareBy<TrackInfo> { it.distanceM ?: Double.MAX_VALUE }.thenBy { it.track.name.lowercase() })
 
-    /** Auto: the nearest track whose start/finish is within 2 km. */
-    fun nearest(infos: List<TrackInfo>, withinM: Double = 2000.0): TrackInfo? =
-        infos.filter { it.distanceM != null && it.distanceM <= withinM }.minByOrNull { it.distanceM!! }
+    /**
+     * Auto: the nearest track whose start/finish is within 2 km. With [mode], only tracks of that
+     * kind (a point-to-point track never becomes Circuit's nearest, nor a circuit Point to point's);
+     * tracks without timing points fit either.
+     */
+    fun nearest(infos: List<TrackInfo>, withinM: Double = 2000.0, mode: TrackMode? = null): TrackInfo? =
+        infos.filter { it.distanceM != null && it.distanceM <= withinM && (mode == null || fits(it.track, mode)) }.minByOrNull { it.distanceM!! }
+
+    fun fits(t: TrackEntity, mode: TrackMode): Boolean = t.def()?.mode?.let { it == mode } ?: true
 
     fun describe(i: TrackInfo): String = listOfNotNull(
         i.sectors?.let { if (it == 1) "1 sector" else "$it sectors" } ?: "No timing points",
