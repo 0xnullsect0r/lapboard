@@ -85,4 +85,13 @@ class CarTrackTest {
         assertEquals(listOf(MapMark.Kind.FINISH, MapMark.Kind.SECTOR, MapMark.Kind.SECTOR), m.map { it.kind })
         assertEquals(listOf("Finish", "S2", "S3"), m.map { it.label })
     }
+
+    @Test fun aLongRoadNumbersOnlyItsNextCornersOnTheCar() {
+        fun c(n: Int) = dev.nullsect0r.lapboard.core.RouteCorner(n, n * 100.0, n * 100.0 - 20, n * 100.0 + 20, "L", 3, 35.0, -84.0)
+        val few = (1..12).map(::c)
+        assertEquals(few, CarTrack.cornersShown(few, few.drop(5)))
+        val many = (1..156).map(::c)
+        assertEquals((40..44).toList(), CarTrack.cornersShown(many, many.drop(39)).map { it.n })
+        assertEquals((1..5).toList(), CarTrack.cornersShown(many, null).map { it.n })
+    }
 }

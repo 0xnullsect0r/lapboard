@@ -109,9 +109,16 @@ object CarTrack {
             out += MapMark(d.finish.lat, d.finish.lon, "Finish", MapMark.Kind.FINISH)
             d.splits.forEachIndexed { i, s -> out += MapMark(s.lat, s.lon, "S${i + 2}", MapMark.Kind.SECTOR) }
         }
-        if (o.corners) cfg.route?.corners?.forEach { c -> out += MapMark(c.apexLat, c.apexLon, c.n.toString(), MapMark.Kind.CORNER) }
+        if (o.corners) cornersShown(cfg.route?.corners.orEmpty(), st.route?.next?.map { it.corner }).forEach { c -> out += MapMark(c.apexLat, c.apexLon, c.n.toString(), MapMark.Kind.CORNER) }
         return out
     }
+
+    /** A circuit's handful of corners are all numbered; a long road's (the Dragon has 156) only the next few, so labels don't pile up. */
+    const val ALL_CORNERS_UP_TO = 30
+    const val UPCOMING_CORNERS = 5
+
+    fun cornersShown(all: List<RouteCorner>, upcoming: List<RouteCorner>?): List<RouteCorner> =
+        if (all.size <= ALL_CORNERS_UP_TO) all else (upcoming?.takeIf { it.isNotEmpty() } ?: all).take(UPCOMING_CORNERS)
 
     /** Every point of the track, for the whole-track view. */
     fun fit(pieces: List<TrackPiece>, marks: List<MapMark>): List<Pair<Double, Double>> =

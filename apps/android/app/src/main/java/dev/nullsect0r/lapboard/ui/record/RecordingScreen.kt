@@ -384,7 +384,12 @@ internal fun cellFor(ch: RecChannel, st: RecordingState, now: Long, metric: Bool
             if (live.predictedLapS == null) C.dim else deltaColor(live.deltaS))
         RecChannel.LAP_CLOCK -> when {
             timing -> Cell(if (segment) "Run ${live.lap}" else "Lap ${live.lap}", lapTenths(live.lapElapsedS!! + sinceFix(st, now)), C.fg)
-            segment -> Cell("Run ${live.lap + 1}", "—", C.dim)
+            // same word as the car: a point-to-point run is armed until the start gate
+            segment -> {
+                val start = st.config?.track?.definition?.start
+                val d = if (start != null && fix != null) dev.nullsect0r.lapboard.data.Geo.distanceM(fix.lat, fix.lon, start.lat, start.lon) else null
+                Cell("To start", d?.let { dev.nullsect0r.lapboard.data.Fmt.distance(it, if (metric) dev.nullsect0r.lapboard.data.Units.KMH else dev.nullsect0r.lapboard.data.Units.MPH) } ?: "—", C.dim)
+            }
             st.config?.mode == RecordMode.CIRCUIT -> Cell("Out lap", "—", C.dim)
             else -> Cell("Time", lapTenths(st.elapsedS), C.fg)
         }

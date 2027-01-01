@@ -226,7 +226,7 @@ class RecordingScreenLogicTest {
         assertEquals(listOf("Speed", "Altitude", "Climb"), topCells(state(RecordMode.TRAIL), 0L, false, RecLayout()).map { it.label })
         assertEquals("Speed", topCells(state(RecordMode.DRAG), 0L, false, RecLayout())[0].label)
         val seg = topCells(state(RecordMode.SEGMENT), 0L, false, RecLayout())
-        assertEquals(listOf("Sector", "Predicted run", "Run 1"), seg.map { it.label })
+        assertEquals(listOf("Sector", "Predicted run", "To start"), seg.map { it.label })
     }
 
     @Test fun leanAndPitch() {

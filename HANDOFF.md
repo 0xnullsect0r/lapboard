@@ -43,6 +43,15 @@ of the current mode (Circuit no longer picked the Dragon), and when only the oth
 the card says so with a "Switch to Point to point" / "Switch to Circuit" button; picking a track
 of the other kind switches the mode.
 
+v0.19.14 (2027-01-01): the car's Track map numbers only the next 5 corners on a long road (more
+than 30 corners; the Dragon's 156 labels piled up), and the phone's run clock reads "To start"
+with the distance to the start gate before a point-to-point run (it said "Run 1 —" while the car
+said "Waiting for the start"). Smoke pass with the v0.19.13 release APK on the emulator and the
+desktop head unit at Deals Gap: tracks seeded on upgrade, Nearest picks northbound in Point to
+point, the car shows "Waiting for the start" with the route and corners, hold-to-stop ends the
+recording and the car returns to "Not recording", the head unit reconnects. Not confirmed there:
+volume-up stop through `adb shell input keyevent` (the hold-to-stop button worked).
+
 ## Waiting on the owner (nothing else is open)
 
 1. **Android Auto drive in a real car, in daylight.** Run Lapboard on the car's screen for a real
