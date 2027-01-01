@@ -1,0 +1,45 @@
+{
+ "$comment": "Built-in tracks seeded into the phone's track list once (BuiltInTracks). Gates from OpenStreetMap US 129 geometry (ODbL), 2027-01-01.",
+ "tracks": [
+  {
+   "name": "Tail of the Dragon (US-129) northbound",
+   "definition": {
+    "mode": "segment",
+    "start": {
+     "lat": 35.4661178,
+     "lon": -83.91989,
+     "radius": 25,
+     "heading": 350
+    },
+    "finish": {
+     "lat": 35.5307638,
+     "lon": -83.9910408,
+     "radius": 25,
+     "heading": 354
+    },
+    "splits": [],
+    "version": 1
+   }
+  },
+  {
+   "name": "Tail of the Dragon (US-129) southbound",
+   "definition": {
+    "mode": "segment",
+    "start": {
+     "lat": 35.5307638,
+     "lon": -83.9910408,
+     "radius": 25,
+     "heading": 174
+    },
+    "finish": {
+     "lat": 35.4661178,
+     "lon": -83.91989,
+     "radius": 25,
+     "heading": 170
+    },
+    "splits": [],
+    "version": 1
+   }
+  }
+ ]
+}

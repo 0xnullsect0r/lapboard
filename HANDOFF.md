@@ -25,6 +25,15 @@ State as of 2026-12-28 (v0.19.11 released; website pinned to it; Blindspot engin
   there is one), and check the lap video's picture, sound and sync. CI's Windows machines have no GPU
   or sound card, so real screen and sound capture never ran on Windows.
 
+## Built-in tracks (2027-01-01)
+
+`assets/tracks/builtin.json` ships tracks the app adds to the phone's track list once each
+(`BuiltInTracks`, `Repo.seedBuiltInTracks` at app start; a deleted one isn't re-added, a same-name
+track is left alone; a paired phone pushes them to the website). First: **Tail of the Dragon
+(US-129)** northbound and southbound, point to point from the US 129 / NC 28 junction at Deals Gap
+to the TN end near 35.531 N 83.991 W (12.4 mi of OpenStreetMap geometry; gates 40 m in from each
+end, 25 m radius, with heading). `BuiltInTracksTest` drives the real geometry at 10 Hz and 1 Hz.
+
 ## Waiting on the owner (nothing else is open)
 
 1. **Android Auto drive in a real car, in daylight.** Run Lapboard on the car's screen for a real

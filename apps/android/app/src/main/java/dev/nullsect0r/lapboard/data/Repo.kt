@@ -481,6 +481,17 @@ class Repo private constructor(context: Context) {
         }
     }
 
+    /** Adds the app's built-in tracks to the track list, each once (BuiltInTracks). */
+    suspend fun seedBuiltInTracks() = withContext(Dispatchers.IO) {
+        val seeds = runCatching { BuiltInTracks.parse(ctx.assets.open(BuiltInTracks.ASSET).bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())
+        val before = prefs.seededTracks
+        val add = BuiltInTracks.toAdd(seeds, db.tracks().list().map { it.name }, before)
+        for (s in add) {
+            db.tracks().insert(TrackEntity(serverId = null, name = s.name, definition = s.definition, version = 0, isDefault = false, dirty = true, updatedAt = System.currentTimeMillis()))
+        }
+        prefs.seededTracks = before + seeds.map { it.name }
+    }
+
     suspend fun deleteLocalTrack(localId: Long) = withContext(Dispatchers.IO) { db.tracks().delete(localId) }
 
     /* ------------------------------------------------------------ location */

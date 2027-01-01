@@ -141,6 +141,7 @@ fun LapboardRoot(nav: NavHostController = rememberNavController()) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { dev.nullsect0r.lapboard.recorder.SessionStore.recoverInterrupted(ctx) }
         }
+        runCatching { repo.seedBuiltInTracks() }
         repo.rescan()
         repo.refreshServer()
     }

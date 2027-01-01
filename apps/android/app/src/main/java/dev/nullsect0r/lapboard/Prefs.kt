@@ -19,6 +19,11 @@ class Prefs(context: Context) {
     private fun str(k: String, d: String) = p.getString(k, d) ?: d
     private fun setStr(k: String, v: String) = p.edit().putString(k, v).apply()
 
+    /** Built-in track names already added to the track list once (BuiltInTracks). */
+    var seededTracks: Set<String>
+        get() = p.getStringSet("seededTracks", emptySet())!!.toSet()
+        set(v) = p.edit().putStringSet("seededTracks", v).apply()
+
     // Server (docs/spec/accounts.md "Phone app"): locked to BuildConfig.DEFAULT_SERVER. The
     // "server" key holds a custom server only (the hidden advanced row), or the server an install
     // paired with before the lock; empty = the default.
