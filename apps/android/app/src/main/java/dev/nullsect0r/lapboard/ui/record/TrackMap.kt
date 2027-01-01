@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nullsect0r.lapboard.core.TimingPoint
@@ -153,8 +154,9 @@ internal fun TrackMap(
     val hasLine = !line.isNullOrEmpty() && line.size >= 2
     Box(modifier.semantics { contentDescription = if (hasLine) "Track map, sector $liveSector" else "Track map, drawing as you drive" }) {
         if (!hasLine && driven.size < 2) {
+            // below the centre: the car's dot is drawn at the centre until there is a line
             Text("The map draws as you drive", style = RecorderType.label, fontSize = 17.sp, color = C.muted,
-                modifier = Modifier.align(Alignment.Center))
+                modifier = Modifier.align(Alignment.Center).padding(top = 64.dp))
         }
         Canvas(Modifier.fillMaxSize()) {
             val pts: List<Pair<Double, Double>> = if (hasLine) line!!.map { it.lat to it.lon } else driven.map { it.lat to it.lon }

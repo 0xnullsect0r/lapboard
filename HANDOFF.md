@@ -49,8 +49,11 @@ with the distance to the start gate before a point-to-point run (it said "Run 1 
 said "Waiting for the start"). Smoke pass with the v0.19.13 release APK on the emulator and the
 desktop head unit at Deals Gap: tracks seeded on upgrade, Nearest picks northbound in Point to
 point, the car shows "Waiting for the start" with the route and corners, hold-to-stop ends the
-recording and the car returns to "Not recording", the head unit reconnects. Not confirmed there:
-volume-up stop through `adb shell input keyevent` (the hold-to-stop button worked).
+recording and the car returns to "Not recording", the head unit reconnects. Volume-up start and
+stop work on the phone alone (checked 2027-01-01 on the emulator); with Android Auto connected the
+volume key went to the car's volume instead (the system routes it there), so the hold-to-stop
+button is the way to stop while projecting. The "map draws as you drive" placeholder now sits
+below the car's dot instead of under it (main, not yet released: cosmetic).
 
 ## Waiting on the owner (nothing else is open)
 
